@@ -20,6 +20,10 @@ const CHANGE_TRANSITIONS = new Map([
 ]);
 const LIFECYCLE_STATUSES = new Set(["Current", "Superseded"]);
 const HANDOFF_STATUSES = new Set(["Prepared", "Acknowledged", "Accepted", "Rejected", "Superseded"]);
+const ROUTE_SKILLS = new Set([
+  "dev-ctx", "dev-req", "dev-hld", "dev-lld", "dev-fia", "dev-impl", "dev-cr", "dev-test", "dev-val",
+]);
+const ROUTE_STAGES = new Set(["G0", "G1", "G2", "G3", "G4", "G5"]);
 
 export class DevStateError extends Error {
   constructor(code, message, details = undefined) {
@@ -85,7 +89,20 @@ function validateChangePayload(payload) {
   }
 }
 
+function assertRouteCapability(node, code = "INVALID_ROUTE") {
+  const skill = typeof node === "string" ? node : node?.skill;
+  if (skill !== undefined && !ROUTE_SKILLS.has(skill)) {
+    throw new DevStateError(code, "route skill must be a current professional Skill");
+  }
+  if (node?.stage !== undefined && !ROUTE_STAGES.has(node.stage)) {
+    throw new DevStateError(code, "route stage must be G0 through G5");
+  }
+}
+
 function validateLifecycleRoute(payload) {
+  if (Array.isArray(payload.route)) {
+    for (const node of payload.route) assertRouteCapability(node);
+  }
   if (payload.protocol_version === undefined && Array.isArray(payload.route)
       && payload.route.some((node) => node && typeof node === "object"
         && (Object.hasOwn(node, "stage") || Object.hasOwn(node, "route_kind")))) {
@@ -648,7 +665,7 @@ export class StateStore {
       const inputVersions = arrayOrEmpty(input.input_versions, "input_versions");
       const lifecycleBinding = this.#lifecycleRouteBinding(input);
       const payload = {
-        skill: requireId(input.skill, "skill"),
+        skill: requireStatus(input.skill, ROUTE_SKILLS, "skill"),
         ...lifecycleBinding,
         input_versions: inputVersions,
         input_fingerprint: digest(canonicalJson(inputVersions)),
@@ -748,6 +765,7 @@ export class StateStore {
     if (workItem.payload.input_fingerprint !== inputFingerprint) {
       throw new DevStateError("STALE_INPUT", "agent run input fingerprint does not match current work item");
     }
+    this.#assertCurrentRouteBinding(input, workItem);
     return this.putObject({
       ...input, object_type: "AGENT_RUN", object_id: requireId(input.run_id || `RUN-${randomUUID()}`, "run_id"),
       status: requireStatus(input.status || "Running", new Set(["Running"]), "status"),
@@ -792,6 +810,7 @@ export class StateStore {
   }
 
   #assertCurrentRouteBinding(input, workItem) {
+    assertRouteCapability({ skill: workItem.payload.skill }, "STALE_ROUTE");
     const binding = {
       lifecycle_route_ref: workItem.payload.lifecycle_route_ref,
       route_version: workItem.payload.route_version,
@@ -831,6 +850,7 @@ export class StateStore {
       if (visited.has(id)) return;
       const node = nodes.get(id);
       if (!node) throw new DevStateError("STALE_ROUTE", "route dependency " + id + " is missing");
+      assertRouteCapability(node, "STALE_ROUTE");
       visiting.add(id);
       const dependencies = Array.isArray(node.dependencies) ? node.dependencies : [];
       for (const dependency of dependencies) visit(dependency);
@@ -868,6 +888,7 @@ export class StateStore {
     if (node.skill !== undefined && node.skill !== input.skill) {
       throw new DevStateError("STALE_ROUTE", "node_id " + nodeId + " is bound to " + node.skill + ", not " + input.skill, { current });
     }
+    this.#routeFingerprint(current, nodeId, input.skill);
   }
 
   #agentRunsForWork(input, workItemId, agentId, status) {
@@ -887,20 +908,32 @@ export class StateStore {
     const from = requireId(input.from, "from");
     const to = requireId(input.to, "to");
     if (from === to) throw new DevStateError("INVALID_ARGUMENT", "handoff from and to must differ");
-    return this.putObject({
-      ...input, object_type: "HOF", object_id: requireId(input.handoff_id, "handoff_id"), status: "Prepared",
-      payload: {
-        from,
-        to,
-        reason: requireString(input.reason, "reason"),
-        inputs: arrayOrEmpty(input.inputs, "inputs"),
-        preserved_behavior: arrayOrEmpty(input.preserved_behavior, "preserved_behavior"),
-        decisions: arrayOrEmpty(input.decisions, "decisions"),
-        unresolved: arrayOrEmpty(input.unresolved, "unresolved"),
-        invalidated: arrayOrEmpty(input.invalidated, "invalidated"),
-        expected_outputs: arrayOrEmpty(input.expected_outputs, "expected_outputs"),
-        entry_conditions: arrayOrEmpty(input.entry_conditions, "entry_conditions"),
-      },
+    const protocolVersion = requireStatus(
+      input.protocol_version === undefined ? "DEV-SUITE-8.1" : input.protocol_version,
+      new Set(["DEV-SUITE-7.0", "DEV-SUITE-7.1", "DEV-SUITE-8.0", "DEV-SUITE-8.1"]), "protocol_version",
+    );
+    return this.#transaction(() => {
+      const handoffId = requireId(input.handoff_id, "handoff_id");
+      const current = this.handoffGet({ ...input, handoff_id: handoffId });
+      if (current) {
+        throw new DevStateError("INVALID_TRANSITION", "handoff " + handoffId + " already exists in " + current.status);
+      }
+      return this.#putObjectInTransaction({
+        ...input, object_type: "HOF", object_id: handoffId, status: "Prepared",
+        payload: {
+          protocol_version: protocolVersion,
+          from,
+          to,
+          reason: requireString(input.reason, "reason"),
+          inputs: arrayOrEmpty(input.inputs, "inputs"),
+          preserved_behavior: arrayOrEmpty(input.preserved_behavior, "preserved_behavior"),
+          decisions: arrayOrEmpty(input.decisions, "decisions"),
+          unresolved: arrayOrEmpty(input.unresolved, "unresolved"),
+          invalidated: arrayOrEmpty(input.invalidated, "invalidated"),
+          expected_outputs: arrayOrEmpty(input.expected_outputs, "expected_outputs"),
+          entry_conditions: arrayOrEmpty(input.entry_conditions, "entry_conditions"),
+        },
+      });
     });
   }
 
@@ -989,6 +1022,10 @@ export class StateStore {
           : objectType === "LCV" ? LIFECYCLE_STATUSES
             : objectType === "HOF" ? HANDOFF_STATUSES : null;
         const newStatus = allowed ? requireStatus(requestedStatus, allowed, "target.new_status") : requestedStatus;
+        if (objectType === "HOF" && (newStatus !== "Superseded" || current.status === "Superseded")) {
+          throw new DevStateError("INVALID_TRANSITION", "invalidation may only supersede a non-superseded handoff");
+        }
+        const targetReason = requireString(target.reason, "target.reason");
         return this.#putObjectInTransaction({
           ...input,
           object_type: objectType,
@@ -998,7 +1035,15 @@ export class StateStore {
           payload: {
             ...current.payload,
             invalidated_by: invalidationId,
-            invalidation_reason: requireString(target.reason, "target.reason"),
+            invalidation_reason: targetReason,
+            ...(objectType === "HOF" ? {
+              supersession: {
+                superseded_by: requireString(input.actor, "actor"),
+                superseded_at: this.clock(),
+                reason: targetReason,
+                evidence: [`${invalidationId}@v${requireVersion(input.expected_version) + 1}`],
+              },
+            } : {}),
           },
         });
       });

@@ -85,7 +85,10 @@ def validate_artifact(document: Any) -> list[str]:
         if document.get("kind") == "test-automation":
             sources = document.get("sources")
             if not isinstance(sources, list) or not any(
-                isinstance(item, str) and (item.startswith("TC-") or item.startswith("AUT-"))
+                isinstance(item, str) and item.rsplit("@", 1)[-1] != "v" and re.fullmatch(
+                    r"(?:TC|AUT)-(?:PENDING-)?[A-Za-z0-9][A-Za-z0-9._-]*"
+                    r"@(?:[A-Za-z0-9][A-Za-z0-9._+-]*|sha256:[A-Fa-f0-9]+)", item,
+                )
                 for item in sources
             ):
                 errors.append("test-automation implementation requires a versioned TC or AUT source")

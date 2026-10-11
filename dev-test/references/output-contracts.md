@@ -15,7 +15,7 @@
 | `test-data-set` | `TD-*` | `name/partition_refs/data_definition/generation/constraints/sensitivity/isolation/cleanup/test_case_refs` | `data_definition/generation/cleanup/test_case_refs` |
 | `test-environment` | `TENV-*` | `name/topology/component_versions/contract_versions/configuration_refs/dependency_refs/data_refs/isolation/reset/limitations` | `topology/component_versions/isolation/reset` |
 | `test-condition` | `TCOND-*` | `name/condition_type/setup/trigger/observation/reset/dependency_refs/test_case_refs` | `condition_type/setup/observation/reset/test_case_refs` |
-| `automation-spec` | `AUT-*` | 见下文AUT模板 | `test_case_refs/target_layer/data_setup/assertions/entrypoint/stability` |
+| `automation-spec` | `AUT-*` | 见下文AUT模板 | `test_case_refs/target_layer/data_setup/assertions/entrypoint/triggers/isolation/stability` |
 
 `TSC` 的优先级同样使用 `Critical/High/Medium/Low`。数据和环境产物中的敏感信息只记录分类、引用和准备方式，不保存凭据或生产数据值。
 
@@ -82,7 +82,8 @@
 ```
 
 状态使用 `Draft/Ready/NeedsReview/Deprecated/Superseded`。`Ready` 表示自动化规格足以交给 `dev-impl`，必须明确关联用例、
-层级、数据、断言、入口和稳定性要求；它不表示测试代码已经实现、构建、评审或执行。
+层级、数据、断言、入口、触发、隔离和稳定性要求；它不表示测试代码已经实现、构建、评审或执行。
+`triggers/isolation` 不适用时记录明确理由或等价机制，不以空数组表示已就绪；`Draft` 可保留空字段等待细化。
 
 使用 `../scripts/validate_test_artifact.py` 校验上述七类JSON最低契约。校验通过只表示结构和关键交叉字段有效，不证明覆盖充分、
 预期正确或测试设计已获基线确认。

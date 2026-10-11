@@ -62,6 +62,13 @@ class DevImplContractTests(unittest.TestCase):
         self.assertTrue(any("requires a versioned TC or AUT source" in error for error in errors))
         artifact["sources"] = ["TC-001@v2", "AUT-001@v1"]
         self.assertEqual(self.validator.validate_artifact(artifact), [])
+        for source in ("AUT-", "AUT-001", "TC-001@", "AUT-@v1", "AUT-001@ ", "AUT-001@v", "AUT-001@sha256:"):
+            with self.subTest(source=source):
+                errors = self.validator.validate_artifact(dict(artifact, sources=[source]))
+                self.assertTrue(any("requires a versioned TC or AUT source" in error for error in errors), errors)
+        for source in ("TC-001@v2", "AUT-001@1.2.0", "AUT-001@sha256:abc123"):
+            with self.subTest(source=source):
+                self.assertEqual(self.validator.validate_artifact(dict(artifact, sources=[source])), [])
 
     def test_passed_build_requires_successful_commands(self) -> None:
         artifact = {

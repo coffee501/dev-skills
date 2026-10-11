@@ -55,6 +55,9 @@ test("MCP server initializes and exposes external-state tools", async () => {
       assert.ok(workPrepare.inputSchema.required.includes(field));
       assert.ok(workPrepare.inputSchema.properties[field]);
     }
+    const handoffPrepare = listed.result.tools.find((tool) => tool.name === "handoff_prepare");
+    assert.deepEqual(handoffPrepare.inputSchema.properties.protocol_version.enum,
+      ["DEV-SUITE-7.0", "DEV-SUITE-7.1", "DEV-SUITE-8.0", "DEV-SUITE-8.1"]);
     const resolved = await server.request(3, "tools/call", {
       name: "workspace_resolve", arguments: { project_path: resolve("."), display_name: "dev-skills" },
     });
@@ -73,7 +76,8 @@ test("MCP handoff lifecycle records acknowledgement and acceptance", async () =>
     };
     const prepared = await server.request(2, "tools/call", {
       name: "handoff_prepare", arguments: {
-        ...common, handoff_id: "HOF-MCP", from: "dev-lld", to: "dev-impl", reason: "design ready",
+        ...common, handoff_id: "HOF-MCP", protocol_version: "DEV-SUITE-8.0",
+        from: "dev-lld", to: "dev-impl", reason: "design ready",
         inputs: ["DET-001@v1"], preserved_behavior: [], decisions: [], unresolved: [], invalidated: [],
         expected_outputs: ["IMP"], entry_conditions: ["DET Baselined"], expected_version: 0,
       },
@@ -92,6 +96,18 @@ test("MCP handoff lifecycle records acknowledgement and acceptance", async () =>
       },
     });
     assert.equal(accepted.result.structuredContent.payload.acceptance.accepted_by, "implementation-owner");
+    assert.equal(accepted.result.structuredContent.payload.protocol_version, "DEV-SUITE-8.0");
+    const reset = await server.request(5, "tools/call", {
+      name: "handoff_prepare", arguments: {
+        ...common, handoff_id: "HOF-MCP", from: "dev-lld", to: "dev-impl",
+        reason: "reset decision", expected_version: 3,
+      },
+    });
+    assert.equal(reset.error.data.code, "INVALID_TRANSITION");
+    const current = await server.request(6, "tools/call", {
+      name: "handoff_get", arguments: { ...common, handoff_id: "HOF-MCP" },
+    });
+    assert.deepEqual(current.result.structuredContent, accepted.result.structuredContent);
   } finally { await server.close(); }
 });
 

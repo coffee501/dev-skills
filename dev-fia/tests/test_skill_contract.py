@@ -83,6 +83,45 @@ class FiaSkillContractTests(unittest.TestCase):
         errors = self.validator.validate_artifact(artifact)
         self.assertTrue(any("fingerprint" in error for error in errors))
 
+    def test_reviewable_scenarios_have_identity_and_name(self) -> None:
+        for scenario in (None, "SCN-001", {}, {"id": "SCN-001", "name": " "}):
+            with self.subTest(scenario=scenario):
+                artifact = valid_fia()
+                artifact["scenarios"] = [scenario]
+                errors = self.validator.validate_artifact(artifact)
+                self.assertTrue(any("scenarios[0]" in error for error in errors), errors)
+        artifact = valid_fia("Draft")
+        artifact["scenarios"] = [{}]
+        self.assertEqual(self.validator.validate_artifact(artifact), [])
+
+    def test_operation_contract_reference_is_declared(self) -> None:
+        artifact = valid_fia()
+        artifact["operations"][0]["contract_ref"] = "API-UNKNOWN@v1"
+        errors = self.validator.validate_artifact(artifact)
+        self.assertTrue(any("must reference contract_refs" in error for error in errors), errors)
+
+    def test_conditional_readiness_has_actionable_conditions(self) -> None:
+        condition = {
+            "condition": "Sandbox only until production approval",
+            "scope": "order submission in the sandbox",
+            "owner": "api-owner",
+            "release_criteria": "Approved environment and matching contract are available",
+        }
+        artifact = valid_fia()
+        artifact["readiness"]["assessment"] = "ConditionallyReady"
+        for conditions in ([], ["sandbox only"], [None]):
+            with self.subTest(conditions=conditions):
+                artifact["readiness"]["conditions"] = conditions
+                errors = self.validator.validate_artifact(artifact)
+                self.assertTrue(any("conditions" in error for error in errors), errors)
+        for field in condition:
+            with self.subTest(field=field):
+                artifact["readiness"]["conditions"] = [dict(condition, **{field: " "})]
+                errors = self.validator.validate_artifact(artifact)
+                self.assertTrue(any(f"conditions[0].{field}" in error for error in errors), errors)
+        artifact["readiness"]["conditions"] = [condition]
+        self.assertEqual(self.validator.validate_artifact(artifact), [])
+
     def test_ready_rejects_open_p0_semantic_gap(self) -> None:
         artifact = valid_fia()
         artifact["semantic_gaps"] = [{"severity": "P0", "status": "Open"}]

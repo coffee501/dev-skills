@@ -7,6 +7,7 @@ import argparse
 import json
 import re
 import sys
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -64,6 +65,126 @@ GATE_RESULTS = {"NotAssessed", "Pass", "Fail", "Blocked", "Expired"}
 EXECUTION_SUMMARY_FIELDS = {
     "selected", "executed", "passed", "failed", "blocked", "skipped", "not_run",
 }
+
+
+def _non_empty_string(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _bound_identity(value: Any) -> bool:
+    return _non_empty_string(value) or (
+        isinstance(value, dict) and _non_empty_string(value.get("locator"))
+        and any(_non_empty_string(value.get(key)) for key in ("version", "digest"))
+    )
+
+
+def _versioned_ref(value: Any, prefixes: tuple[str, ...] = ()) -> bool:
+    if not isinstance(value, str) or not re.fullmatch(
+        r"[A-Za-z][A-Za-z0-9]*-(?:PENDING-)?[A-Za-z0-9][A-Za-z0-9._-]*"
+        r"@(?:[A-Za-z0-9][A-Za-z0-9._+-]*|sha256:[A-Fa-f0-9]+)", value
+    ):
+        return False
+    return value.rsplit("@", 1)[1] != "v" and (
+        not prefixes or any(value.startswith(prefix + "-") for prefix in prefixes)
+    )
+
+
+def _bound_context(document: dict[str, Any], errors: list[str]) -> None:
+    applies_to = document.get("applies_to")
+    if not isinstance(applies_to, dict):
+        errors.append("8.x evidence requires an applies_to object binding target and environment")
+        return
+    candidate_keys = ("target", "candidate_version", "code_version", "build_version", "contract_version")
+    if not any(_bound_identity(applies_to.get(key)) for key in candidate_keys):
+        errors.append("8.x evidence requires a non-empty target or candidate/code/build/contract version")
+    if not _bound_identity(applies_to.get("environment", document.get("environment"))):
+        errors.append("8.x evidence requires a non-empty environment identity")
+
+
+def _date(value: Any) -> datetime | None:
+    if not validate_timestamp(value):
+        return None
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def _accepted_scopes(document: dict[str, Any], errors: list[str]) -> set[str]:
+    accepted: set[str] = set()
+    records = document.get("risk_acceptances", [])
+    if not isinstance(records, list):
+        errors.append("risk_acceptances must be a list")
+        return accepted
+    assessed_at = _date(document.get("updated_at"))
+    for index, record in enumerate(records):
+        label = f"risk_acceptances[{index}]"
+        if not isinstance(record, dict):
+            errors.append(f"{label} must be a structured authorization record")
+            continue
+        valid = True
+        for field in ("accepted_by", "authority", "reason", "tracking_ref"):
+            if not isinstance(record.get(field), str) or not record[field].strip():
+                errors.append(f"{label}.{field} must be a non-empty string")
+                valid = False
+        if (not _non_empty_string(record.get("rule_version"))
+                or record["rule_version"] != document.get("rule_version")):
+            errors.append(f"{label}.rule_version must match the gate rule_version")
+            valid = False
+        scope = record.get("scope")
+        if not isinstance(scope, list) or not scope or any(not isinstance(ref, str) or not ref.strip() for ref in scope):
+            errors.append(f"{label}.scope must be a non-empty list of exact issue or target references")
+            valid = False
+        conditions = record.get("invalidation_conditions")
+        if not isinstance(conditions, list) or not conditions or any(not isinstance(item, str) or not item.strip() for item in conditions):
+            errors.append(f"{label}.invalidation_conditions must be a non-empty list")
+            valid = False
+        expires_at = _date(record.get("expires_at"))
+        if expires_at is None or assessed_at is None or expires_at <= assessed_at:
+            errors.append(f"{label}.expires_at must be a valid timestamp after the gate assessment")
+            valid = False
+        if valid:
+            accepted.update(scope)
+    return accepted
+
+
+def _validate_passing_gate(document: dict[str, Any], errors: list[str]) -> None:
+    accepted = _accepted_scopes(document, errors)
+    if document.get("status") != "Pass":
+        return
+    for field, prefixes in (("validation_targets", ("VAL", "DVAL")), ("run_refs", ("RUN",)), ("evidence_refs", ("EVD",))):
+        values = document.get(field)
+        if not isinstance(values, list) or not values or any(not _versioned_ref(ref, prefixes) for ref in values):
+            errors.append(f"Pass gate requires non-empty versioned {field}")
+    global_evidence = document.get("evidence_refs", [])
+    results = document.get("target_results", [])
+    for index, result in enumerate(results if isinstance(results, list) else []):
+        if not isinstance(result, dict):
+            continue
+        target = result.get("target_ref")
+        if result.get("result") != "Pass" and (not isinstance(target, str) or target not in accepted):
+            errors.append(f"Pass gate requires target_results[{index}] to pass or have scoped risk acceptance")
+        evidence = result.get("evidence_refs")
+        if (not isinstance(evidence, list) or not evidence
+                or any(not _versioned_ref(ref, ("EVD",)) for ref in evidence)
+                or not isinstance(global_evidence, list)
+                or any(ref not in global_evidence for ref in evidence)):
+            errors.append(f"Pass gate target_results[{index}] requires versioned evidence listed in evidence_refs")
+    issue_groups = [(field, document.get(field, [])) for field in (
+        "missing_or_expired", "failures", "quarantined_or_skipped", "unverified_scope",
+    )]
+    issue_groups.extend(
+        (f"target_results[{index}].unmet_conditions", result.get("unmet_conditions", []))
+        for index, result in enumerate(results if isinstance(results, list) else []) if isinstance(result, dict)
+    )
+    for field, issues in issue_groups:
+        if not isinstance(issues, list):
+            errors.append(f"{field} must be a list")
+            continue
+        for issue in issues:
+            ref = issue if isinstance(issue, str) else issue.get("id") if isinstance(issue, dict) else None
+            if not isinstance(ref, str) or ref not in accepted:
+                errors.append(f"Pass gate requires scoped risk acceptance for {field}: {ref!r}")
 
 
 def load_json(path: Path) -> Any:
@@ -189,7 +310,7 @@ def validate_artifact(document: Any) -> list[str]:
                         errors.append(f"target_results[{index}].target_ref must be a non-empty string")
                     else:
                         result_refs.append(target_ref)
-                    if result.get("result") not in GATE_RESULTS:
+                    if not isinstance(result.get("result"), str) or result["result"] not in GATE_RESULTS:
                         errors.append(f"target_results[{index}].result must be a valid gate result")
                     for field in ("evidence_refs", "unmet_conditions"):
                         if field in result and not isinstance(result[field], list):
@@ -197,8 +318,11 @@ def validate_artifact(document: Any) -> list[str]:
                 if len(result_refs) != len(set(result_refs)):
                     errors.append("target_results must not contain duplicate target_ref values")
                 validation_targets = document.get("validation_targets")
-                if isinstance(validation_targets, list) and set(result_refs) != set(validation_targets):
-                    errors.append("target_results must cover validation_targets exactly")
+                if isinstance(validation_targets, list):
+                    if any(not isinstance(target, str) for target in validation_targets):
+                        errors.append("validation_targets must contain reference strings")
+                    elif set(result_refs) != set(validation_targets):
+                        errors.append("target_results must cover validation_targets exactly")
 
             execution_summary = document.get("execution_summary")
             if not isinstance(execution_summary, dict):
@@ -218,11 +342,27 @@ def validate_artifact(document: Any) -> list[str]:
             next_responsibility = document.get("next_responsibility")
             if not isinstance(next_responsibility, str) or not next_responsibility.strip():
                 errors.append("next_responsibility must be a non-empty string")
+            _validate_passing_gate(document, errors)
 
     if artifact_type == "validation-evidence" and document.get("status") == "Valid":
         for field in ("test_refs", "expected_sources", "observations", "raw_locators"):
             if not isinstance(document.get(field), list) or not document[field]:
                 errors.append(f"Valid evidence requires a non-empty {field} list")
+        if document.get("protocol_version") in {"DEV-SUITE-8.0", "DEV-SUITE-8.1"}:
+            _bound_context(document, errors)
+            run_ref = document.get("run_ref")
+            if not _versioned_ref(run_ref, ("RUN",)):
+                errors.append("Valid 8.x evidence requires a versioned run_ref")
+            required_sources = [run_ref]
+            for field, prefixes in (("test_refs", ("TC", "AUT", "TEST")), ("expected_sources", ())):
+                refs = document.get(field)
+                if isinstance(refs, list):
+                    if any(not _versioned_ref(ref, prefixes) for ref in refs):
+                        errors.append(f"Valid 8.x evidence requires versioned {field}")
+                    required_sources.extend(refs)
+            sources = document.get("sources")
+            if not isinstance(sources, list) or any(ref not in sources for ref in required_sources):
+                errors.append("Valid 8.x evidence sources must include run_ref, test_refs and expected_sources")
 
     return errors
 

@@ -13,6 +13,13 @@
 
 本文件只定义套件内部记录和交接。正式产物遵循共享信封并引用版本化来源。G3 前的设计验证可用 `DVAL`、设计版本和隔离探针身份作为 `RUN/EVD` 来源；无需产品 `IMP/REV`，不生成正式 G5 `GATE`。未知内容明确标记，不虚构编号、环境、责任人或授权。下面字段是语义模板，不要求所有项目采用同一存储格式。面向用户的验证结果结构见 [outline.md](outline.md)。
 
+8.0/8.1 的 `Valid EVD` 必须通过 `applies_to` 绑定非空被测版本和环境身份。被测版本可以使用
+`target/candidate_version/code_version/build_version/contract_version` 中任一字段；环境可以使用
+`applies_to.environment` 或显式顶层 `environment`。身份值使用非空字符串，或具有非空 `locator`
+及 `version/digest` 的对象，空容器不构成版本身份。`run_ref/test_refs/expected_sources` 必须为完整
+编号加版本或摘要，例如 `RUN-001@v1`、`TEST-local@v1`；这些引用必须同时保留在 `sources` 中。
+校验器维持 7.x 最低结构兼容；旧记录通过结构校验不表示它具备关键门禁所需的证据强度。
+
 ## RUN
 
 ```yaml
@@ -144,6 +151,21 @@ updated_at: 2026-01-01T00:00:00+08:00
 8.0 `GATE` 必须包含 `confirmation_record`。`Suggested` 时该字段固定为 `null`；`Confirmed` 时必须为对象，并包含非空的 `confirmed_by`、带时区的 `confirmed_at`、非空 `scope` 以及非空 `basis` 引用列表。只有确认级别和确认记录同时满足约束时，才能表达正式确认；不得仅把字符串从 `Suggested` 改为 `Confirmed`。
 
 定向验证、缺陷复测或专项实验可以只产生 `RUN/EVD/DEFECT`；只有其改变阶段门结论或用户要求正式聚合时才创建或更新 `GATE`。代码、契约、配置、预期、环境、证据或规则变化时，创建新版本或后继 `GATE`，不得静默覆盖历史。
+
+8.0/8.1 `GATE Pass` 还须具有非空且版本化的 `validation_targets/run_refs/evidence_refs`，每个
+`target_results.evidence_refs` 必须非空且属于总体证据列表。历史执行摘要中的失败次数不直接决定当前门禁；
+首次失败和重试可以保留，同时由当前证据、逐目标状态与正式例外形成结论。
+
+非通过的逐目标状态必须如实保留；总体 `Pass` 只有在 `risk_acceptances.scope` 精确覆盖该目标引用时
+才允许。当前 `unmet_conditions/missing_or_expired/failures/quarantined_or_skipped/unverified_scope`
+中的每项也必须具有独立的、精确匹配的授权范围；该项使用非空引用字符串或带非空 `id` 的对象。
+不以一个泛化目标批准自动豁免该目标的全部未满足条件。
+
+`risk_acceptances` 使用结构化记录：非空 `accepted_by/authority/reason/tracking_ref`、匹配总体
+`rule_version` 的规则版本、非空引用列表 `scope`、带时区且晚于本次 `updated_at` 的 `expires_at`，
+以及非空 `invalidation_conditions` 列表。校验器只检查范围、规则版本和本次评估时间的静态自洽性，
+不能证明引用的权限、聚合规则实际允许例外或外部证据真实性；门禁责任方仍须核对这些来源，并在期限
+或条件变化后重新评估。无当前有效证据的目标不能仅凭风险接受被包装为已验证。
 
 ## 交接包
 

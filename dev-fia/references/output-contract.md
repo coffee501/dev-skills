@@ -25,6 +25,10 @@
 
 `sources/contract_refs/consumers/scenarios/operations/semantic_gaps/handoff_refs` 使用数组；`applies_to/compatibility/readiness` 使用对象。
 
+`scenarios` 每项必须为对象；`ReadyForReview/Baselined` 时至少有非空 `id/name`，目标、前置和结果仍按正文就绪检查评审。
+草稿可保留不完整场景对象。每个操作的 `contract_ref` 必须精确匹配本产物 `contract_refs` 中声明的引用，
+以避免操作悄然引用未纳入契约清单的版本。
+
 ## 状态与确认
 
 - `Draft`：允许存在不完整字段和未决语义，但身份与来源仍需可追踪。
@@ -34,6 +38,11 @@
 - `Superseded/Deprecated`：保留历史和后继关系。
 
 `readiness.assessment` 使用 `NotAssessed/Ready/ConditionallyReady/Blocked`。存在开放 P0 语义缺口时不得标记 `Ready`。
+
+`ConditionallyReady` 的 `readiness.conditions` 必须包含至少一个条件对象，每项包含非空字符串
+`condition`（约束）、`scope`（允许联调及排除范围）、`owner`（责任人）、`release_criteria`（解除标准）。
+例如：`{"condition":"仅在沙箱联调", "scope":"订单提交；排除生产", "owner":"api-owner", "release_criteria":"目标环境与契约确认可用"}`。
+其他就绪状态仍允许空条件列表；简单备注不能代替条件就绪所需的责任和解除依据。
 
 ## 最小示例
 

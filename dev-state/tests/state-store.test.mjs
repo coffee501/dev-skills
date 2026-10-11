@@ -145,6 +145,92 @@ test("8.1 CHG write rejects LCV-owned route fields", () => {
   } finally { fx.close(); }
 });
 
+test("new lifecycle routes reject retired skills and removed stages before persistence", () => {
+  const fx = fixture();
+  try {
+    for (const protocol of [undefined, "DEV-SUITE-7.1", "DEV-SUITE-8.0", "DEV-SUITE-8.1"]) {
+      for (const [skill, stage] of [
+        ["dev-lc", "G0"], ["dev-rel", "G6"], ["dev-ops", "G7"], ["dev-orch", "G0"],
+        ["dev-unknown", "G1"], ["dev-req", "G6"], ["dev-req", "G7"],
+      ]) {
+        const node = {
+          node_id: "removed", skill, ...(protocol === undefined && stage !== "G6" && stage !== "G7" ? {} : { stage }),
+          applicability: "Applicable", dependencies: [], entry_conditions: [], expected_outputs: [], stop_conditions: [],
+        };
+        assert.throws(() => fx.store.lifecyclePut({
+          ...fx.common, lifecycle_id: "LCV-REMOVED", expected_version: 0, status: "Current",
+          payload: { ...(protocol === undefined ? {} : { protocol_version: protocol }), route: [node] },
+        }), (error) => error instanceof DevStateError && error.code === "INVALID_ROUTE");
+        assert.equal(fx.store.lifecycleGet(fx.common), null);
+        assert.equal(fx.store.auditList(fx.common).length, 0);
+      }
+    }
+    for (const skill of ["dev-lc", "dev-rel", "dev-ops"]) {
+      assert.throws(() => fx.store.lifecyclePut({
+        ...fx.common, lifecycle_id: "LCV-REMOVED", expected_version: 0, status: "Current", payload: { route: [skill] },
+      }), (error) => error instanceof DevStateError && error.code === "INVALID_ROUTE");
+    }
+  } finally { fx.close(); }
+});
+
+test("current professional skills remain executable with simplified route bindings", () => {
+  const fx = fixture();
+  try {
+    for (const skill of ["dev-ctx", "dev-req", "dev-hld", "dev-lld", "dev-fia", "dev-impl", "dev-cr", "dev-test", "dev-val"]) {
+      fx.common.change_id = `CHG-${skill}`;
+      const binding = prepareRoute(fx, skill);
+      const prepared = fx.store.workPrepare({ ...fx.common, ...binding, skill, work_item_id: `WIT-${skill}`, expected_version: 0 });
+      const running = fx.store.workClaim({ ...fx.common, work_item_id: prepared.object_id, agent_id: "specialist", expected_version: 1 });
+      assert.equal(running.status, "Running");
+    }
+  } finally { fx.close(); }
+});
+
+test("retired historical routes stay readable but cannot prepare claim or complete work", () => {
+  for (const [skill, stage, dependency] of [
+    ["dev-lc", "G0", false], ["dev-rel", "G6", false], ["dev-ops", "G7", false],
+    ["dev-req", "G6", false], ["dev-test", "G1", true],
+  ]) {
+    const fx = fixture();
+    try {
+      // Seed pre-upgrade snapshots directly; public writes must reject these routes.
+      const route = [{ node_id: "legacy", skill, stage, dependencies: dependency ? ["retired"] : [] }];
+      if (dependency) route.push({ node_id: "retired", skill: "dev-rel", stage: "G6", dependencies: [] });
+      fx.store.putObject({
+        ...fx.common, object_type: "LCV", object_id: "LCV-HISTORICAL", status: "Current", expected_version: 0,
+        payload: { protocol_version: "DEV-SUITE-7.1", route },
+      });
+      const binding = { lifecycle_route_ref: "LCV-HISTORICAL@v1", route_version: 1, node_id: "legacy" };
+      const before = fx.store.auditList(fx.common);
+      assert.throws(() => fx.store.workPrepare({
+        ...fx.common, ...binding, skill, work_item_id: "WIT-NEW", expected_version: 0,
+      }), (error) => error instanceof DevStateError && error.code === "STALE_ROUTE");
+      assert.deepEqual(fx.store.auditList(fx.common), before);
+      for (const fingerprint of [undefined, "old-fingerprint"]) {
+        const workId = fingerprint === undefined ? "WIT-OLD" : "WIT-FINGERPRINT";
+        const payload = {
+          ...binding, skill, input_fingerprint: "old-input", agent_id: "old-agent", attempt: 0,
+          ...(fingerprint === undefined ? {} : { route_fingerprint: fingerprint }),
+        };
+        fx.store.putObject({ ...fx.common, object_type: "WIT", object_id: workId, status: "Prepared", payload, expected_version: 0 });
+        assert.throws(() => fx.store.workClaim({ ...fx.common, work_item_id: workId, agent_id: "old-agent", expected_version: 1 }),
+          (error) => error instanceof DevStateError && error.code === "STALE_ROUTE");
+        fx.store.putObject({ ...fx.common, object_type: "WIT", object_id: workId, status: "Running", payload, expected_version: 1 });
+        assert.throws(() => fx.store.agentRunBind({
+          ...fx.common, work_item_id: workId, agent_id: "old-agent", input_fingerprint: "old-input",
+          run_id: `RUN-${workId}`, expected_version: 0,
+        }), (error) => error instanceof DevStateError && error.code === "STALE_ROUTE");
+        const completion = { ...fx.common, work_item_id: workId, agent_id: "old-agent", input_fingerprint: "old-input", expected_version: 2 };
+        assert.throws(() => fx.store.workComplete({ ...completion, status: "Completed" }),
+          (error) => error instanceof DevStateError && error.code === "STALE_ROUTE");
+        assert.equal(fx.store.workComplete({ ...completion, status: "Cancelled" }).status, "Cancelled");
+      }
+      assert.equal(fx.store.lifecycleGet(fx.common).object_id, "LCV-HISTORICAL");
+      assert.equal(fx.store.handoffList(fx.common).length, 0);
+    } finally { fx.close(); }
+  }
+});
+
 test("remote fingerprint alone does not merge independent clones", () => {
   const root = mkdtempSync(join(tmpdir(), "dev-state-workspace-"));
   const store = new StateStore({ stateHome: join(root, "state") });
@@ -563,6 +649,7 @@ test("HOF acknowledgement and acceptance preserve distinct decision evidence", (
   try {
     const prepared = prepareHandoff(fx);
     assert.equal(prepared.status, "Prepared");
+    assert.equal(prepared.payload.protocol_version, "DEV-SUITE-8.1");
     assert.equal(prepared.payload.reason, "design ready");
     assert.deepEqual(prepared.payload.entry_conditions, ["DET Baselined"]);
     assert.equal(fx.store.handoffGet({ ...fx.common, handoff_id: "HOF-001" }).status, "Prepared");
@@ -582,6 +669,96 @@ test("HOF acknowledgement and acceptance preserve distinct decision evidence", (
     assert.equal(accepted.payload.acceptance.accepted_by, "implementation-owner");
     assert.equal(accepted.payload.acceptance.accepted_at, "2026-08-20T00:00:00.000Z");
     assert.equal(accepted.payload.rejection, undefined);
+  } finally { fx.close(); }
+});
+
+test("handoff prepare cannot reset existing decisions or append audit history", () => {
+  for (const status of ["Prepared", "Acknowledged", "Accepted", "Rejected", "Superseded"]) {
+    const fx = fixture();
+    try {
+      let current = prepareHandoff(fx);
+      if (status === "Acknowledged") {
+        current = fx.store.handoffAcknowledge({
+          ...fx.common, handoff_id: "HOF-001", expected_version: current.version,
+          acknowledged_by: "owner", evidence: ["receipt"],
+        });
+      } else if (status === "Accepted" || status === "Rejected") {
+        current = fx.store.handoffTransition({
+          ...fx.common, handoff_id: "HOF-001", expected_version: current.version,
+          accepted_by: "owner", rejected_by: "owner", reason: "decision", evidence: ["review"],
+        }, status);
+      } else if (status === "Superseded") {
+        current = fx.store.handoffSupersede({
+          ...fx.common, handoff_id: "HOF-001", expected_version: current.version,
+          superseded_by: "owner", reason: "replacement", evidence: ["HOF-002@v1"],
+        });
+      }
+      const audit = fx.store.auditList(fx.common);
+      assert.throws(() => fx.store.handoffPrepare({
+        ...fx.common, handoff_id: "HOF-001", expected_version: current.version,
+        from: "dev-lld", to: "dev-impl", reason: "reset",
+      }), (error) => error instanceof DevStateError && error.code === "INVALID_TRANSITION", status);
+      assert.deepEqual(fx.store.handoffGet({ ...fx.common, handoff_id: "HOF-001" }), current);
+      assert.deepEqual(fx.store.auditList(fx.common), audit);
+      assert.equal(prepareHandoff(fx, "HOF-002").version, 1);
+    } finally { fx.close(); }
+  }
+});
+
+test("handoff prepare preserves supported protocol versions and rejects unsupported ones", () => {
+  const fx = fixture();
+  try {
+    for (const protocol of ["DEV-SUITE-7.0", "DEV-SUITE-7.1", "DEV-SUITE-8.0", "DEV-SUITE-8.1"]) {
+      const result = fx.store.handoffPrepare({
+        ...fx.common, handoff_id: `HOF-${protocol}`, expected_version: 0,
+        from: "dev-lld", to: "dev-impl", reason: "design ready", protocol_version: protocol,
+      });
+      assert.equal(result.payload.protocol_version, protocol);
+    }
+    for (const protocol of ["DEV-SUITE-99.0", "", null]) {
+      assert.throws(() => fx.store.handoffPrepare({
+        ...fx.common, handoff_id: "HOF-INVALID", expected_version: 0,
+        from: "dev-lld", to: "dev-impl", reason: "design ready", protocol_version: protocol,
+      }), (error) => error instanceof DevStateError && error.code === "INVALID_ARGUMENT");
+    }
+    assert.equal(fx.store.handoffGet({ ...fx.common, handoff_id: "HOF-INVALID" }), null);
+  } finally { fx.close(); }
+});
+
+test("invalidation cannot reopen or fabricate handoff decisions and rolls back all targets", () => {
+  const fx = fixture();
+  try {
+    prepareHandoff(fx);
+    const accepted = fx.store.handoffTransition({
+      ...fx.common, handoff_id: "HOF-001", expected_version: 1,
+      accepted_by: "owner", reason: "verified", evidence: ["review"],
+    }, "Accepted");
+    const lcv = fx.store.lifecyclePut({
+      ...fx.common, lifecycle_id: "LCV-HOF", expected_version: 0, status: "Current", payload: {},
+    });
+    const invalidation = (status) => ({
+      ...fx.common, invalidation_id: "INV-HOF", expected_version: 0, reason: "inputs changed",
+      targets: [
+        { object_type: "LCV", object_id: "LCV-HOF", expected_version: 1, new_status: "Superseded", reason: "route changed" },
+        { object_type: "HOF", object_id: "HOF-001", expected_version: 2, new_status: status, reason: "inputs changed" },
+      ],
+    });
+    const audit = fx.store.auditList(fx.common);
+    for (const status of ["Prepared", "Acknowledged", "Accepted", "Rejected"]) {
+      assert.throws(() => fx.store.applyInvalidation(invalidation(status)),
+        (error) => error instanceof DevStateError && error.code === "INVALID_TRANSITION");
+      assert.deepEqual(fx.store.handoffGet({ ...fx.common, handoff_id: "HOF-001" }), accepted);
+      assert.deepEqual(fx.store.lifecycleGet(fx.common), lcv);
+      assert.deepEqual(fx.store.auditList(fx.common), audit);
+    }
+    const result = fx.store.applyInvalidation(invalidation("Superseded"));
+    const handoff = result.targets[1];
+    assert.equal(handoff.status, "Superseded");
+    assert.deepEqual(handoff.payload.acceptance, accepted.payload.acceptance);
+    assert.deepEqual(handoff.payload.supersession, {
+      superseded_by: "dev-orch", superseded_at: "2026-08-20T00:00:00.000Z",
+      reason: "inputs changed", evidence: ["INV-HOF@v1"],
+    });
   } finally { fx.close(); }
 });
 

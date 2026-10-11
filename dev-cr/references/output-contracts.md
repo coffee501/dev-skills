@@ -26,6 +26,36 @@
 
 `ChangesRequested`必须包含至少一个开放P0/P1。`Blocked`必须说明阻塞原因和解除条件。外部平台批准必须记录来源、评审人权限、范围、时间和候选身份，不直接等同于体系内完整批准。
 
+## 发现与处置字段
+
+`findings` 中每项必须是对象，具有当前 `REV` 内唯一的非空 `id`、`severity: P0 | P1 | P2` 和
+`status: Open | Addressed | AcceptedRisk | Invalid | Superseded`。缺失或未知状态不得视为已处置。
+
+- `Addressed/Invalid/Superseded` 必须记录 `resolution.reason` 和非空 `resolution.evidence` 引用列表。
+  证据分别说明整改及复查结果、发现不成立的依据或替代关系，不以作者回复直接关闭。
+- `Superseded` 还必须提供非空 `superseded_by`，定位后继发现或评审；替代不代表缺陷已修复，批准前仍须核对后继处置。
+- `AcceptedRisk` 必须提供以下 `risk_acceptance` 对象；接受风险不等于修复，接受记录及残余风险须随评审交接。
+
+| 字段 | 机器契约 |
+| --- | --- |
+| `accepted_by` | 非空接受人身份 |
+| `authority` | `level` 为 `project-risk-owner` 或 `elevated-risk-owner`；非空 `evidence` 引用列表证明该接受人的项目风险接受权限 |
+| `scope` | `base/head` 与当前 `REV` 完全匹配；接受只适用于该发现及这一候选，不能自动扩展到新版本 |
+| `reason` | 非空接受理由 |
+| `compensating_controls` | 补偿控制字符串列表；没有适用控制时可为空，但保留该字段 |
+| `expires_at` | 带时区的有效 ISO-8601 时间，晚于 `REV.updated_at` |
+| `invalidates_when` | 非空失效条件列表 |
+| `evidence` | 非空风险接受决定证据引用列表 |
+
+P0 的 `AcceptedRisk` 只允许 `elevated-risk-owner`，并必须引用项目更高权限流程的授权与接受决定；普通 reviewer
+身份或普通项目风险接受权限不能豁免 P0。P1 接受人可以兼任评审者，但必须另有明确的项目风险接受权限证据，
+不能仅凭评审身份自决。上述字段把既有证据、理由、权限、范围和期限要求转为可校验格式，不增加新的发现状态。
+
+7.x 与 8.x 使用相同的发现状态和处置规则；已有记录重新校验时应整理现有处置证据到这些字段，无法补证的内容保持
+未确认，不反推历史授权或关闭结论。校验器只检查授权记录的结构完整性，不能认证外部授权真实性、核实证据内容或
+证明后继发现已经解决。期限校验以记录的 `updated_at` 为评审时点；消费历史批准时仍需按当前时间、候选和失效条件
+重新判断有效性，不自动延长授权。
+
 ## 校验
 
 ```text

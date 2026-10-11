@@ -20,6 +20,8 @@ CONTROL_SKILLS = {"dev-orch"}
 SPECIALISTS = EXPECTED_SKILLS
 EXECUTION_SKILLS = {"dev-impl", "dev-val"}
 EXPLICIT_ONLY_SKILLS = EXECUTION_SKILLS | {"dev-ctx"}
+RETIRED_COMPONENTS = {"dev-lc", "dev-lifecycle", "dev-rel", "dev-ops"}
+EXPECTED_ROUTE_STAGES = {"G0", "G1", "G2", "G3", "G4", "G5"}
 COMMON_FIELDS = {
     "protocol_version", "id", "type", "change", "version", "status", "owner",
     "sources", "applies_to", "risks", "evidence", "updated_at",
@@ -48,6 +50,14 @@ def _load(name: str, path: Path):
 
 def validate_suite(root: Path = SUITE_ROOT) -> list[str]:
     errors: list[str] = []
+    for name in sorted(RETIRED_COMPONENTS):
+        for relative in (
+            name, f".claude/skills/{name}", f".agents/skills/{name}", f".codex/skills/{name}",
+            f".claude/commands/{name}.md",
+            f".claude/agents/{name}.md", f".codex/agents/{name}.toml",
+        ):
+            if (root / relative).exists():
+                errors.append(f"retired component path must remain absent: {relative}")
     version_path = root / "VERSION"
     try:
         suite_version = version_path.read_text(encoding="utf-8").strip()
@@ -490,6 +500,19 @@ def validate_suite(root: Path = SUITE_ROOT) -> list[str]:
             errors.append(f"missing validator: {path.relative_to(root)}")
             continue
         module = _load(name, path)
+        if name == "dev_orch_lifecycle":
+            for registry, expected in (("ROUTE_SKILLS", EXPECTED_SKILLS), ("ROUTE_STAGES", EXPECTED_ROUTE_STAGES)):
+                python_registry = getattr(module, registry, set())
+                if python_registry != expected:
+                    errors.append(f"lifecycle validator {registry} does not match current suite capabilities")
+                if state_store_path.is_file():
+                    declaration = re.search(
+                        rf"\bconst\s+{registry}\s*=\s*new Set\(\s*(\[[\s\S]*?\])\s*\)",
+                        state_store,
+                    )
+                    node_registry = set(re.findall(r'''["']([^"']+)["']''', declaration.group(1))) if declaration else set()
+                    if node_registry != expected:
+                        errors.append(f"external state {registry} does not match lifecycle validator and current suite capabilities")
         actual = set(getattr(module, field_name, set()))
         missing = sorted(COMMON_FIELDS - actual)
         if missing:

@@ -134,5 +134,110 @@ class DevCrContractTests(unittest.TestCase):
         self.assertEqual(self.validator.validate_artifact(with_controls), [])
 
 
+class ReviewFindingValidationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.validator = load_module("dev_cr_finding_validator", ROOT / "scripts" / "validate_review_artifact.py")
+
+    def review(self, finding: object, protocol: str = "DEV-SUITE-8.0") -> dict:
+        return {
+            "protocol_version": protocol, "id": "REV-001", "type": "code-review",
+            "change": "CHG-001", "version": 1, "status": "Approved", "owner": "reviewer",
+            "sources": ["IMP-001@v1"], "applies_to": {"base": "a", "head": "b"}, "risks": [],
+            "evidence": ["diff://a..b"], "updated_at": "2026-10-11T12:00:00+08:00",
+            "review_scope": {"repository": "repo"}, "base": "a", "head": "b",
+            "imp_refs": ["IMP-001@v1"], "build_refs": ["BUILD-001@v1"],
+            "requirement_refs": [], "design_refs": [], "test_refs": [],
+            "files_reviewed": ["service.py"], "generated_or_external": [], "findings": [finding],
+            "required_actions": [], "verification_requirements": [], "limitations": [], "handoff_refs": [],
+            "reviewer": {"identity": "reviewer", "role": "implementation-reviewer", "execution_context": "review-run"},
+            "implementation_actors": [{"identity": "author", "role": "implementation-owner", "execution_context": "impl-run"}],
+            "independence": {"status": "Independent", "basis": ["run://review"], "compensating_controls": []},
+        }
+
+    def acceptance(self, level: str = "project-risk-owner") -> dict:
+        return {
+            "accepted_by": "risk-owner", "authority": {"level": level, "evidence": ["approval://risk-owner"]},
+            "scope": {"base": "a", "head": "b"}, "reason": "Bounded temporary exception",
+            "compensating_controls": ["manual reconciliation"],
+            "expires_at": "2026-10-12T12:00:00+08:00", "invalidates_when": ["candidate changes"],
+            "evidence": ["approval://exception-1"],
+        }
+
+    def test_unknown_and_malformed_findings_cannot_bypass_approval(self) -> None:
+        for finding in (
+            "not an object", {"id": "F-1", "severity": "P0", "status": "Banana"},
+            {"id": "F-1", "severity": "P9", "status": "Open"},
+            {"id": "F-1", "severity": [], "status": {}},
+            {"id": "F-1", "severity": "P0"},
+            {"severity": "P0", "status": "Addressed"},
+        ):
+            with self.subTest(finding=finding):
+                self.assertTrue(self.validator.validate_artifact(self.review(finding)))
+        finding = {"id": "F-1", "severity": "P2", "status": "Open"}
+        review = self.review(finding)
+        review["findings"].append(dict(finding))
+        self.assertTrue(any("duplicate finding" in error for error in self.validator.validate_artifact(review)))
+
+    def test_closed_findings_require_reviewable_disposition(self) -> None:
+        for status in ("Addressed", "Invalid", "Superseded"):
+            finding = {"id": "F-1", "severity": "P0", "status": status}
+            with self.subTest(status=status):
+                self.assertTrue(self.validator.validate_artifact(self.review(finding)))
+                finding["resolution"] = {"reason": "Reviewed corrected behavior", "evidence": ["diff://b", "test://b"]}
+                if status == "Superseded":
+                    self.assertTrue(self.validator.validate_artifact(self.review(finding)))
+                    finding["superseded_by"] = "REV-002@v1/F-2"
+                self.assertEqual(self.validator.validate_artifact(self.review(finding)), [])
+
+    def test_risk_acceptance_requires_permission_scope_expiry_and_evidence(self) -> None:
+        finding = {"id": "F-1", "severity": "P1", "status": "AcceptedRisk"}
+        self.assertTrue(self.validator.validate_artifact(self.review(finding)))
+        finding["risk_acceptance"] = self.acceptance()
+        self.assertEqual(self.validator.validate_artifact(self.review(finding)), [])
+        for field in self.acceptance():
+            acceptance = self.acceptance()
+            del acceptance[field]
+            with self.subTest(missing=field):
+                self.assertTrue(self.validator.validate_artifact(self.review(dict(finding, risk_acceptance=acceptance))))
+        for patch in (
+            {"scope": {"base": "a", "head": "other"}}, {"expires_at": "2026-10-10T12:00:00+08:00"},
+            {"expires_at": "tomorrow"}, {"authority": {"level": "project-risk-owner", "evidence": []}},
+            {"expires_at": "2026-02-30T12:00:00+08:00"},
+            {"expires_at": "2026-10-11T04:00:00Z"},
+            {"authority": {"level": "reviewer", "evidence": ["review://1"]}},
+            {"authority": {"level": [], "evidence": ["approval://1"]}},
+            {"invalidates_when": []}, {"evidence": []},
+        ):
+            with self.subTest(patch=patch):
+                self.assertTrue(self.validator.validate_artifact(self.review(dict(finding, risk_acceptance=dict(self.acceptance(), **patch)))))
+
+    def test_p0_requires_explicit_elevated_authority(self) -> None:
+        finding = {"id": "F-1", "severity": "P0", "status": "AcceptedRisk", "risk_acceptance": self.acceptance()}
+        self.assertTrue(self.validator.validate_artifact(self.review(finding)))
+        finding["risk_acceptance"] = self.acceptance("elevated-risk-owner")
+        self.assertEqual(self.validator.validate_artifact(self.review(finding)), [])
+        finding["risk_acceptance"]["accepted_by"] = "reviewer"
+        self.assertEqual(self.validator.validate_artifact(self.review(finding)), [])
+
+    def test_p1_reviewer_with_explicit_risk_authority_can_accept(self) -> None:
+        acceptance = dict(self.acceptance(), accepted_by="reviewer")
+        finding = {"id": "F-1", "severity": "P1", "status": "AcceptedRisk", "risk_acceptance": acceptance}
+        self.assertEqual(self.validator.validate_artifact(self.review(finding)), [])
+
+    def test_open_high_severity_still_requires_changes(self) -> None:
+        for severity in ("P0", "P1"):
+            review = self.review({"id": "F-1", "severity": severity, "status": "Open"})
+            self.assertTrue(self.validator.validate_artifact(review))
+            review["status"] = "ChangesRequested"
+            self.assertEqual(self.validator.validate_artifact(review), [])
+        self.assertEqual(self.validator.validate_artifact(self.review({"id": "F-1", "severity": "P2", "status": "Open"})), [])
+
+    def test_legacy_protocols_do_not_allow_unknown_finding_states(self) -> None:
+        for protocol in ("DEV-SUITE-7.0", "DEV-SUITE-7.1", "DEV-SUITE-8.0", "DEV-SUITE-8.1"):
+            with self.subTest(protocol=protocol):
+                self.assertTrue(self.validator.validate_artifact(self.review({"id": "F-1", "severity": "P0", "status": "Banana"}, protocol)))
+
+
 if __name__ == "__main__":
     unittest.main()

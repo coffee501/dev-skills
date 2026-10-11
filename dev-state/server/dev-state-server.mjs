@@ -74,6 +74,7 @@ const tools = [
   }, ["workspace_id", "change_id"]) },
   { name: "handoff_prepare", description: "在外部状态中创建 Prepared HOF。", inputSchema: schema({
     ...COMMON_WRITE, handoff_id: { type: "string" }, from: { type: "string" }, to: { type: "string" }, inputs: { type: "array" },
+    protocol_version: { type: "string", enum: ["DEV-SUITE-7.0", "DEV-SUITE-7.1", "DEV-SUITE-8.0", "DEV-SUITE-8.1"], default: "DEV-SUITE-8.1" },
     reason: { type: "string" }, preserved_behavior: { type: "array" }, decisions: { type: "array" }, unresolved: { type: "array" },
     invalidated: { type: "array" }, expected_outputs: { type: "array" }, entry_conditions: { type: "array" },
   }, ["workspace_id", "change_id", "handoff_id", "from", "to", "reason", "inputs", "preserved_behavior", "decisions", "unresolved", "invalidated", "expected_outputs", "entry_conditions", "expected_version", "actor", "source"]) },

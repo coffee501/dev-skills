@@ -100,6 +100,16 @@ def validate_artifact(document: Any) -> list[str]:
         if not document.get("contract_refs"):
             errors.append("ReadyForReview or Baselined FIA requires at least one contract_ref")
 
+    if isinstance(scenarios, list):
+        for index, scenario in enumerate(scenarios):
+            if not isinstance(scenario, dict):
+                errors.append(f"scenarios[{index}] must be an object")
+                continue
+            if document.get("status") in {"ReadyForReview", "Baselined"}:
+                for field in ("id", "name"):
+                    if not _non_empty_string(scenario.get(field)):
+                        errors.append(f"scenarios[{index}].{field} must be a non-empty string")
+
     if isinstance(operations, list):
         for index, operation in enumerate(operations):
             if not isinstance(operation, dict):
@@ -108,6 +118,8 @@ def validate_artifact(document: Any) -> list[str]:
             for field in ("operation_id", "contract_ref"):
                 if not _non_empty_string(operation.get(field)):
                     errors.append(f"operations[{index}].{field} must be a non-empty string")
+            if isinstance(document.get("contract_refs"), list) and operation.get("contract_ref") not in document["contract_refs"]:
+                errors.append(f"operations[{index}].contract_ref must reference contract_refs")
 
     readiness = document.get("readiness")
     if not isinstance(readiness, dict):
@@ -125,6 +137,18 @@ def validate_artifact(document: Any) -> list[str]:
         for field in ("blockers", "conditions"):
             if field in readiness and not isinstance(readiness[field], list):
                 errors.append(f"readiness.{field} must be a list")
+        if readiness.get("assessment") == "ConditionallyReady":
+            conditions = readiness.get("conditions")
+            if not isinstance(conditions, list) or not conditions:
+                errors.append("ConditionallyReady assessment requires non-empty readiness.conditions")
+            else:
+                for index, condition in enumerate(conditions):
+                    if not isinstance(condition, dict):
+                        errors.append(f"readiness.conditions[{index}] must be an object")
+                        continue
+                    for field in ("condition", "scope", "owner", "release_criteria"):
+                        if not _non_empty_string(condition.get(field)):
+                            errors.append(f"readiness.conditions[{index}].{field} must be a non-empty string")
         if readiness.get("assessment") == "Ready" and isinstance(document.get("semantic_gaps"), list):
             open_p0 = any(
                 isinstance(gap, dict)

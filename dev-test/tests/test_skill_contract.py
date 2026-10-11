@@ -119,6 +119,13 @@ class DevTestContractTests(unittest.TestCase):
         self.assertTrue(any("requires stability" in error for error in errors))
         artifact["stability"] = {"retry": "none", "time_control": "fake clock"}
         self.assertEqual(self.validator.validate_artifact(artifact), [])
+        for field in ("triggers", "isolation"):
+            with self.subTest(field=field):
+                incomplete = dict(artifact, **{field: []})
+                errors = self.validator.validate_artifact(incomplete)
+                self.assertTrue(any(f"requires {field}" in error for error in errors), errors)
+                incomplete["status"] = "Draft"
+                self.assertEqual(self.validator.validate_artifact(incomplete), [])
 
 
 if __name__ == "__main__":

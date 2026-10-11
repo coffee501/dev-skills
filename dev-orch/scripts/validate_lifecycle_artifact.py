@@ -12,6 +12,10 @@ from typing import Any
 
 
 SUPPORTED_PROTOCOLS = {"DEV-SUITE-7.0", "DEV-SUITE-7.1", "DEV-SUITE-8.0", "DEV-SUITE-8.1"}
+ROUTE_SKILLS = {
+    "dev-ctx", "dev-req", "dev-hld", "dev-lld", "dev-fia", "dev-impl", "dev-cr", "dev-test", "dev-val",
+}
+ROUTE_STAGES = {"G0", "G1", "G2", "G3", "G4", "G5"}
 COMMON = {
     "protocol_version", "id", "type", "change", "version", "status", "owner",
     "sources", "applies_to", "risks", "evidence", "updated_at",
@@ -163,6 +167,12 @@ def validate_artifact(document: Any) -> list[str]:
                     missing_route_fields = sorted(ROUTE_NODE_FIELDS - node.keys())
                     if missing_route_fields:
                         errors.append(f"route[{index}] missing fields: {', '.join(missing_route_fields)}")
+                    skill = node.get("skill")
+                    if not isinstance(skill, str) or skill not in ROUTE_SKILLS:
+                        errors.append(f"route[{index}].skill must be a current professional Skill: {', '.join(sorted(ROUTE_SKILLS))}")
+                    stage = node.get("stage")
+                    if not isinstance(stage, str) or stage not in ROUTE_STAGES:
+                        errors.append(f"route[{index}].stage must be a development stage G0-G5")
                     route_kind = node.get("route_kind")
                     if "route_kind" in node and document.get("protocol_version") != "DEV-SUITE-8.1":
                         errors.append(f"route[{index}].route_kind requires 8.1")

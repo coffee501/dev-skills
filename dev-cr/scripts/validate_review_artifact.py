@@ -7,6 +7,7 @@ import argparse
 import json
 import re
 import sys
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +25,8 @@ REQUIRED = {
 REQUIRED_8_0 = {"reviewer", "implementation_actors", "independence"}
 STATUSES = {"Planned", "InReview", "Approved", "ChangesRequested", "Blocked", "Superseded"}
 INDEPENDENCE_STATUSES = {"Independent", "CompensatingControls", "NotEstablished"}
+FINDING_STATUSES = {"Open", "Addressed", "AcceptedRisk", "Invalid", "Superseded"}
+FINDING_SEVERITIES = {"P0", "P1", "P2"}
 
 
 def _timestamp(value: Any) -> bool:
@@ -34,6 +37,70 @@ def _timestamp(value: Any) -> bool:
 
 def _non_empty_string(value: Any) -> bool:
     return isinstance(value, str) and bool(value.strip())
+
+
+def _string_list(value: Any, *, non_empty: bool = True) -> bool:
+    return isinstance(value, list) and (bool(value) or not non_empty) and all(_non_empty_string(item) for item in value)
+
+
+def _validate_finding(finding: Any, index: int, document: dict[str, Any], errors: list[str]) -> None:
+    field = f"findings[{index}]"
+    if not isinstance(finding, dict):
+        errors.append(f"{field} must be an object")
+        return
+    if not _non_empty_string(finding.get("id")):
+        errors.append(f"{field}.id must be a non-empty string")
+    severity = finding.get("severity")
+    status = finding.get("status")
+    if not isinstance(severity, str) or severity not in FINDING_SEVERITIES:
+        errors.append(f"{field}.severity must be P0, P1, or P2")
+    if not isinstance(status, str) or status not in FINDING_STATUSES:
+        errors.append(f"{field}.status must be Open, Addressed, AcceptedRisk, Invalid, or Superseded")
+        return
+
+    if status in {"Addressed", "Invalid", "Superseded"}:
+        resolution = finding.get("resolution")
+        if not isinstance(resolution, dict) or not _non_empty_string(resolution.get("reason")) or not _string_list(resolution.get("evidence")):
+            errors.append(f"{field}.{status} requires resolution.reason and non-empty resolution.evidence")
+        if status == "Superseded" and not _non_empty_string(finding.get("superseded_by")):
+            errors.append(f"{field}.Superseded requires superseded_by")
+
+    if status != "AcceptedRisk":
+        return
+    acceptance = finding.get("risk_acceptance")
+    if not isinstance(acceptance, dict):
+        errors.append(f"{field}.AcceptedRisk requires risk_acceptance")
+        return
+    for key in ("accepted_by", "reason"):
+        if not _non_empty_string(acceptance.get(key)):
+            errors.append(f"{field}.risk_acceptance.{key} must be a non-empty string")
+    for key in ("invalidates_when", "evidence"):
+        if not _string_list(acceptance.get(key)):
+            errors.append(f"{field}.risk_acceptance.{key} must be a non-empty list of strings")
+    if not _string_list(acceptance.get("compensating_controls"), non_empty=False):
+        errors.append(f"{field}.risk_acceptance.compensating_controls must be a list of strings")
+    authority = acceptance.get("authority")
+    level = authority.get("level") if isinstance(authority, dict) else None
+    if not isinstance(level, str) or level not in {"project-risk-owner", "elevated-risk-owner"}:
+        errors.append(f"{field}.risk_acceptance.authority.level must identify project-risk-owner or elevated-risk-owner")
+    if not isinstance(authority, dict) or not _string_list(authority.get("evidence")):
+        errors.append(f"{field}.risk_acceptance.authority.evidence must cite permission evidence")
+    if severity == "P0" and level != "elevated-risk-owner":
+        errors.append(f"{field}.P0 AcceptedRisk requires elevated-risk-owner authority")
+    scope = acceptance.get("scope")
+    if not isinstance(scope, dict) or any(
+        not _non_empty_string(scope.get(key)) or scope.get(key) != document.get(key) for key in ("base", "head")
+    ):
+        errors.append(f"{field}.risk_acceptance.scope must match the review base/head")
+    expiry = acceptance.get("expires_at")
+    if not _timestamp(expiry):
+        errors.append(f"{field}.risk_acceptance.expires_at must be an ISO-8601 timestamp with timezone")
+    elif _timestamp(document.get("updated_at")):
+        try:
+            if datetime.fromisoformat(expiry.replace("Z", "+00:00")) <= datetime.fromisoformat(document["updated_at"].replace("Z", "+00:00")):
+                errors.append(f"{field}.risk_acceptance must remain unexpired at review updated_at")
+        except ValueError:
+            errors.append(f"{field}.risk_acceptance requires valid calendar timestamps")
 
 
 def _validate_actor(value: Any, field: str, errors: list[str]) -> dict[str, str] | None:
@@ -78,7 +145,14 @@ def validate_artifact(document: Any) -> list[str]:
     if not isinstance(findings, list):
         errors.append("findings must be a list")
         findings = []
-    open_high = [f for f in findings if isinstance(f, dict) and f.get("severity") in {"P0", "P1"} and f.get("status", "Open") == "Open"]
+    finding_ids: set[str] = set()
+    for index, finding in enumerate(findings):
+        _validate_finding(finding, index, document, errors)
+        if isinstance(finding, dict) and _non_empty_string(finding.get("id")):
+            if finding["id"] in finding_ids:
+                errors.append(f"duplicate finding id: {finding['id']}")
+            finding_ids.add(finding["id"])
+    open_high = [f for f in findings if isinstance(f, dict) and f.get("severity") in ("P0", "P1") and f.get("status", "Open") == "Open"]
     status = document.get("status")
     reviewer: dict[str, str] | None = None
     implementation_actors: list[dict[str, str]] = []

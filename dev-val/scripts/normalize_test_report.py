@@ -44,9 +44,7 @@ def _case_result(case: ET.Element, limit: int) -> dict[str, Any]:
 
 def normalize_junit(path: Path, run_id: str, detail_limit: int = 4000) -> dict[str, Any]:
     root = ET.parse(path).getroot()
-    suites = [root] if root.tag == "testsuite" else list(root.findall("testsuite"))
-    if not suites:
-        suites = list(root.findall(".//testsuite"))
+    suites = list(root.iter("testsuite"))
 
     cases: list[dict[str, Any]] = []
     suite_names: list[str] = []

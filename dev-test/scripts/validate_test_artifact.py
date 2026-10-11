@@ -73,7 +73,10 @@ RULES = {
             "test_case_refs", "target_layer", "data_setup", "dependencies", "assertions",
             "entrypoint", "triggers", "isolation", "stability",
         },
-        "ready_required": {"test_case_refs", "target_layer", "data_setup", "assertions", "entrypoint", "stability"},
+        "ready_required": {
+            "test_case_refs", "target_layer", "data_setup", "assertions", "entrypoint",
+            "triggers", "isolation", "stability",
+        },
     },
 }
 

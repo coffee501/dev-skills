@@ -12,7 +12,7 @@
 | `id` | 稳定 `HOF-001`；无权威登记时使用临时编号 |
 | `type` | 固定为 `handoff` |
 | `change` | 关联 `CHG`；独立 `change: none` 上下文基线的缺口、仓外证据或失效通知允许为 `none` |
-| `version` | 不可变交接版本；内容变化时增加版本或创建后继编号 |
+| `version` | 不可变交接版本；状态转换增加版本，输入或交接内容变化时创建后继编号并替代旧交接 |
 | `status` | `Prepared/Acknowledged/Accepted/Rejected/Superseded` |
 | `from` / `to` | 来源和目标 Skill 或正式责任流程 |
 | `reason` | 阶段推进、问题返回、责任转移、重新评审、失效通知、执行失败或运行反馈 |
