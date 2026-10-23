@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -48,6 +48,219 @@ test("state store rejects a configured state directory inside the project", () =
     );
     assert.equal(existsSync(stateHome), false);
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("state store rejects missing descendants of a junction into the project before creating files", () => {
+  const root = mkdtempSync(join(tmpdir(), "dev-state-junction-boundary-"));
+  const project = join(root, "project");
+  const alias = join(root, "external-alias");
+  const stateHome = join(alias, "missing", "nested-state");
+  let store;
+  try {
+    mkdirSync(project);
+    symlinkSync(project, alias, process.platform === "win32" ? "junction" : "dir");
+    assert.throws(() => { store = new StateStore({ stateHome, projectRoot: project }); },
+      (error) => error instanceof DevStateError && error.code === "STATE_INSIDE_PROJECT");
+    assert.equal(existsSync(join(project, "missing")), false);
+  } finally { store?.close(); rmSync(root, { recursive: true, force: true }); }
+});
+
+test("missing state paths under an external junction remain usable", () => {
+  const root = mkdtempSync(join(tmpdir(), "dev-state-junction-external-"));
+  const project = join(root, "project");
+  const external = join(root, "external");
+  const alias = join(root, "external-alias");
+  const stateHome = join(alias, "missing", "nested-state");
+  let store;
+  try {
+    mkdirSync(project);
+    mkdirSync(external);
+    symlinkSync(external, alias, process.platform === "win32" ? "junction" : "dir");
+    store = new StateStore({ stateHome, projectRoot: project });
+    store.resolveWorkspace({ project_path: project });
+    assert.equal(realpathSync.native(store.databasePath), realpathSync.native(join(external, "missing", "nested-state", "dev-state.db")));
+    assert.equal(existsSync(join(project, "missing")), false);
+  } finally { store?.close(); rmSync(root, { recursive: true, force: true }); }
+});
+
+test("state path checks fail closed on a dangling junction before creating its target", () => {
+  const root = mkdtempSync(join(tmpdir(), "dev-state-junction-dangling-"));
+  const project = join(root, "project");
+  const missingTarget = join(project, "missing-target");
+  const alias = join(root, "dangling-alias");
+  let store;
+  try {
+    mkdirSync(project);
+    symlinkSync(missingTarget, alias, process.platform === "win32" ? "junction" : "dir");
+    assert.throws(() => { store = new StateStore({ stateHome: join(alias, "state"), projectRoot: project }); });
+    assert.equal(existsSync(missingTarget), false);
+  } finally { store?.close(); rmSync(root, { recursive: true, force: true }); }
+});
+
+for (const targetExists of [true, false]) {
+  for (const projectKnown of [true, false]) {
+    test(`state database rejects ${targetExists ? "existing-target" : "dangling"} file links before opening (project known: ${projectKnown})`, () => {
+      const root = mkdtempSync(join(tmpdir(), "dev-state-database-link-"));
+      const project = join(root, "project");
+      const stateHome = join(root, "external-state");
+      const target = join(project, "target.db");
+      let store;
+      try {
+        mkdirSync(project);
+        mkdirSync(stateHome);
+        if (targetExists) {
+          const initial = new DatabaseSync(target);
+          try { initial.exec("CREATE TABLE sentinel(value TEXT); INSERT INTO sentinel VALUES ('preserve');"); }
+          finally { initial.close(); }
+        }
+        const original = targetExists ? readFileSync(target) : null;
+        const projectFiles = readdirSync(project);
+        symlinkSync(target, join(stateHome, "dev-state.db"), "file");
+        assert.throws(() => {
+          store = new StateStore({ stateHome, projectRoot: projectKnown ? project : null });
+        }, (error) => error instanceof DevStateError && error.code === "STATE_DATABASE_LINK");
+        assert.deepEqual(readdirSync(project), projectFiles);
+        if (targetExists) assert.deepEqual(readFileSync(target), original);
+        else assert.equal(existsSync(target), false);
+        assert.deepEqual(readdirSync(stateHome), ["dev-state.db"]);
+      } finally { store?.close(); rmSync(root, { recursive: true, force: true }); }
+    });
+  }
+}
+
+for (const suffix of ["", "-wal", "-shm", "-journal"]) {
+  const aliases = suffix ? ["symlink", "dangling", "hardlink"] : ["hardlink"];
+  for (const alias of aliases) {
+    for (const projectKnown of [true, false]) {
+      test(`SQLite ${suffix || "main"} rejects ${alias} before writes (project known: ${projectKnown})`, () => {
+        const root = mkdtempSync(join(tmpdir(), "dev-state-storage-alias-"));
+        const project = join(root, "project");
+        const stateHome = join(root, "external-state");
+        const databasePath = join(stateHome, "dev-state.db");
+        const target = join(project, "preserve.bin");
+        let store;
+        try {
+          mkdirSync(project);
+          mkdirSync(stateHome);
+          if (suffix) {
+            const initial = new StateStore({ stateHome, projectRoot: project });
+            initial.close();
+          }
+          if (alias !== "dangling") writeFileSync(target, suffix ? "preserve project bytes" : "");
+          const original = alias === "dangling" ? null : readFileSync(target);
+          const originalDatabase = suffix ? readFileSync(databasePath) : null;
+          const aliasedPath = `${databasePath}${suffix}`;
+          if (alias === "hardlink") linkSync(target, aliasedPath);
+          else symlinkSync(target, aliasedPath, "file");
+          const projectFiles = readdirSync(project);
+          const stateFiles = readdirSync(stateHome);
+          assert.throws(() => {
+            store = new StateStore({ stateHome, projectRoot: projectKnown ? project : null });
+          }, (error) => error instanceof DevStateError && error.code === (
+            alias === "hardlink" ? "STATE_DATABASE_HARDLINK" : "STATE_DATABASE_LINK"
+          ));
+          assert.deepEqual(readdirSync(project), projectFiles);
+          assert.deepEqual(readdirSync(stateHome), stateFiles);
+          if (original) assert.deepEqual(readFileSync(target), original);
+          else assert.equal(existsSync(target), false);
+          if (originalDatabase) assert.deepEqual(readFileSync(databasePath), originalDatabase);
+        } finally { store?.close(); rmSync(root, { recursive: true, force: true }); }
+      });
+    }
+  }
+  test(`SQLite ${suffix || "main"} rejects non-file storage leaves before opening`, () => {
+    const root = mkdtempSync(join(tmpdir(), "dev-state-storage-type-"));
+    const stateHome = join(root, "state");
+    let store;
+    try {
+      mkdirSync(stateHome);
+      mkdirSync(join(stateHome, `dev-state.db${suffix}`));
+      assert.throws(() => { store = new StateStore({ stateHome }); },
+        (error) => error instanceof DevStateError && error.code === "STATE_DATABASE_FILE");
+      assert.deepEqual(readdirSync(stateHome), [`dev-state.db${suffix}`]);
+    } finally { store?.close(); rmSync(root, { recursive: true, force: true }); }
+  });
+}
+
+test("workspace resolution rechecks hard-linked database identity before writing", () => {
+  const root = mkdtempSync(join(tmpdir(), "dev-state-recheck-"));
+  const stateHome = join(root, "state");
+  const project = join(root, "project");
+  const target = join(project, "aliased.db");
+  let store;
+  try {
+    mkdirSync(project);
+    store = new StateStore({ stateHome });
+    linkSync(store.databasePath, target);
+    const original = readFileSync(target);
+    assert.throws(() => store.resolveWorkspace({ project_path: project }),
+      (error) => error instanceof DevStateError && error.code === "STATE_DATABASE_HARDLINK");
+    assert.deepEqual(readFileSync(target), original);
+    assert.equal(store.db.prepare("SELECT count(*) AS count FROM workspaces").get().count, 0);
+  } finally { store?.close(); rmSync(root, { recursive: true, force: true }); }
+});
+
+test("workspace resolution rechecks SQLite companion aliases before writing", () => {
+  const root = mkdtempSync(join(tmpdir(), "dev-state-sidecar-recheck-"));
+  const stateHome = join(root, "state");
+  const project = join(root, "project");
+  const target = join(project, "preserve.bin");
+  let store;
+  try {
+    mkdirSync(project);
+    writeFileSync(target, "preserve project bytes");
+    store = new StateStore({ stateHome });
+    symlinkSync(target, `${store.databasePath}-journal`, "file");
+    const original = readFileSync(target);
+    assert.throws(() => store.resolveWorkspace({ project_path: project }),
+      (error) => error instanceof DevStateError && error.code === "STATE_DATABASE_LINK");
+    assert.deepEqual(readFileSync(target), original);
+    assert.equal(store.db.prepare("SELECT count(*) AS count FROM workspaces").get().count, 0);
+  } finally { store?.close(); rmSync(root, { recursive: true, force: true }); }
+});
+
+test("ordinary external WAL files allow simultaneous connections and reopening", () => {
+  const root = mkdtempSync(join(tmpdir(), "dev-state-wal-regular-"));
+  const stateHome = join(root, "state");
+  const project = join(root, "project");
+  let store;
+  let peer;
+  try {
+    mkdirSync(project);
+    store = new StateStore({ stateHome, projectRoot: project });
+    assert.equal(existsSync(`${store.databasePath}-wal`), true);
+    assert.equal(existsSync(`${store.databasePath}-shm`), true);
+    peer = new StateStore({ stateHome, projectRoot: project });
+    const workspace = peer.resolveWorkspace({ project_path: project });
+    assert.equal(store.resolveWorkspace({ project_path: project }).workspace_id, workspace.workspace_id);
+    peer.close();
+    peer = undefined;
+    store.close();
+    store = undefined;
+    assert.equal(existsSync(join(stateHome, "dev-state.db-wal")), false);
+    assert.equal(existsSync(join(stateHome, "dev-state.db-shm")), false);
+    store = new StateStore({ stateHome, projectRoot: project });
+    assert.equal(store.resolveWorkspace({ project_path: project }).workspace_id, workspace.workspace_id);
+    assert.deepEqual(readdirSync(project), []);
+  } finally { peer?.close(); store?.close(); rmSync(root, { recursive: true, force: true }); }
+});
+
+test("regular external databases reopen with existing state intact", () => {
+  const root = mkdtempSync(join(tmpdir(), "dev-state-database-regular-"));
+  const stateHome = join(root, "external-state");
+  const project = join(root, "project");
+  let store;
+  try {
+    mkdirSync(project);
+    store = new StateStore({ stateHome, projectRoot: project });
+    const workspace = store.resolveWorkspace({ project_path: project });
+    const common = { workspace_id: workspace.workspace_id, change_id: "CHG-PRESERVE", actor: "test", source: "test" };
+    const original = store.changeGetOrCreate({ ...common, payload: { objective: "preserve state" } }).change;
+    store.close();
+    store = new StateStore({ stateHome, projectRoot: project });
+    assert.equal(store.resolveWorkspace({ project_path: project }).workspace_id, workspace.workspace_id);
+    assert.deepEqual(store.changeGet(common), original);
+  } finally { store?.close(); rmSync(root, { recursive: true, force: true }); }
 });
 
 test("workspace, CHG, LCV and audit state stay external", () => {
@@ -215,10 +428,10 @@ test("retired historical routes stay readable but cannot prepare claim or comple
         fx.store.putObject({ ...fx.common, object_type: "WIT", object_id: workId, status: "Prepared", payload, expected_version: 0 });
         assert.throws(() => fx.store.workClaim({ ...fx.common, work_item_id: workId, agent_id: "old-agent", expected_version: 1 }),
           (error) => error instanceof DevStateError && error.code === "STALE_ROUTE");
-        fx.store.putObject({ ...fx.common, object_type: "WIT", object_id: workId, status: "Running", payload, expected_version: 1 });
+        const running = fx.store.putObject({ ...fx.common, object_type: "WIT", object_id: workId, status: "Running", payload, expected_version: 1 });
         assert.throws(() => fx.store.agentRunBind({
           ...fx.common, work_item_id: workId, agent_id: "old-agent", input_fingerprint: "old-input",
-          run_id: `RUN-${workId}`, expected_version: 0,
+          run_id: `RUN-${workId}`, expected_version: 0, claim_version: running.version,
         }), (error) => error instanceof DevStateError && error.code === "STALE_ROUTE");
         const completion = { ...fx.common, work_item_id: workId, agent_id: "old-agent", input_fingerprint: "old-input", expected_version: 2 };
         assert.throws(() => fx.store.workComplete({ ...completion, status: "Completed" }),
@@ -378,13 +591,13 @@ test("durable recovery can read WIT and validated Agent run bindings", () => {
     assert.throws(
       () => fx.store.agentRunBind({
         ...fx.common, run_id: "RUN-BAD", work_item_id: "WIT-RECOVER", agent_id: "other-agent",
-        input_fingerprint: running.payload.input_fingerprint, expected_version: 0,
+        input_fingerprint: running.payload.input_fingerprint, expected_version: 0, claim_version: running.version,
       }),
       (error) => error instanceof DevStateError && error.code === "AGENT_MISMATCH",
     );
     const bound = fx.store.agentRunBind({
       ...fx.common, run_id: "RUN-RECOVER", work_item_id: "WIT-RECOVER", agent_id: "review-agent",
-      input_fingerprint: running.payload.input_fingerprint, expected_version: 0, details: { host: "local" },
+      input_fingerprint: running.payload.input_fingerprint, expected_version: 0, claim_version: running.version, details: { host: "local" },
     });
     assert.equal(bound.payload.work_item_id, "WIT-RECOVER");
     assert.equal(fx.store.workGet({ ...fx.common, work_item_id: "WIT-RECOVER" }).status, "Running");
@@ -423,6 +636,123 @@ test("WIT prepare is create-only and never reopens terminal work", () => {
     assert.equal(current.status, "Completed");
     assert.equal(current.payload.attempt, 1);
     assert.deepEqual(current.payload.outputs, ["DET-001@v1"]);
+  } finally { fx.close(); }
+});
+
+test("WIT cancellation closes stale Prepared and Blocked work without rewriting prior results", () => {
+  const fx = fixture();
+  try {
+    const route = prepareRoute(fx, "dev-req", "old-node");
+    const prepared = fx.store.workPrepare({
+      ...fx.common, ...route, work_item_id: "WIT-CANCEL-PREPARED", skill: "dev-req",
+      input_versions: ["REQ-001@v1"], expected_version: 0,
+    });
+    fx.store.workPrepare({
+      ...fx.common, ...route, work_item_id: "WIT-CANCEL-BLOCKED", skill: "dev-req",
+      input_versions: ["REQ-001@v1"], expected_version: 0,
+    });
+    const running = fx.store.workClaim({ ...fx.common, work_item_id: "WIT-CANCEL-BLOCKED", agent_id: "req-agent", expected_version: 1 });
+    fx.store.agentRunBind({
+      ...fx.common, run_id: "RUN-CANCEL-BLOCKED", work_item_id: running.object_id, agent_id: "req-agent",
+      input_fingerprint: running.payload.input_fingerprint, expected_version: 0, claim_version: running.version,
+    });
+    const blocked = fx.store.workComplete({
+      ...fx.common, work_item_id: running.object_id, agent_id: "req-agent", expected_version: running.version,
+      input_fingerprint: running.payload.input_fingerprint, status: "Blocked", outputs: ["REQ-draft@v1"],
+      evidence: ["missing-input"], result: { reason: "needs clarification" },
+    });
+    fx.store.lifecyclePut({
+      ...fx.common, lifecycle_id: "LCV-CANCEL-REPLACEMENT", expected_version: 0, status: "Current",
+      payload: { route: [{ node_id: "new-node", skill: "dev-req", dependencies: [] }] },
+      supersedes_lifecycle_id: route.lifecycle_route_ref.split("@")[0], supersedes_expected_version: 1,
+    });
+    const runsBefore = fx.store.agentRunList(fx.common);
+    const auditBefore = fx.store.auditList(fx.common).length;
+    for (const work of [prepared, blocked]) {
+      assert.throws(() => fx.store.workClaim({ ...fx.common, work_item_id: work.object_id, agent_id: "req-agent", expected_version: work.version }),
+        (error) => error instanceof DevStateError && error.code === "STALE_ROUTE");
+      const cancelled = fx.store.workCancel({
+        ...fx.common, work_item_id: work.object_id, expected_version: work.version, reason: "route replaced",
+      });
+      assert.equal(cancelled.status, "Cancelled");
+      assert.equal(cancelled.version, work.version + 1);
+      assert.deepEqual(cancelled.payload, {
+        ...work.payload, completed_at: "2026-08-20T00:00:00.000Z",
+        cancellation: { cancelled_by: "dev-orch", cancelled_at: "2026-08-20T00:00:00.000Z", reason: "route replaced" },
+      });
+      assert.throws(() => fx.store.workClaim({ ...fx.common, work_item_id: work.object_id, agent_id: "req-agent", expected_version: cancelled.version }),
+        (error) => error instanceof DevStateError && error.code === "INVALID_TRANSITION");
+    }
+    assert.deepEqual(fx.store.agentRunList(fx.common), runsBefore);
+    assert.equal(fx.store.auditList(fx.common).length, auditBefore + 2);
+  } finally { fx.close(); }
+});
+
+test("WIT cancellation requires a current version and a recorded reason", () => {
+  const fx = fixture();
+  try {
+    const route = prepareRoute(fx, "dev-req");
+    const prepared = fx.store.workPrepare({
+      ...fx.common, ...route, work_item_id: "WIT-CANCEL-GUARD", skill: "dev-req", input_versions: [], expected_version: 0,
+    });
+    const audit = fx.store.auditList(fx.common);
+    for (const reason of [undefined, "", "  "]) {
+      assert.throws(() => fx.store.workCancel({ ...fx.common, work_item_id: prepared.object_id, expected_version: 1, reason }),
+        (error) => error instanceof DevStateError && error.code === "INVALID_ARGUMENT");
+    }
+    assert.throws(() => fx.store.workCancel({ ...fx.common, work_item_id: prepared.object_id, expected_version: 0, reason: "withdrawn" }),
+      (error) => error instanceof DevStateError && error.code === "VERSION_CONFLICT");
+    assert.deepEqual(fx.store.workGet({ ...fx.common, work_item_id: prepared.object_id }), prepared);
+    assert.deepEqual(fx.store.auditList(fx.common), audit);
+    const cancelled = fx.store.workCancel({ ...fx.common, work_item_id: prepared.object_id, expected_version: 1, reason: "withdrawn" });
+    assert.throws(() => fx.store.workCancel({ ...fx.common, work_item_id: prepared.object_id, expected_version: cancelled.version, reason: "again" }),
+      (error) => error instanceof DevStateError && error.code === "INVALID_TRANSITION");
+  } finally { fx.close(); }
+});
+
+test("WIT cancellation cannot bypass Running ownership or rewrite final outcomes", () => {
+  const fx = fixture();
+  try {
+    const route = prepareRoute(fx, "dev-req");
+    for (const status of ["Completed", "Failed", "Cancelled"]) {
+      const id = `WIT-CANCEL-${status}`;
+      fx.store.workPrepare({ ...fx.common, ...route, work_item_id: id, skill: "dev-req", input_versions: [], expected_version: 0 });
+      const running = fx.store.workClaim({ ...fx.common, work_item_id: id, agent_id: "req-agent", expected_version: 1 });
+      fx.store.agentRunBind({
+        ...fx.common, run_id: `RUN-CANCEL-${status}`, work_item_id: id, agent_id: "req-agent",
+        input_fingerprint: running.payload.input_fingerprint, expected_version: 0, claim_version: running.version,
+      });
+      const audit = fx.store.auditList(fx.common);
+      assert.throws(() => fx.store.workCancel({ ...fx.common, work_item_id: id, expected_version: running.version, reason: "stop" }),
+        (error) => error instanceof DevStateError && error.code === "INVALID_TRANSITION");
+      assert.deepEqual(fx.store.auditList(fx.common), audit);
+      assert.equal(fx.store.agentRunList({ ...fx.common, work_item_id: id })[0].status, "Running");
+      const terminal = fx.store.workComplete({
+        ...fx.common, work_item_id: id, expected_version: running.version, agent_id: "req-agent",
+        input_fingerprint: running.payload.input_fingerprint, status,
+      });
+      assert.throws(() => fx.store.workCancel({ ...fx.common, work_item_id: id, expected_version: terminal.version, reason: "rewrite" }),
+        (error) => error instanceof DevStateError && error.code === "INVALID_TRANSITION");
+      assert.equal(fx.store.workGet({ ...fx.common, work_item_id: id }).status, status);
+      assert.equal(fx.store.agentRunList({ ...fx.common, work_item_id: id })[0].status, status);
+    }
+  } finally { fx.close(); }
+});
+
+test("WIT cancellation rejects a pending task with an inconsistent active run", () => {
+  const fx = fixture();
+  try {
+    const route = prepareRoute(fx, "dev-req");
+    const work = fx.store.workPrepare({ ...fx.common, ...route, work_item_id: "WIT-CANCEL-INCONSISTENT", skill: "dev-req", input_versions: [], expected_version: 0 });
+    fx.store.putObject({
+      ...fx.common, object_type: "AGENT_RUN", object_id: "RUN-INCONSISTENT", expected_version: 0, status: "Running",
+      payload: { work_item_id: work.object_id, agent_id: "unknown-agent", input_fingerprint: "historical" },
+    });
+    const audit = fx.store.auditList(fx.common);
+    assert.throws(() => fx.store.workCancel({ ...fx.common, work_item_id: work.object_id, expected_version: work.version, reason: "stop" }),
+      (error) => error instanceof DevStateError && error.code === "INVALID_TRANSITION");
+    assert.deepEqual(fx.store.workGet({ ...fx.common, work_item_id: work.object_id }), work);
+    assert.deepEqual(fx.store.auditList(fx.common), audit);
   } finally { fx.close(); }
 });
 
@@ -579,7 +909,7 @@ test("WIT completion atomically closes matching running Agent runs", () => {
     });
     fx.store.agentRunBind({
       ...fx.common, run_id: "RUN-CLOSE", work_item_id: "WIT-RUN-CLOSE", agent_id: "impl-agent",
-      input_fingerprint: running.payload.input_fingerprint, expected_version: 0, details: { host: "local" },
+      input_fingerprint: running.payload.input_fingerprint, expected_version: 0, claim_version: running.version, details: { host: "local" },
     });
     fx.store.workComplete({
       ...fx.common, work_item_id: "WIT-RUN-CLOSE", agent_id: "impl-agent",
@@ -594,7 +924,7 @@ test("WIT completion atomically closes matching running Agent runs", () => {
     assert.throws(
       () => fx.store.agentRunBind({
         ...fx.common, run_id: "RUN-LATE", work_item_id: "WIT-RUN-CLOSE", agent_id: "impl-agent",
-        input_fingerprint: running.payload.input_fingerprint, expected_version: 0,
+        input_fingerprint: running.payload.input_fingerprint, expected_version: 0, claim_version: running.version,
       }),
       (error) => error instanceof DevStateError && error.code === "INVALID_TRANSITION",
     );
@@ -633,6 +963,107 @@ test("invalidation cannot bypass lifecycle status contracts", () => {
     );
     assert.equal(fx.store.lifecycleGet(fx.common).version, 1);
     assert.equal(fx.store.lifecycleGet(fx.common).status, "Current");
+  } finally { fx.close(); }
+});
+
+test("invalidation cannot reopen terminal changes and rolls back the whole batch", () => {
+  const fx = fixture();
+  try {
+    const change = fx.store.changeGetOrCreate({ ...fx.common, status: "Completed", payload: {} }).change;
+    const lcv = fx.store.lifecyclePut({
+      ...fx.common, lifecycle_id: "LCV-ROLLBACK", expected_version: 0, status: "Current", payload: {},
+    });
+    const audit = fx.store.auditList(fx.common);
+    assert.throws(() => fx.store.applyInvalidation({
+      ...fx.common, invalidation_id: "INV-REOPEN", expected_version: 0, reason: "changed inputs",
+      targets: [
+        { object_type: "LCV", object_id: lcv.object_id, expected_version: lcv.version, new_status: "Superseded", reason: "old route" },
+        { object_type: "CHG", object_id: change.object_id, expected_version: change.version, new_status: "Active", reason: "reopen" },
+      ],
+    }), (error) => error instanceof DevStateError && error.code === "INVALID_TRANSITION");
+    assert.deepEqual(fx.store.changeGet(fx.common), change);
+    assert.deepEqual(fx.store.lifecycleGet(fx.common), lcv);
+    assert.deepEqual(fx.store.auditList(fx.common), audit);
+    const result = fx.store.applyInvalidation({
+      ...fx.common, invalidation_id: "INV-SUPERSEDE", expected_version: 0, reason: "replacement change",
+      targets: [{ object_type: "CHG", object_id: change.object_id, expected_version: change.version,
+        new_status: "Superseded", reason: "replacement change" }],
+    });
+    assert.equal(result.targets[0].status, "Superseded");
+  } finally { fx.close(); }
+});
+
+test("invalidation cannot resurrect a superseded lifecycle view", () => {
+  const fx = fixture();
+  try {
+    fx.store.lifecyclePut({ ...fx.common, lifecycle_id: "LCV-OLD", expected_version: 0, status: "Current", payload: {} });
+    const current = fx.store.lifecyclePut({
+      ...fx.common, lifecycle_id: "LCV-NEW", expected_version: 0, status: "Current", payload: {},
+      supersedes_lifecycle_id: "LCV-OLD", supersedes_expected_version: 1,
+    });
+    const audit = fx.store.auditList(fx.common);
+    for (const newStatus of ["Current", "Superseded"]) {
+      assert.throws(() => fx.store.applyInvalidation({
+        ...fx.common, invalidation_id: "INV-RESURRECT", expected_version: 0, reason: "changed inputs",
+        targets: [{ object_type: "LCV", object_id: "LCV-OLD", expected_version: 2,
+          new_status: newStatus, reason: "old route" }],
+      }), (error) => error instanceof DevStateError && error.code === "INVALID_TRANSITION");
+      assert.deepEqual(fx.store.lifecycleGet(fx.common), current);
+      assert.deepEqual(fx.store.auditList(fx.common), audit);
+    }
+  } finally { fx.close(); }
+});
+
+test("invalidation cannot bypass work ownership or agent run closure", () => {
+  const fx = fixture();
+  try {
+    const binding = prepareRoute(fx, "dev-req");
+    fx.store.workPrepare({ ...fx.common, ...binding, work_item_id: "WIT-OWNED", skill: "dev-req", input_versions: [], expected_version: 0 });
+    const work = fx.store.workClaim({ ...fx.common, work_item_id: "WIT-OWNED", agent_id: "owner", expected_version: 1 });
+    const run = fx.store.agentRunBind({
+      ...fx.common, run_id: "RUN-OWNED", work_item_id: "WIT-OWNED", agent_id: "owner",
+      input_fingerprint: work.payload.input_fingerprint, expected_version: 0, claim_version: work.version,
+    });
+    const audit = fx.store.auditList(fx.common);
+    for (const target of [work, run]) {
+      for (const status of ["Prepared", "Running", "Completed", "Blocked", "Failed", "Cancelled"]) {
+        assert.throws(() => fx.store.applyInvalidation({
+          ...fx.common, invalidation_id: "INV-OWNER", expected_version: 0, reason: "changed inputs",
+          targets: [{ object_type: target.object_type, object_id: target.object_id,
+            expected_version: target.version, new_status: status, reason: "changed inputs" }],
+        }), (error) => error instanceof DevStateError && error.code === "INVALID_TRANSITION");
+      }
+    }
+    assert.deepEqual(fx.store.workGet({ ...fx.common, work_item_id: work.object_id }), work);
+    assert.deepEqual(fx.store.agentRunList(fx.common), [run]);
+    assert.deepEqual(fx.store.auditList(fx.common), audit);
+    fx.store.workComplete({
+      ...fx.common, work_item_id: work.object_id, expected_version: work.version, agent_id: "owner",
+      input_fingerprint: work.payload.input_fingerprint, status: "Cancelled",
+    });
+    assert.equal(fx.store.agentRunList(fx.common)[0].status, "Cancelled");
+  } finally { fx.close(); }
+});
+
+test("invalidation cannot promote professional artifacts or alter unrelated control objects", () => {
+  const fx = fixture();
+  try {
+    const artifact = fx.store.artifactPut({
+      ...fx.common, artifact_id: "REQ-INVALIDATE", artifact_type: "REQ", expected_version: 0, status: "Draft", payload: {},
+    });
+    const promotion = fx.store.promotionPrepare({
+      ...fx.common, promotion_id: "PROM-INVALIDATE", expected_version: 0,
+      source_ref: "REQ-INVALIDATE@v1", target_path: join(fx.project, "req.md"),
+    });
+    const audit = fx.store.auditList(fx.common);
+    for (const [target, status] of [[artifact, "Approved"], [artifact, "Ready"], [artifact, "Pass"], [promotion, "Confirmed"]]) {
+      assert.throws(() => fx.store.applyInvalidation({
+        ...fx.common, invalidation_id: "INV-PROMOTE", expected_version: 0, reason: "changed inputs",
+        targets: [{ object_type: target.object_type, object_id: target.object_id,
+          expected_version: target.version, new_status: status, reason: "changed inputs" }],
+      }), (error) => error instanceof DevStateError && error.code === "INVALID_TRANSITION");
+      assert.deepEqual(fx.store.auditList(fx.common), audit);
+    }
   } finally { fx.close(); }
 });
 
@@ -908,6 +1339,92 @@ test("WIT completes after a metadata-only lifecycle revision", () => {
       outputs: ["IMP-1"], evidence: ["test"],
     });
     assert.equal(completed.status, "Completed");
+  } finally { fx.close(); }
+});
+
+test("artifact lists filter before limiting and page beyond 200 objects with tied timestamps", () => {
+  const fx = fixture();
+  try {
+    const req = fx.store.artifactPut({
+      ...fx.common, artifact_id: "REQ-OLD", artifact_type: "REQ", expected_version: 0, status: "Ready", payload: {},
+    });
+    for (let index = 0; index < 205; index += 1) {
+      fx.store.artifactPut({
+        ...fx.common, artifact_id: `IMP-${String(index).padStart(3, "0")}`, artifact_type: "IMP",
+        expected_version: 0, status: "Draft", payload: {},
+      });
+    }
+    assert.deepEqual(fx.store.artifactList({ ...fx.common, artifact_type: "req", limit: 1 }), [req]);
+    assert.deepEqual(fx.store.artifactList({ ...fx.common, artifact_type: "REQ", status: "Draft", limit: 1 }), []);
+    const ids = [];
+    let after;
+    for (let pageNumber = 0; pageNumber < 4; pageNumber += 1) {
+      const page = fx.store.artifactList({ ...fx.common, limit: 100, ...(after ? { after } : {}) });
+      ids.push(...page.map((item) => item.object_id));
+      if (page.length < 100) break;
+      const last = page.at(-1);
+      after = { updated_at: last.updated_at, object_type: last.object_type, object_id: last.object_id };
+    }
+    assert.equal(ids.length, 206);
+    assert.equal(new Set(ids).size, 206);
+    assert.equal(ids.at(-1), req.object_id);
+    for (const invalidAfter of [null, [], {}, { updated_at: req.updated_at, object_type: "ARTIFACT" }]) {
+      assert.throws(() => fx.store.artifactList({ ...fx.common, after: invalidAfter }),
+        (error) => error instanceof DevStateError && error.code === "INVALID_ARGUMENT");
+    }
+  } finally { fx.close(); }
+});
+
+test("work list pagination advances across timestamps without losing tied records", () => {
+  const fx = fixture();
+  try {
+    const binding = prepareRoute(fx, "dev-req");
+    for (const [id, timestamp] of [
+      ["WIT-OLD", "2026-08-19T00:00:00.000Z"],
+      ["WIT-A", "2026-08-20T00:00:00.000Z"],
+      ["WIT-B", "2026-08-20T00:00:00.000Z"],
+    ]) {
+      fx.store.clock = () => timestamp;
+      fx.store.workPrepare({ ...fx.common, ...binding, work_item_id: id, skill: "dev-req", input_versions: [], expected_version: 0 });
+    }
+    const ids = [];
+    let after;
+    for (let index = 0; index < 4; index += 1) {
+      const page = fx.store.workList({ ...fx.common, status: "Prepared", limit: 1, ...(after ? { after } : {}) });
+      if (!page.length) break;
+      ids.push(page[0].object_id);
+      const last = page[0];
+      after = { updated_at: last.updated_at, object_type: last.object_type, object_id: last.object_id };
+    }
+    assert.deepEqual(ids, ["WIT-A", "WIT-B", "WIT-OLD"]);
+  } finally { fx.close(); }
+});
+
+test("agent run lists filter by work and agent before limiting", () => {
+  const fx = fixture();
+  try {
+    const binding = prepareRoute(fx, "dev-req");
+    const runs = [];
+    for (const suffix of ["OLD", "NEW"]) {
+      const workItemId = `WIT-${suffix}`;
+      const agentId = `agent-${suffix}`;
+      fx.store.workPrepare({ ...fx.common, ...binding, work_item_id: workItemId, skill: "dev-req", input_versions: [], expected_version: 0 });
+      const work = fx.store.workClaim({ ...fx.common, work_item_id: workItemId, agent_id: agentId, expected_version: 1 });
+      runs.push(fx.store.agentRunBind({
+        ...fx.common, run_id: `RUN-${suffix}`, work_item_id: workItemId, agent_id: agentId,
+        input_fingerprint: work.payload.input_fingerprint, expected_version: 0, claim_version: work.version,
+      }));
+    }
+    for (const [index, suffix] of ["OLD", "NEW"].entries()) {
+      assert.deepEqual(fx.store.agentRunList({ ...fx.common, work_item_id: `WIT-${suffix}`, limit: 1 }), [runs[index]]);
+      assert.deepEqual(fx.store.agentRunList({ ...fx.common, agent_id: `agent-${suffix}`, status: "Running", limit: 1 }), [runs[index]]);
+    }
+    assert.deepEqual(fx.store.agentRunList({ ...fx.common, work_item_id: "WIT-OLD", agent_id: "agent-NEW", limit: 1 }), []);
+    const first = fx.store.agentRunList({ ...fx.common, limit: 1 })[0];
+    const after = { updated_at: first.updated_at, object_type: first.object_type, object_id: first.object_id };
+    const second = fx.store.agentRunList({ ...fx.common, limit: 1, after });
+    assert.equal(second.length, 1);
+    assert.notEqual(second[0].object_id, first.object_id);
   } finally { fx.close(); }
 });
 

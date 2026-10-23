@@ -56,6 +56,8 @@ Codex App、CLI 或其他 Codex 宿主可能暴露不同工具集合，以实际
 
 Claude 的 `dev-orch` Agent 仅有控制对象工具，无项目写入和 `artifact_put` 权限；执行专业工作时分派已注册的 `dev-specialist` Agent，传入单一 Skill、输入版本、文件/产物所有权和停止条件。该专业 Agent 执行校验与产物登记；正式 `dev-cr` 使用与实现不同的实例。若专业 Agent 或工具不可用，保留登记缺口，不把 ORCH 的只读摘要当作已登记产物。Claude 的 `context: fork`、Agent 白名单和斜杠命令只属于适配层，不得写进工具中立核心协议。
 
+可选的最终产物 Promotion 由 `dev-specialist` 使用 `promotion_prepare/promotion_confirm` 承担，遵循 [外置状态契约](external-state-contract.md#promotion)。专业 Agent 只为本任务拥有且已获授权的最终产物登记意图、执行写入，再核验实际路径、内容哈希和证据后确认。`promotion_prepare` 不授予写入权限；已有用户或项目授权覆盖目标和范围时即可执行，仅在实际缺少授权时保留写入缺口。本流程不要求所有文件写入都创建 Promotion，不扩大发布或生产运维权限。ORCH 仅核对返回的状态引用，不获得晋升工具或项目写权。
+
 ## 无子代理宿主
 
 单阶段工作可使用 `direct`；多阶段且无需独立隔离或跨会话恢复时，可在有权限的当前上下文顺序执行并使用 `session-coordinate`。依赖独立权限、评审隔离或持久化而无法满足时，对受影响分支使用 `route-only`，输出执行投影、任务包、依赖、阻塞和授权缺口。有效输入不足时报告

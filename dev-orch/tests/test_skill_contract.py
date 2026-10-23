@@ -134,7 +134,7 @@ class DevOrchContractTests(unittest.TestCase):
         self.assertIn("mcp__dev_state__work_prepare", allowed)
         self.assertIn("mcp__dev_state__work_list", allowed)
         self.assertIn("mcp__dev_state__agent_run_list", allowed)
-        for required in ("change_get_or_create", "change_put", "lifecycle_put", "handoff_prepare", "invalidation_apply", "work_complete"):
+        for required in ("change_get_or_create", "change_put", "lifecycle_put", "handoff_prepare", "invalidation_apply", "work_complete", "work_cancel"):
             self.assertIn(f"mcp__dev_state__{required}", allowed)
         for forbidden in ("artifact_put", "promotion_prepare", "promotion_confirm"):
             self.assertNotIn(f"mcp__dev_state__{forbidden}", allowed)

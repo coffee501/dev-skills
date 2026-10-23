@@ -4,7 +4,7 @@
   "author": {
     "name": "Dev Skills Maintainers"
   },
-  "version": "9.2.0",
+  "version": "9.2.1",
   "mcpServers": {
     "dev_state": {
       "command": "node",

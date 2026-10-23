@@ -55,6 +55,8 @@ def main() -> int:
     run([
         node, "--disable-warning=ExperimentalWarning", "--test",
         "dev-state/tests/state-store.test.mjs", "dev-state/tests/mcp-server.test.mjs",
+        "dev-state/tests/agent-run-concurrency.test.mjs",
+        "dev-state/tests/execution-invariants.test.mjs", "dev-state/tests/workspace-resolution.test.mjs",
     ])
     print("All deterministic Dev Skill suite validations passed.")
     return 0

@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, realpathSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, isAbsolute, join, posix, relative, resolve, sep, win32 } from "node:path";
+import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep, win32 } from "node:path";
 import process from "node:process";
 import { DatabaseSync } from "node:sqlite";
 
@@ -20,6 +20,9 @@ const CHANGE_TRANSITIONS = new Map([
 ]);
 const LIFECYCLE_STATUSES = new Set(["Current", "Superseded"]);
 const HANDOFF_STATUSES = new Set(["Prepared", "Acknowledged", "Accepted", "Rejected", "Superseded"]);
+const ARTIFACT_INVALIDATION_STATUSES = new Set([
+  "PotentiallyAffected", "PotentiallyStale", "Stale", "NeedsReview", "Expired", "Revoked", "Superseded", "Blocked",
+]);
 const ROUTE_SKILLS = new Set([
   "dev-ctx", "dev-req", "dev-hld", "dev-lld", "dev-fia", "dev-impl", "dev-cr", "dev-test", "dev-val",
 ]);
@@ -62,6 +65,44 @@ function requireStatus(value, allowed, label = "status") {
     throw new DevStateError("INVALID_ARGUMENT", `${label} must be one of: ${[...allowed].join(", ")}`);
   }
   return normalized;
+}
+
+function assertChangeTransition(from, to) {
+  if (!CHANGE_TRANSITIONS.get(from)?.has(to)) {
+    throw new DevStateError("INVALID_TRANSITION", `cannot move change from ${from} to ${to}`);
+  }
+}
+
+function assertLifecycleSupersession(from, to) {
+  if (from !== "Current" || to !== "Superseded") {
+    throw new DevStateError("INVALID_TRANSITION", "an existing lifecycle view is immutable except for Current to Superseded");
+  }
+}
+
+function assertInvalidationTransition(current, status) {
+  switch (current.object_type) {
+    case "CHG":
+      requireStatus(status, CHANGE_STATUSES, "target.new_status");
+      assertChangeTransition(current.status, status);
+      break;
+    case "LCV":
+      requireStatus(status, LIFECYCLE_STATUSES, "target.new_status");
+      assertLifecycleSupersession(current.status, status);
+      break;
+    case "HOF":
+      requireStatus(status, HANDOFF_STATUSES, "target.new_status");
+      if (status !== "Superseded" || current.status === "Superseded") {
+        throw new DevStateError("INVALID_TRANSITION", "invalidation may only supersede a non-superseded handoff");
+      }
+      break;
+    case "ARTIFACT":
+      if (!ARTIFACT_INVALIDATION_STATUSES.has(status)) {
+        throw new DevStateError("INVALID_TRANSITION", "invalidation may only mark artifacts for reassessment or invalidate them");
+      }
+      break;
+    default:
+      throw new DevStateError("INVALID_TRANSITION", `invalidation cannot transition ${current.object_type}; use its lifecycle operation`);
+  }
 }
 
 function arrayOrEmpty(value, label) {
@@ -244,14 +285,44 @@ function nowIso() {
 }
 
 function canonicalPath(input) {
-  const absolute = resolve(requireString(input, "path"));
-  const real = existsSync(absolute) ? realpathSync.native(absolute) : absolute;
+  let ancestor = resolve(requireString(input, "path"));
+  const missing = [];
+  while (!existsSync(ancestor)) {
+    // An existing but unresolved link must fail rather than hide its target.
+    if (lstatSync(ancestor, { throwIfNoEntry: false })) realpathSync.native(ancestor);
+    const parent = dirname(ancestor);
+    if (parent === ancestor) break;
+    missing.push(basename(ancestor));
+    ancestor = parent;
+  }
+  const real = resolve(realpathSync.native(ancestor), ...missing.reverse());
   return process.platform === "win32" ? real.toLowerCase() : real;
 }
 
 function pathIsWithin(parent, candidate) {
   const offset = relative(canonicalPath(parent), canonicalPath(candidate));
   return offset === "" || (offset !== ".." && !offset.startsWith(`..${sep}`) && !isAbsolute(offset));
+}
+
+function assertExternalStatePaths(stateHome, databasePath, projectRoot) {
+  // SQLite can write each companion independently of the main database file.
+  for (const suffix of ["", "-wal", "-shm", "-journal"]) {
+    const path = `${databasePath}${suffix}`;
+    const file = lstatSync(path, { throwIfNoEntry: false });
+    if (!file) continue;
+    if (file.isSymbolicLink()) {
+      throw new DevStateError("STATE_DATABASE_LINK", "external state database files must not be symbolic links", { path });
+    }
+    if (!file.isFile()) {
+      throw new DevStateError("STATE_DATABASE_FILE", "external state database paths must be regular files", { path });
+    }
+    if (file.nlink !== 1) {
+      throw new DevStateError("STATE_DATABASE_HARDLINK", "external state database files must have exactly one link", { path });
+    }
+  }
+  if (projectRoot && (pathIsWithin(projectRoot, stateHome) || pathIsWithin(projectRoot, databasePath))) {
+    throw new DevStateError("STATE_INSIDE_PROJECT", "external state paths must not be inside the project");
+  }
 }
 
 export function resolveStateHome(env = process.env, platform = process.platform, userHome = homedir()) {
@@ -276,11 +347,9 @@ export class StateStore {
   constructor({ stateHome = resolveStateHome(), projectRoot = process.env.CLAUDE_PROJECT_DIR, clock = nowIso } = {}) {
     this.stateHome = resolve(stateHome);
     this.clock = clock;
-    if (projectRoot && pathIsWithin(projectRoot, this.stateHome)) {
-      throw new DevStateError("STATE_INSIDE_PROJECT", "external state home must not be inside the project");
-    }
-    ensurePrivateDirectory(this.stateHome);
     this.databasePath = join(this.stateHome, "dev-state.db");
+    assertExternalStatePaths(this.stateHome, this.databasePath, projectRoot);
+    ensurePrivateDirectory(this.stateHome);
     this.db = new DatabaseSync(this.databasePath);
     try {
       this.db.exec("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;");
@@ -378,22 +447,25 @@ export class StateStore {
     if (requestedId && !WORKSPACE_PATTERN.test(requestedId)) {
       throw new DevStateError("INVALID_ARGUMENT", "workspace_id must match WS-[A-F0-9]{12}");
     }
-    if (pathIsWithin(projectPath, this.stateHome)) {
-      throw new DevStateError("STATE_INSIDE_PROJECT", "external state home must not be inside the project");
-    }
+    assertExternalStatePaths(this.stateHome, this.databasePath, projectPath);
 
     return this.#transaction(() => {
-      const byBinding = this.db.prepare(`
+      const findBinding = this.db.prepare(`
         SELECT w.* FROM workspace_bindings b JOIN workspaces w ON w.workspace_id = b.workspace_id
         WHERE b.binding_path = ?
-      `).get(bindingPath);
-      if (byBinding) return this.#workspaceEnvelope(byBinding, projectPath, bindingPath);
-
-      let workspace = null;
+      `);
+      const byProject = findBinding.get(projectPath);
+      const byCommonDir = gitCommonDir ? findBinding.get(gitCommonDir) : null;
+      let requestedWorkspace = null;
       if (requestedId) {
-        workspace = this.db.prepare("SELECT * FROM workspaces WHERE workspace_id = ?").get(requestedId);
-        if (!workspace) throw new DevStateError("NOT_FOUND", `workspace ${requestedId} does not exist`);
+        requestedWorkspace = this.db.prepare("SELECT * FROM workspaces WHERE workspace_id = ?").get(requestedId);
+        if (!requestedWorkspace) throw new DevStateError("NOT_FOUND", `workspace ${requestedId} does not exist`);
       }
+      const knownWorkspaces = [byProject, byCommonDir, requestedWorkspace].filter(Boolean);
+      if (new Set(knownWorkspaces.map((row) => row.workspace_id)).size > 1) {
+        throw new DevStateError("CONFLICT", "project path, Git common directory, and requested workspace must identify the same workspace");
+      }
+      let workspace = knownWorkspaces[0] || null;
 
       const timestamp = this.clock();
       if (!workspace) {
@@ -407,7 +479,7 @@ export class StateStore {
         this.db.prepare(`
           UPDATE workspaces SET display_name = ?, git_common_dir = COALESCE(?, git_common_dir),
             remote_fingerprint = COALESCE(?, remote_fingerprint), updated_at = ? WHERE workspace_id = ?
-        `).run(displayName, gitCommonDir, remoteFingerprint, timestamp, workspace.workspace_id);
+        `).run(input.display_name?.trim() || workspace.display_name, gitCommonDir, remoteFingerprint, timestamp, workspace.workspace_id);
         workspace = this.db.prepare("SELECT * FROM workspaces WHERE workspace_id = ?").get(workspace.workspace_id);
       }
 
@@ -451,7 +523,7 @@ export class StateStore {
     return row ? this.#objectEnvelope(row) : null;
   }
 
-  listObjects({ workspace_id, change_id, object_type, status, limit = 100 }) {
+  listObjects({ workspace_id, change_id, object_type, status, limit = 100, after }, payloadFilters = {}) {
     const workspaceId = requireString(workspace_id, "workspace_id");
     if (!WORKSPACE_PATTERN.test(workspaceId)) throw new DevStateError("INVALID_ARGUMENT", "workspace_id is invalid");
     const changeId = requireId(change_id, "change_id");
@@ -462,8 +534,23 @@ export class StateStore {
     const values = [workspaceId, changeId];
     if (object_type) { clauses.push("object_type = ?"); values.push(requireId(object_type, "object_type").toUpperCase()); }
     if (status) { clauses.push("status = ?"); values.push(requireString(status, "status")); }
+    for (const field of ["artifact_type", "work_item_id", "agent_id"]) {
+      if (payloadFilters[field] !== undefined) {
+        clauses.push(`json_extract(payload_json, '$.${field}') = ?`);
+        values.push(payloadFilters[field]);
+      }
+    }
+    if (after !== undefined) {
+      const cursor = objectOrEmpty(after, "after");
+      const updatedAt = requireString(cursor.updated_at, "after.updated_at");
+      const objectType = requireId(cursor.object_type, "after.object_type").toUpperCase();
+      const objectId = requireId(cursor.object_id, "after.object_id");
+      clauses.push("(updated_at < ? OR (updated_at = ? AND (object_type > ? OR (object_type = ? AND object_id > ?))))");
+      values.push(updatedAt, updatedAt, objectType, objectType, objectId);
+    }
     values.push(limit);
-    return this.db.prepare(`SELECT * FROM objects WHERE ${clauses.join(" AND ")} ORDER BY updated_at DESC LIMIT ?`)
+    return this.db.prepare(`SELECT * FROM objects WHERE ${clauses.join(" AND ")}
+      ORDER BY updated_at DESC, object_type ASC, object_id ASC LIMIT ?`)
       .all(...values).map((row) => this.#objectEnvelope(row));
   }
 
@@ -558,9 +645,7 @@ export class StateStore {
   changePut(input) {
     const current = this.#requireObject(input, "CHG", input.change_id);
     const status = requireStatus(input.status, CHANGE_STATUSES);
-    if (!CHANGE_TRANSITIONS.get(current.status)?.has(status)) {
-      throw new DevStateError("INVALID_TRANSITION", `cannot move change from ${current.status} to ${status}`);
-    }
+    assertChangeTransition(current.status, status);
     const payload = objectOrEmpty(input.payload, "payload");
     validateChangePayload(payload);
     return this.putObject({
@@ -584,9 +669,7 @@ export class StateStore {
     const status = requireStatus(input.status, LIFECYCLE_STATUSES);
     const existing = this.getObject({ ...input, object_type: "LCV", object_id: lifecycleId });
     if (existing) {
-      if (existing.status !== "Current" || status !== "Superseded") {
-        throw new DevStateError("INVALID_TRANSITION", "an existing lifecycle view is immutable except for Current to Superseded");
-      }
+      assertLifecycleSupersession(existing.status, status);
       return this.putObject({
         ...input, object_type: "LCV", object_id: lifecycleId, status, payload: existing.payload,
       });
@@ -638,9 +721,8 @@ export class StateStore {
   }
 
   artifactList(input) {
-    const rows = this.listObjects({ ...input, object_type: "ARTIFACT" });
-    const artifactType = input.artifact_type?.toUpperCase();
-    return artifactType ? rows.filter((item) => item.payload.artifact_type === artifactType) : rows;
+    const artifactType = input.artifact_type === undefined ? undefined : requireId(input.artifact_type, "artifact_type").toUpperCase();
+    return this.listObjects({ ...input, object_type: "ARTIFACT" }, { artifact_type: artifactType });
   }
 
   artifactGet(input) {
@@ -711,6 +793,30 @@ export class StateStore {
     });
   }
 
+  workCancel(input) {
+    return this.#transaction(() => {
+      const current = this.#requireObject(input, "WIT", input.work_item_id);
+      if (current.status !== "Prepared" && current.status !== "Blocked") {
+        throw new DevStateError("INVALID_TRANSITION", `cannot cancel pending work item in ${current.status}; use work_complete for Running work`);
+      }
+      const reason = requireString(input.reason, "reason");
+      const activeRuns = this.listObjects({
+        ...input, object_type: "AGENT_RUN", status: "Running", limit: 1, after: undefined,
+      }, { work_item_id: current.object_id });
+      if (activeRuns.length) {
+        throw new DevStateError("INVALID_TRANSITION", "cannot cancel pending work with an active agent run; reconcile its running state first");
+      }
+      const cancelledAt = this.clock();
+      return this.#putObjectInTransaction({
+        ...input, object_type: "WIT", object_id: current.object_id, status: "Cancelled",
+        payload: {
+          ...current.payload, completed_at: cancelledAt,
+          cancellation: { cancelled_by: requireString(input.actor, "actor"), cancelled_at: cancelledAt, reason },
+        },
+      });
+    });
+  }
+
   workComplete(input) {
     return this.#transaction(() => {
       const current = this.#requireObject(input, "WIT", input.work_item_id);
@@ -724,6 +830,11 @@ export class StateStore {
       const status = requireString(input.status, "status");
       if (!WORK_TERMINAL.has(status)) throw new DevStateError("INVALID_TRANSITION", "unsupported terminal status " + status);
       if (status === "Completed") this.#assertCurrentRouteBinding(input, current);
+      const runs = this.#agentRunsForWork(input, input.work_item_id, agentId, "Running")
+        .filter((run) => run.payload.input_fingerprint === fingerprint);
+      if (status === "Completed" && runs.some((run) => run.payload.claim_version !== current.version)) {
+        throw new DevStateError("STALE_CLAIM", "running agent records have an unverified claim; close without success before retrying");
+      }
       const completedAt = this.clock();
       const completed = this.#putObjectInTransaction({
         ...input, object_type: "WIT", object_id: input.work_item_id, status,
@@ -735,57 +846,70 @@ export class StateStore {
           completed_at: completedAt,
         },
       });
-      const runs = this.#agentRunsForWork(input, input.work_item_id, agentId, "Running");
       for (const run of runs) {
-        if (run.payload.input_fingerprint === fingerprint) {
-          this.#putObjectInTransaction({
-            ...input,
-            object_type: "AGENT_RUN",
-            object_id: run.object_id,
-            expected_version: run.version,
-            status,
-            payload: { ...run.payload, completed_at: completedAt, work_status: status },
-          });
-        }
+        this.#putObjectInTransaction({
+          ...input,
+          object_type: "AGENT_RUN",
+          object_id: run.object_id,
+          expected_version: run.version,
+          status,
+          payload: {
+            ...run.payload, completed_at: completedAt, work_status: status,
+            ...(run.payload.claim_version !== current.version ? {
+              claim_cleanup: { work_claim_version: current.version, reason: "unverified run claim closed without success" },
+            } : {}),
+          },
+        });
       }
       return completed;
     });
   }
 
   agentRunBind(input) {
-    const workItem = this.#requireObject(input, "WIT", input.work_item_id);
-    if (workItem.status !== "Running") {
-      throw new DevStateError("INVALID_TRANSITION", `cannot bind agent run to work item in ${workItem.status}`);
-    }
-    const agentId = requireString(input.agent_id, "agent_id");
-    if (workItem.payload.agent_id !== agentId) {
-      throw new DevStateError("AGENT_MISMATCH", "agent_id does not own this work item");
-    }
-    const inputFingerprint = requireString(input.input_fingerprint, "input_fingerprint");
-    if (workItem.payload.input_fingerprint !== inputFingerprint) {
-      throw new DevStateError("STALE_INPUT", "agent run input fingerprint does not match current work item");
-    }
-    this.#assertCurrentRouteBinding(input, workItem);
-    return this.putObject({
-      ...input, object_type: "AGENT_RUN", object_id: requireId(input.run_id || `RUN-${randomUUID()}`, "run_id"),
-      status: requireStatus(input.status || "Running", new Set(["Running"]), "status"),
-      payload: {
-        agent_id: agentId,
-        work_item_id: requireId(input.work_item_id, "work_item_id"),
-        input_fingerprint: inputFingerprint,
-        details: objectOrEmpty(input.details, "details"),
-      },
+    return this.#transaction(() => {
+      const workItem = this.#requireObject(input, "WIT", input.work_item_id);
+      if (workItem.status !== "Running") {
+        throw new DevStateError("INVALID_TRANSITION", `cannot bind agent run to work item in ${workItem.status}`);
+      }
+      const agentId = requireString(input.agent_id, "agent_id");
+      if (workItem.payload.agent_id !== agentId) {
+        throw new DevStateError("AGENT_MISMATCH", "agent_id does not own this work item");
+      }
+      const inputFingerprint = requireString(input.input_fingerprint, "input_fingerprint");
+      if (workItem.payload.input_fingerprint !== inputFingerprint) {
+        throw new DevStateError("STALE_INPUT", "agent run input fingerprint does not match current work item");
+      }
+      const claimVersion = requireVersion(input.claim_version, "claim_version");
+      if (claimVersion === 0) throw new DevStateError("INVALID_ARGUMENT", "claim_version must be positive");
+      if (claimVersion !== workItem.version) {
+        throw new DevStateError("STALE_CLAIM", "agent run claim_version does not match the current work claim", {
+          claim_version: workItem.version,
+        });
+      }
+      this.#assertCurrentRouteBinding(input, workItem);
+      const runId = requireId(input.run_id || `RUN-${randomUUID()}`, "run_id");
+      if (this.getObject({ ...input, object_type: "AGENT_RUN", object_id: runId })) {
+        throw new DevStateError("INVALID_TRANSITION", "agent run identity already exists; use a new run_id for a new binding");
+      }
+      return this.#putObjectInTransaction({
+        ...input, object_type: "AGENT_RUN", object_id: runId,
+        status: requireStatus(input.status || "Running", new Set(["Running"]), "status"),
+        payload: {
+          agent_id: agentId,
+          work_item_id: requireId(input.work_item_id, "work_item_id"),
+          input_fingerprint: inputFingerprint,
+          claim_version: claimVersion,
+          attempt: workItem.payload.attempt,
+          details: objectOrEmpty(input.details, "details"),
+        },
+      });
     });
   }
 
   agentRunList(input) {
-    const rows = this.listObjects({ ...input, object_type: "AGENT_RUN" });
-    const workItemId = input.work_item_id === undefined ? null : requireId(input.work_item_id, "work_item_id");
-    const agentId = input.agent_id === undefined ? null : requireString(input.agent_id, "agent_id");
-    return rows.filter((item) => (
-      (workItemId === null || item.payload.work_item_id === workItemId)
-      && (agentId === null || item.payload.agent_id === agentId)
-    ));
+    const workItemId = input.work_item_id === undefined ? undefined : requireId(input.work_item_id, "work_item_id");
+    const agentId = input.agent_id === undefined ? undefined : requireString(input.agent_id, "agent_id");
+    return this.listObjects({ ...input, object_type: "AGENT_RUN" }, { work_item_id: workItemId, agent_id: agentId });
   }
 
   #lifecycleRouteBinding(input) {
@@ -860,6 +984,9 @@ export class StateStore {
     };
     visit(requireId(nodeId, "node_id"));
     const node = nodes.get(nodeId);
+    if (node.applicability === "NotApplicable") {
+      throw new DevStateError("STALE_ROUTE", "target route node " + nodeId + " is NotApplicable");
+    }
     if (skill !== undefined && node.skill !== undefined && node.skill !== skill) {
       throw new DevStateError("STALE_ROUTE", "route node " + nodeId + " changed skill");
     }
@@ -1017,14 +1144,8 @@ export class StateStore {
       const changed = targets.map((target) => {
         const current = this.#requireObject(input, target.object_type, target.object_id);
         const objectType = requireId(target.object_type, "target.object_type").toUpperCase();
-        const requestedStatus = requireString(target.new_status, "target.new_status");
-        const allowed = objectType === "CHG" ? CHANGE_STATUSES
-          : objectType === "LCV" ? LIFECYCLE_STATUSES
-            : objectType === "HOF" ? HANDOFF_STATUSES : null;
-        const newStatus = allowed ? requireStatus(requestedStatus, allowed, "target.new_status") : requestedStatus;
-        if (objectType === "HOF" && (newStatus !== "Superseded" || current.status === "Superseded")) {
-          throw new DevStateError("INVALID_TRANSITION", "invalidation may only supersede a non-superseded handoff");
-        }
+        const newStatus = requireString(target.new_status, "target.new_status");
+        assertInvalidationTransition(current, newStatus);
         const targetReason = requireString(target.reason, "target.reason");
         return this.#putObjectInTransaction({
           ...input,

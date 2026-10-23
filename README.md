@@ -2,11 +2,11 @@
 
 面向跨业务领域后端服务与系统集成开发阶段的套件。`dev-orch` 智能体理解目标、选择并主动调用专业 Skill，管理阶段路线、进度和交接；专业 Skill 也可独立使用。套件止于验证门，不执行发布、生产迁移、流量操作或生产运维。
 
-当前插件版本由根目录 `VERSION` 定义，当前值为 `9.2.0`；正式产物协议最高版本为 `DEV-SUITE-8.1`。
+当前插件版本由根目录 `VERSION` 定义，当前值为 `9.2.1`；正式产物协议最高版本为 `DEV-SUITE-8.1`。
 
 ## 架构与规则入口
 
-本套件只有一个编排责任方：`dev-orch` 选择专业 Skill、维护生命周期路线和执行状态；各专业 Skill 对自己的内容与结论负责；`dev-state` 仅保存状态。有权限的责任方负责阶段门确认与风险接受。Codex 和 Claude Code 的入口只适配宿主能力，不另行定义专业流程或生命周期语义。
+本套件只有一个编排责任方：`dev-orch` 选择专业 Skill、维护生命周期路线和执行状态；各专业 Skill 对自己的内容与结论负责；`dev-state` 负责控制状态持久化及版本、状态转换、路线结构和跨对象机械一致性。有权限的责任方负责授权、阶段门确认与风险接受。Codex 和 Claude Code 的入口只适配宿主能力，不另行定义专业流程或生命周期语义。
 
 | 要判断的问题 | 权威规则 |
 | --- | --- |
@@ -34,8 +34,8 @@
 
 Claude Code 的 `dev-orch` Agent 只管理控制状态，专业代码或文档工作由独立 `dev-specialist` Agent 执行并登记；Codex 主会话按实际工具权限执行或分派专业任务。具体能力边界见[平台映射](dev-orch/references/platform-mapping.md)。
 
-调度中间状态不会写入项目。插件内置的 `dev_state` MCP 使用 `${CLAUDE_PLUGIN_DATA}` 或 `DEV_SKILLS_STATE_HOME` 保存
-SQLite 状态库；项目中只写入用户已要求或已授权的最终文档、代码、配置或迁移产物。状态服务需要 Node.js 22.5 或更高版本。
+调度中间状态须保存在项目外。插件内置的 `dev_state` MCP 使用 `${CLAUDE_PLUGIN_DATA}` 或 `DEV_SKILLS_STATE_HOME` 保存
+SQLite 状态库；项目中只写入用户已要求或已授权的最终文档、代码、配置或迁移产物。主数据库及可写辅助文件统一接受外置路径和文件别名检查，状态目录须受信任；检查时点及并发替换边界见[外置状态契约](dev-orch/references/external-state-contract.md#存储边界)。状态服务需要 Node.js 22.5 或更高版本。
 
 ## 模块
 

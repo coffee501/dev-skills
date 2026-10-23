@@ -248,7 +248,7 @@ def validate_suite(root: Path = SUITE_ROOT) -> list[str]:
                 "mcp__dev_state__artifact_list", "mcp__dev_state__artifact_get",
                 "mcp__dev_state__work_prepare", "mcp__dev_state__work_get",
                 "mcp__dev_state__work_list", "mcp__dev_state__work_claim",
-                "mcp__dev_state__work_complete", "mcp__dev_state__agent_run_bind",
+                "mcp__dev_state__work_complete", "mcp__dev_state__work_cancel", "mcp__dev_state__agent_run_bind",
                 "mcp__dev_state__agent_run_list", "mcp__dev_state__audit_list",
             }
             if allowed != expected_agent_tools:

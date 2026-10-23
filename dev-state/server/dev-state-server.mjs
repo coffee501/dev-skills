@@ -14,6 +14,10 @@ function schema(properties, required = []) {
   return { type: "object", additionalProperties: false, properties, required };
 }
 
+const LIST_AFTER = schema({
+  updated_at: { type: "string" }, object_type: { type: "string" }, object_id: { type: "string" },
+}, ["updated_at", "object_type", "object_id"]);
+
 const tools = [
   { name: "state_info", description: "读取外部状态位置和架构版本；不得写入项目。", inputSchema: schema({}) },
   { name: "workspace_resolve", description: "解析或绑定项目到外部工作区。", inputSchema: schema({
@@ -42,6 +46,7 @@ const tools = [
   }, ["workspace_id", "change_id", "artifact_id", "artifact_type", "expected_version", "status", "actor", "source"]) },
   { name: "artifact_list", description: "列出外部中间产物。", inputSchema: schema({
     workspace_id: { type: "string" }, change_id: { type: "string" }, artifact_type: { type: "string" }, status: { type: "string" }, limit: { type: "integer" },
+    after: LIST_AFTER,
   }, ["workspace_id", "change_id"]) },
   { name: "artifact_get", description: "按标识和可选版本读取外部中间产物历史快照。", inputSchema: schema({
     workspace_id: { type: "string" }, change_id: { type: "string" }, artifact_id: { type: "string" }, version: { type: "integer", minimum: 1 },
@@ -56,21 +61,26 @@ const tools = [
   }, ["workspace_id", "change_id", "work_item_id"]) },
   { name: "work_list", description: "按状态列出当前变更的 WIT 以恢复调度。", inputSchema: schema({
     workspace_id: { type: "string" }, change_id: { type: "string" }, status: { type: "string" }, limit: { type: "integer" },
+    after: LIST_AFTER,
   }, ["workspace_id", "change_id"]) },
   { name: "work_claim", description: "按当前版本为 Agent 认领 WIT。", inputSchema: schema({
     ...COMMON_WRITE, work_item_id: { type: "string" }, agent_id: { type: "string" },
   }, ["workspace_id", "change_id", "work_item_id", "agent_id", "expected_version", "actor", "source"]) },
+  { name: "work_cancel", description: "取消 Prepared 或 Blocked WIT；保留原因与审计，不依赖当前路线。Running 使用 work_complete 收尾。", inputSchema: schema({
+    ...COMMON_WRITE, work_item_id: { type: "string" }, reason: { type: "string", minLength: 1 },
+  }, ["workspace_id", "change_id", "work_item_id", "expected_version", "reason", "actor", "source"]) },
   { name: "work_complete", description: "完成或阻塞 WIT；拒绝过期指纹或错误 Agent。", inputSchema: schema({
     ...COMMON_WRITE, work_item_id: { type: "string" }, agent_id: { type: "string" }, input_fingerprint: { type: "string" },
     status: { enum: ["Completed", "Blocked", "Failed", "Cancelled"] }, outputs: { type: "array" }, evidence: { type: "array" }, result: { type: "object" },
   }, ["workspace_id", "change_id", "work_item_id", "agent_id", "input_fingerprint", "status", "expected_version", "actor", "source"]) },
-  { name: "agent_run_bind", description: "将 Agent 运行绑定到 WIT 和输入指纹。", inputSchema: schema({
+  { name: "agent_run_bind", description: "将新 Agent Run 绑定到 WIT 的认领版本和输入指纹。", inputSchema: schema({
     ...COMMON_WRITE, run_id: { type: "string" }, agent_id: { type: "string" }, work_item_id: { type: "string" },
-    input_fingerprint: { type: "string" }, status: { type: "string" }, details: { type: "object" },
-  }, ["workspace_id", "change_id", "agent_id", "work_item_id", "input_fingerprint", "expected_version", "actor", "source"]) },
+    input_fingerprint: { type: "string" }, claim_version: { type: "integer", minimum: 1 }, status: { type: "string" }, details: { type: "object" },
+  }, ["workspace_id", "change_id", "agent_id", "work_item_id", "input_fingerprint", "claim_version", "expected_version", "actor", "source"]) },
   { name: "agent_run_list", description: "列出与 WIT 或 Agent 关联的运行记录以恢复调度。", inputSchema: schema({
     workspace_id: { type: "string" }, change_id: { type: "string" }, work_item_id: { type: "string" },
     agent_id: { type: "string" }, status: { type: "string" }, limit: { type: "integer" },
+    after: LIST_AFTER,
   }, ["workspace_id", "change_id"]) },
   { name: "handoff_prepare", description: "在外部状态中创建 Prepared HOF。", inputSchema: schema({
     ...COMMON_WRITE, handoff_id: { type: "string" }, from: { type: "string" }, to: { type: "string" }, inputs: { type: "array" },
@@ -83,6 +93,7 @@ const tools = [
   }, ["workspace_id", "change_id", "handoff_id"]) },
   { name: "handoff_list", description: "按状态只读列出当前变更的 HOF。", inputSchema: schema({
     workspace_id: { type: "string" }, change_id: { type: "string" }, status: { type: "string" }, limit: { type: "integer" },
+    after: LIST_AFTER,
   }, ["workspace_id", "change_id"]) },
   { name: "handoff_acknowledge", description: "记录目标责任方已确认收到 Prepared HOF。", inputSchema: schema({
     ...COMMON_WRITE, handoff_id: { type: "string" }, acknowledged_by: { type: "string" }, evidence: { type: "array" },
@@ -129,6 +140,7 @@ const handlers = {
   work_get: (store, args) => store.workGet(args),
   work_list: (store, args) => store.workList(args),
   work_claim: (store, args) => store.workClaim(args),
+  work_cancel: (store, args) => store.workCancel(args),
   work_complete: (store, args) => store.workComplete(args),
   agent_run_bind: (store, args) => store.agentRunBind(args),
   agent_run_list: (store, args) => store.agentRunList(args),
@@ -168,7 +180,11 @@ export class DevStateMcpServer {
       const handler = handlers[name];
       if (!handler) throw new DevStateError("METHOD_NOT_FOUND", `unknown tool ${name}`);
       const result = await handler(this.store, message.params?.arguments || {});
-      return { content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result };
+      const response = { content: [{ type: "text", text: JSON.stringify(result) }] };
+      if (result !== null && typeof result === "object" && !Array.isArray(result)) {
+        response.structuredContent = result;
+      }
+      return response;
     }
     if (message.method?.startsWith("notifications/")) return undefined;
     throw new DevStateError("METHOD_NOT_FOUND", `unsupported method ${message.method}`);
