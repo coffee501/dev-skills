@@ -17,12 +17,16 @@
 | 测试用例 | `Draft → Ready → NeedsReview → Ready / Superseded / Deprecated` |
 | 自动化规格 | `Draft → Ready → NeedsReview → Ready / Superseded / Deprecated` |
 | 实现单元主路径 | `Planned → InProgress → Implemented → Reviewed → Integrated` |
-| 实现单元异常路径 | `Planned/InProgress → Blocked`；未集成状态可进入 `Aborted/Superseded` |
+| 实现单元阻塞与恢复 | `Planned/InProgress → Blocked → 阻塞前的 Planned/InProgress` |
+| 实现单元中止 | `Planned/InProgress/Blocked → Aborted` |
+| 实现单元替代 | `Planned/InProgress/Blocked/Implemented/Reviewed → Superseded` |
 | 本地构建或检查批次 | `Planned → Running → Passed / Failed / Blocked / Aborted` |
 | 实现审查 | `Planned → InReview → Approved / ChangesRequested / Blocked / Superseded` |
 | 自动化门禁状态 | `NotEnabled → Enabled → Quarantined / Disabled → Enabled / Deprecated` |
 | 正式执行批次 | `Planned → Ready → Running → Passed / Failed / Blocked / Aborted` |
 | 验证证据 | `Valid → Expired / Revoked` |
+
+实现单元的具体转换条件以 [IMP 专业模型](../../dev-impl/references/implementation-unit.md#imp-实现单元) 为准：解除阻塞只恢复记录的原状态；`Superseded` 必须引用后继 `IMP`；中止与替代均保留历史，不复用编号。
 
 状态权威必须分离：`dev-test` 管理 `AUT` 规格状态，`dev-impl` 通过
 `IMP(kind=test-automation)` 管理自动化代码的实现状态，`dev-val` 或项目质量责任方确认自动化门禁状态。

@@ -71,6 +71,18 @@ def _non_empty_string(value: Any) -> bool:
     return isinstance(value, str) and bool(value.strip())
 
 
+def _has_observation_content(value: Any) -> bool:
+    if isinstance(value, str):
+        return bool(value.strip())
+    if isinstance(value, (bool, int, float)):
+        return True
+    if isinstance(value, dict):
+        return any(_has_observation_content(item) for item in value.values())
+    if isinstance(value, list):
+        return any(_has_observation_content(item) for item in value)
+    return False
+
+
 def _bound_identity(value: Any) -> bool:
     return _non_empty_string(value) or (
         isinstance(value, dict) and _non_empty_string(value.get("locator"))
@@ -348,6 +360,16 @@ def validate_artifact(document: Any) -> list[str]:
         for field in ("test_refs", "expected_sources", "observations", "raw_locators"):
             if not isinstance(document.get(field), list) or not document[field]:
                 errors.append(f"Valid evidence requires a non-empty {field} list")
+        observations = document.get("observations")
+        if isinstance(observations, list):
+            for index, item in enumerate(observations):
+                if not (_non_empty_string(item) or isinstance(item, dict) and _has_observation_content(item)):
+                    errors.append(f"observations[{index}] must contain non-empty text or structured observation content")
+        locators = document.get("raw_locators")
+        if isinstance(locators, list):
+            for index, item in enumerate(locators):
+                if not (_non_empty_string(item) or isinstance(item, dict) and _non_empty_string(item.get("locator"))):
+                    errors.append(f"raw_locators[{index}] must be non-empty text or an object with a non-empty locator")
         if document.get("protocol_version") in {"DEV-SUITE-8.0", "DEV-SUITE-8.1"}:
             _bound_context(document, errors)
             run_ref = document.get("run_ref")

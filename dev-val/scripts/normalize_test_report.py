@@ -11,10 +11,15 @@ from pathlib import Path
 from typing import Any
 
 
+RETRY_ELEMENTS = {"flakyFailure", "flakyError", "rerunFailure", "rerunError"}
+RESULT_ELEMENTS = {"failure", "error", "skipped"} | RETRY_ELEMENTS
+
+
 def _text(node: ET.Element | None, limit: int) -> str | None:
     if node is None:
         return None
-    value = (node.get("message") or "") + ("\n" + (node.text or "") if node.text else "")
+    body = "".join(node.itertext())
+    value = (node.get("message") or "") + ("\n" + body if body else "")
     value = value.strip()
     return value[:limit] if value else None
 
@@ -23,16 +28,26 @@ def _case_result(case: ET.Element, limit: int) -> dict[str, Any]:
     failure = case.find("failure")
     error = case.find("error")
     skipped = case.find("skipped")
+    retry_nodes = [node for node in case if node.tag in RETRY_ELEMENTS]
+    unsupported = [node for node in case if node.tag not in RESULT_ELEMENTS
+                   and any(token in node.tag.lower() for token in ("retry", "rerun", "flaky", "failure", "error"))]
+    rerun = next((node for node in retry_nodes if node.tag.startswith("rerun")), None)
     if failure is not None or error is not None:
         status = "Failed"
         detail = _text(failure if failure is not None else error, limit)
     elif skipped is not None:
         status = "Skipped"
         detail = _text(skipped, limit)
+    elif rerun is not None:
+        status = "Failed"
+        detail = _text(rerun, limit)
+    elif unsupported:
+        status = "Blocked"
+        detail = "Unsupported result extension; inspect the source report."
     else:
         status = "Passed"
         detail = None
-    return {
+    result = {
         "id": case.get("id"),
         "classname": case.get("classname"),
         "name": case.get("name") or "unnamed-test",
@@ -40,6 +55,16 @@ def _case_result(case: ET.Element, limit: int) -> dict[str, Any]:
         "status": status,
         "detail": detail,
     }
+    if retry_nodes or unsupported:
+        result["flaky"] = status == "Passed" and any(node.tag.startswith("flaky") for node in retry_nodes)
+        result["failure_history"] = [
+            {"kind": node.tag, "detail": _text(node, limit),
+             "detail_truncated": len(_text(node, sys.maxsize) or "") > limit}
+            for node in case if node.tag in RESULT_ELEMENTS - {"skipped"} or node in unsupported
+        ]
+    if unsupported:
+        result["unsupported_result_elements"] = [node.tag for node in unsupported]
+    return result
 
 
 def normalize_junit(path: Path, run_id: str, detail_limit: int = 4000) -> dict[str, Any]:
@@ -48,15 +73,20 @@ def normalize_junit(path: Path, run_id: str, detail_limit: int = 4000) -> dict[s
 
     cases: list[dict[str, Any]] = []
     suite_names: list[str] = []
-    for suite in suites:
+    for suite_index, suite in enumerate(suites, 1):
         suite_names.append(suite.get("name") or "unnamed-suite")
-        cases.extend(_case_result(case, detail_limit) for case in suite.findall("testcase"))
+        for case_index, case in enumerate(suite.findall("testcase"), 1):
+            result = _case_result(case, detail_limit)
+            result["source_locator"] = f"{path}#suite={suite_index}&case={case_index}"
+            cases.append(result)
 
     totals = {
         "tests": len(cases),
         "passed": sum(case["status"] == "Passed" for case in cases),
         "failed": sum(case["status"] == "Failed" for case in cases),
         "skipped": sum(case["status"] == "Skipped" for case in cases),
+        "blocked": sum(case["status"] == "Blocked" for case in cases),
+        "flaky": sum(case.get("flaky", False) for case in cases),
         "duration_seconds": round(sum(case["duration_seconds"] for case in cases), 6),
     }
     return {
@@ -72,6 +102,9 @@ def normalize_junit(path: Path, run_id: str, detail_limit: int = 4000) -> dict[s
             "This normalized report is derived evidence and does not replace the source report.",
             "Version, environment, expected-source and authorization context must be recorded in RUN/EVD.",
             "Review output for secrets or sensitive data before retention or sharing.",
+            "Failure details are bounded by detail_limit; source_locator identifies the full original record.",
+            *[f"Unsupported result extension {tag}; inspect the source report before using this case as passing evidence."
+              for tag in sorted({tag for case in cases for tag in case.get("unsupported_result_elements", [])})],
         ],
     }
 

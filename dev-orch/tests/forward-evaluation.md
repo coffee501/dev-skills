@@ -57,6 +57,8 @@ AC-TRIAL@v1：
 
 ## 确定性状态机证据
 
+2026-10-25，按套件评审修复 Claude 插件 MCP 工具命名、HLD 自动化责任交接、FIA 版本化契约引用及基线确认范围/依据、Valid EVD 空观察/定位器、JUnit 首败和重试历史丢失六项问题。新增 14 项 Python 回归；插件名映射、FIA 和 VAL 的负向用例先在旧实现失败，修复后通过。完整 `python scripts/validate_all.py` 通过 112 项 Python、119 项 Node 及结构和 PowerShell 检查。插件与独立 MCP 别名均使用明确职责白名单，篡改测试覆盖缺失插件工具名及跨角色写入权限；FIA 保留包含可选空字段的有效确认范围；JUnit 保留最终结果、失败历史和原始定位。`claude plugin validate .` 的本地清单校验通过，但不证明真实 Agent 工具可见性；上述回归也不增加多阶段持久恢复、失效停止或真实 Claude 宿主的前向验收结论。整体、逐 Skill 与状态流转阅读导航见[流程文档](../../docs/workflow.md)。
+
 `dev-state/tests/state-store.test.mjs` 与 `dev-state/tests/mcp-server.test.mjs` 覆盖了路线摘要或无关节点变化后继续认领、关联依赖变化时阻止成功完成，以及跨越最近 500 条审计事件的精确产物历史读取。运行命令：`node --disable-warning=ExperimentalWarning --test dev-state/tests/state-store.test.mjs dev-state/tests/mcp-server.test.mjs`。这些测试只证明状态机和 MCP 接口行为；上表尚未运行的宿主前向场景继续标记 `NotRun`。
 
 2026-10-22 的确定性回归还覆盖失效接口拒绝终态复活及整批回滚、工作项与 Agent Run 状态保护、筛选后分页、超过 200 条记录与相同时间戳的遍历，以及 MCP 对象、列表、空结果和游标的实际 stdio 响应。它们不替代上述多阶段宿主行为验收。

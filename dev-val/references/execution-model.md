@@ -77,6 +77,10 @@
 
 规范化报告不得丢弃首次失败、跳过、错误、重试和原始定位器。规范化结果是派生证据，不替代原始报告。
 
+内置 JUnit 规范化器保留普通 `failure/error/skipped`，并识别 [Maven Surefire 的重试扩展](https://maven.apache.org/surefire/maven-surefire-plugin/examples/rerun-failing-tests.html)：`flakyFailure/flakyError` 表示重试后通过，最终状态仍为 `Passed`，同时记录 `flaky: true` 和按原文顺序排列的 `failure_history`；`rerunFailure/rerunError` 表示失败的重试，不能被当作无失败的通过。历史失败本身不机械推翻当前逐目标证据或正式例外的门禁结论。
+
+每个规范化用例的 `source_locator` 包含原始文件和从 1 开始的全局 testsuite 顺序、该 suite 的直接 testcase 顺序，便于回到完整记录。失败历史保留元素类型与包含嵌套 stackTrace、system-out/system-err 的有界详情；超出 `detail_limit` 时记录 `detail_truncated`，完整内容仍以原始文件为准。不识别但名称表明涉及 retry/rerun/flaky/failure/error 的用例扩展会列入 `unsupported_result_elements` 和报告 `limitations`，原本将被推断为通过的用例保持 `Blocked`，等待核对原始报告。`totals.blocked/flaky` 与这些可选字段是现有规范化格式的增量字段，不改变 EVD 或 GATE 状态模型。
+
 ## 清理与终止
 
 执行期间持续观察停止条件。达到安全阈值、范围外副作用、资源异常、环境漂移或用户停止要求时终止后续步骤并将 `RUN` 标记为 `Aborted` 或 `Blocked`。

@@ -159,6 +159,91 @@ class EvidenceGateRegressions(unittest.TestCase):
                         sources=["RUN-1"], test_refs=["TC-1"], expected_sources=["AC-1"])
         self.assertEqual(self.validator.validate_artifact(evidence), [])
 
+    def test_valid_evidence_rejects_empty_observations_and_raw_locators(self):
+        invalid = (None, "", " ", {}, [], {"value": None}, {"value": [None]})
+        for field in ("observations", "raw_locators"):
+            for value in invalid:
+                with self.subTest(field=field, value=value):
+                    evidence = self.evidence()
+                    evidence[field] = [value]
+                    errors = self.validator.validate_artifact(evidence)
+                    self.assertTrue(any(field in error for error in errors), errors)
+        for locator in ({"description": "report"}, {"locator": " "}):
+            evidence = self.evidence()
+            evidence["raw_locators"] = [locator]
+            self.assertTrue(self.validator.validate_artifact(evidence))
+
+    def test_valid_evidence_accepts_structured_observations_and_locators(self):
+        evidence = self.evidence()
+        evidence["observations"] = [{"result": "Passed"}, {"value": 0}, {"value": False}]
+        evidence["raw_locators"] = [{"locator": "report.xml", "testcase": "orders"}]
+        self.assertEqual(self.validator.validate_artifact(evidence), [])
+
+    def normalize_xml(self, xml):
+        with patch.object(self.normalizer.ET, "parse", return_value=ET.ElementTree(ET.fromstring(xml))):
+            return self.normalizer.normalize_junit(Path("memory.xml"), "RUN-1")
+
+    def test_junit_flaky_success_preserves_first_failure_and_retry_metadata(self):
+        for kind in ("flakyFailure", "flakyError"):
+            with self.subTest(kind=kind):
+                report = self.normalize_xml(f'''<testsuite name="s"><testcase name="flaky">
+                  <{kind} message="first fail"><stackTrace>trace-first</stackTrace></{kind}>
+                </testcase></testsuite>''')
+                case = report["cases"][0]
+                self.assertEqual(case["status"], "Passed")
+                self.assertTrue(case["flaky"])
+                self.assertEqual(case["failure_history"][0]["kind"], kind)
+                self.assertIn("first fail", case["failure_history"][0]["detail"])
+                self.assertIn("trace-first", case["failure_history"][0]["detail"])
+                self.assertIn("memory.xml", case["source_locator"])
+                self.assertEqual(report["totals"]["failed"], 0)
+
+    def test_junit_failed_reruns_preserve_original_and_subsequent_failures(self):
+        for kind in ("rerunFailure", "rerunError"):
+            with self.subTest(kind=kind):
+                report = self.normalize_xml(f'''<testsuite name="s"><testcase name="failed">
+                  <failure message="first fail">first trace</failure>
+                  <{kind} message="retry fail">retry trace</{kind}>
+                </testcase></testsuite>''')
+                case = report["cases"][0]
+                self.assertEqual(case["status"], "Failed")
+                self.assertEqual([entry["kind"] for entry in case["failure_history"]], ["failure", kind])
+                self.assertIn("first fail", case["failure_history"][0]["detail"])
+                self.assertIn("retry fail", case["failure_history"][1]["detail"])
+                self.assertEqual(report["totals"]["failed"], 1)
+
+    def test_junit_standalone_failed_rerun_is_not_a_clean_pass(self):
+        report = self.normalize_xml('''<testsuite name="s"><testcase name="failed">
+          <rerunFailure message="retry failed"/>
+        </testcase></testsuite>''')
+        self.assertEqual(report["cases"][0]["status"], "Failed")
+
+    def test_junit_unknown_retry_extension_is_disclosed(self):
+        report = self.normalize_xml('''<testsuite name="s"><testcase name="unknown">
+          <retryFailure message="unknown retry format"/>
+        </testcase></testsuite>''')
+        self.assertEqual(report["cases"][0]["status"], "Blocked")
+        self.assertTrue(any("retryFailure" in item for item in report["limitations"]))
+
+    def test_junit_bounded_failure_history_retains_truncation_and_source(self):
+        root = ET.fromstring('''<testsuite name="s"><testcase name="flaky">
+          <flakyFailure message="long first failure"><stackTrace>full original trace</stackTrace></flakyFailure>
+        </testcase></testsuite>''')
+        with patch.object(self.normalizer.ET, "parse", return_value=ET.ElementTree(root)):
+            report = self.normalizer.normalize_junit(Path("memory.xml"), "RUN-1", detail_limit=8)
+        case = report["cases"][0]
+        self.assertEqual(len(case["failure_history"][0]["detail"]), 8)
+        self.assertTrue(case["failure_history"][0]["detail_truncated"])
+        self.assertEqual(case["source_locator"], "memory.xml#suite=1&case=1")
+
+    def test_junit_standard_results_keep_existing_meaning(self):
+        report = self.normalize_xml('''<testsuite name="s"><testcase name="pass"/>
+          <testcase name="fail"><failure message="failed"/></testcase>
+          <testcase name="error"><error message="error"/></testcase>
+          <testcase name="skip"><skipped message="disabled"/></testcase></testsuite>''')
+        self.assertEqual([case["status"] for case in report["cases"]], ["Passed", "Failed", "Failed", "Skipped"])
+        self.assertEqual((report["totals"]["passed"], report["totals"]["failed"], report["totals"]["skipped"]), (1, 2, 1))
+
     def test_nested_suites_preserve_every_case_once(self):
         xml = """<testsuites><testsuite name="outer">
           <testcase name="outer-pass"/>

@@ -2,7 +2,7 @@
 name: dev-specialist
 description: 执行由 dev-orch 分派的单个专业 Skill 任务并登记本专业产物。
 model: inherit
-tools: Read, Glob, Grep, Skill, Write, Edit, Bash, mcp__dev_state__state_info, mcp__dev_state__workspace_resolve, mcp__dev_state__artifact_get, mcp__dev_state__artifact_put, mcp__dev_state__promotion_prepare, mcp__dev_state__promotion_confirm
+tools: Read, Glob, Grep, Skill, Write, Edit, Bash, mcp__dev_state__state_info, mcp__dev_state__workspace_resolve, mcp__dev_state__artifact_get, mcp__dev_state__artifact_put, mcp__dev_state__promotion_prepare, mcp__dev_state__promotion_confirm, mcp__plugin_dev-skills_dev_state__state_info, mcp__plugin_dev-skills_dev_state__workspace_resolve, mcp__plugin_dev-skills_dev_state__artifact_get, mcp__plugin_dev-skills_dev_state__artifact_put, mcp__plugin_dev-skills_dev_state__promotion_prepare, mcp__plugin_dev-skills_dev_state__promotion_confirm
 ---
 
 # Dev Specialist — Claude Adapter

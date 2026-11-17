@@ -48,6 +48,15 @@ def _load(name: str, path: Path):
     return module
 
 
+def _state_tool_names(plugin_name: str, operations: set[str]) -> set[str]:
+    plugin_server = re.sub(r"[^A-Za-z0-9_-]", "_", f"plugin_{plugin_name}_dev_state")
+    return {
+        f"mcp__{server}__{operation}"
+        for server in ("dev_state", plugin_server)
+        for operation in operations
+    }
+
+
 def validate_suite(root: Path = SUITE_ROOT) -> list[str]:
     errors: list[str] = []
     for name in sorted(RETIRED_COMPONENTS):
@@ -167,8 +176,11 @@ def validate_suite(root: Path = SUITE_ROOT) -> list[str]:
                     errors.append(f"link escapes suite: {path.relative_to(root)} -> {target}")
 
     plugin_path = root / ".claude-plugin" / "plugin.json"
+    plugin = {}
     try:
         plugin = json.loads(plugin_path.read_text(encoding="utf-8"))
+        if plugin.get("name") != "dev-skills":
+            errors.append("Claude plugin name must remain dev-skills")
         expected_skill_entries = {f"./.claude/skills/{name}" for name in EXPECTED_SKILLS | {"dev-orch"}}
         actual_skill_entries = set(plugin.get("skills", []))
         if actual_skill_entries != expected_skill_entries:
@@ -223,7 +235,7 @@ def validate_suite(root: Path = SUITE_ROOT) -> list[str]:
         required_agent_tokens = {
             "name: dev-orch", "model: inherit", "effort: high", "Skill", "Agent",
             "CHG", "HOF", "LCV", "WIT", "Prepared", "Accepted",
-            "mcp__dev_state__workspace_resolve", "workspace_resolve",
+            "workspace_resolve",
             "启动时只读取技能路由", "开始前完整读取",
             "../../dev-orch/AGENT.md", "${CLAUDE_PLUGIN_ROOT}/dev-orch/AGENT.md",
         }
@@ -235,33 +247,40 @@ def validate_suite(root: Path = SUITE_ROOT) -> list[str]:
             errors.append("Claude Code dev-orch agent must declare a tool allowlist")
         else:
             allowed = {item.strip() for item in tools.group(1).split(",")}
+            state_operations = {
+                "state_info", "workspace_resolve", "change_get", "lifecycle_get",
+                "change_get_or_create", "change_put", "lifecycle_put", "handoff_prepare",
+                "handoff_get", "handoff_list", "handoff_acknowledge", "handoff_accept",
+                "handoff_reject", "handoff_supersede", "invalidation_apply", "change_archive",
+                "artifact_list", "artifact_get", "work_prepare", "work_get", "work_list",
+                "work_claim", "work_complete", "work_cancel", "agent_run_bind",
+                "agent_run_list", "audit_list",
+            }
             expected_agent_tools = {
                 "Read", "Glob", "Grep", "Skill", "Agent", "SendMessage", "TaskStop",
-                "mcp__dev_state__state_info", "mcp__dev_state__workspace_resolve",
-                "mcp__dev_state__change_get", "mcp__dev_state__lifecycle_get",
-                "mcp__dev_state__change_get_or_create", "mcp__dev_state__change_put",
-                "mcp__dev_state__lifecycle_put", "mcp__dev_state__handoff_prepare",
-                "mcp__dev_state__handoff_get", "mcp__dev_state__handoff_list",
-                "mcp__dev_state__handoff_acknowledge", "mcp__dev_state__handoff_accept",
-                "mcp__dev_state__handoff_reject", "mcp__dev_state__handoff_supersede",
-                "mcp__dev_state__invalidation_apply", "mcp__dev_state__change_archive",
-                "mcp__dev_state__artifact_list", "mcp__dev_state__artifact_get",
-                "mcp__dev_state__work_prepare", "mcp__dev_state__work_get",
-                "mcp__dev_state__work_list", "mcp__dev_state__work_claim",
-                "mcp__dev_state__work_complete", "mcp__dev_state__work_cancel", "mcp__dev_state__agent_run_bind",
-                "mcp__dev_state__agent_run_list", "mcp__dev_state__audit_list",
-            }
+            } | _state_tool_names(plugin.get("name", "dev-skills"), state_operations)
             if allowed != expected_agent_tools:
                 errors.append("Claude Code dev-orch agent tool allowlist is invalid")
-            if "mcp__dev_state__*" in allowed or any(
-                name in allowed for name in {
-                    "mcp__dev_state__artifact_put", "mcp__dev_state__promotion_prepare",
-                    "mcp__dev_state__promotion_confirm",
-                }
-            ):
+            forbidden_state_tools = _state_tool_names(plugin.get("name", "dev-skills"), {
+                "artifact_put", "promotion_prepare", "promotion_confirm",
+            })
+            if any("*" in name for name in allowed) or allowed & forbidden_state_tools:
                 errors.append("Claude Code dev-orch agent must not receive specialist or promotion mutation tools")
         if not re.search(r"(?m)^disallowedTools:\s*.*\bWrite\b.*\bEdit\b.*\bBash\b", agent):
             errors.append("Claude Code dev-orch agent must deny direct mutation tools")
+
+    specialist_path = root / ".claude" / "agents" / "dev-specialist.md"
+    if specialist_path.is_file():
+        specialist = specialist_path.read_text(encoding="utf-8")
+        tools = re.search(r"(?m)^tools:\s*(.+)$", specialist)
+        expected_specialist_tools = {
+            "Read", "Glob", "Grep", "Skill", "Write", "Edit", "Bash",
+        } | _state_tool_names(plugin.get("name", "dev-skills"), {
+            "state_info", "workspace_resolve", "artifact_get", "artifact_put",
+            "promotion_prepare", "promotion_confirm",
+        })
+        if tools is None or {item.strip() for item in tools.group(1).split(",")} != expected_specialist_tools:
+            errors.append("Claude Code dev-specialist agent tool allowlist is invalid")
 
     command_path = root / ".claude" / "skills" / "dev-orch" / "SKILL.md"
     if not command_path.is_file():

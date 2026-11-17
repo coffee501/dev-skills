@@ -83,6 +83,68 @@ class FiaSkillContractTests(unittest.TestCase):
         errors = self.validator.validate_artifact(artifact)
         self.assertTrue(any("fingerprint" in error for error in errors))
 
+    def test_reviewable_contract_references_require_version_or_bound_external_identity(self) -> None:
+        for protocol in ("DEV-SUITE-7.1", "DEV-SUITE-8.0", "DEV-SUITE-8.1"):
+            for status in ("ReadyForReview", "Baselined"):
+                for ref in ("API-001", "API-001@v", "API-001@sha256:", "openapi.yaml", "openapi.yaml@unlisted", None):
+                    with self.subTest(protocol=protocol, status=status, ref=ref):
+                        artifact = valid_fia(status)
+                        artifact["protocol_version"] = protocol
+                        artifact["contract_refs"] = [ref]
+                        artifact["operations"][0]["contract_ref"] = ref
+                        artifact["alignment_confirmation"] = {
+                            "confirmed_by": "api-owner", "confirmed_at": artifact["updated_at"],
+                            "scope": ["consumer-a/order operations"], "basis": ["API-001@v2"],
+                        }
+                        errors = self.validator.validate_artifact(artifact)
+                        self.assertTrue(any("versioned contract reference" in error for error in errors), errors)
+
+        for ref in ("API-001@v2", "EVT-001@sha256:abc", "CONTRACT-001@2.0", "openapi.yaml@2.0", "openapi.yaml@sha256:abc"):
+            with self.subTest(valid_reference=ref):
+                artifact = valid_fia()
+                artifact["contract_refs"] = [ref]
+                artifact["operations"][0]["contract_ref"] = ref
+                self.assertEqual(self.validator.validate_artifact(artifact), [])
+
+    def test_draft_contract_references_remain_incomplete_without_reviewable_claim(self) -> None:
+        artifact = valid_fia("Draft")
+        artifact["contract_refs"] = ["API-001"]
+        artifact["operations"][0]["contract_ref"] = "API-001"
+        self.assertEqual(self.validator.validate_artifact(artifact), [])
+
+    def test_baseline_confirmation_requires_scope_and_basis_for_supported_protocols(self) -> None:
+        valid_confirmation = {
+            "confirmed_by": "api-owner", "confirmed_at": "2026-08-21T12:00:00+08:00",
+            "scope": ["consumer-a/order operations"], "basis": ["API-001@v2"],
+        }
+        for protocol in ("DEV-SUITE-7.1", "DEV-SUITE-8.0", "DEV-SUITE-8.1"):
+            for field in ("scope", "basis"):
+                for value in (None, " ", [], {}, [None], [""]):
+                    with self.subTest(protocol=protocol, field=field, value=value):
+                        artifact = valid_fia("Baselined")
+                        artifact["protocol_version"] = protocol
+                        artifact["alignment_confirmation"] = dict(valid_confirmation, **{field: value})
+                        errors = self.validator.validate_artifact(artifact)
+                        self.assertTrue(any(f"alignment_confirmation.{field}" in error for error in errors), errors)
+            artifact = valid_fia("Baselined")
+            artifact["protocol_version"] = protocol
+            artifact["alignment_confirmation"] = dict(valid_confirmation)
+            self.assertEqual(self.validator.validate_artifact(artifact), [])
+        for scope in (
+            "consumer-a/order operations",
+            {"consumers": ["consumer-a"], "operations": ["submitOrder"]},
+            {"consumers": ["web"], "excluded_operations": []},
+            {"consumer": "web", "applies_to_mobile": False},
+        ):
+            artifact = valid_fia("Baselined")
+            artifact["alignment_confirmation"] = dict(valid_confirmation, scope=scope)
+            self.assertEqual(self.validator.validate_artifact(artifact), [])
+        for scope in ({"excluded_operations": []}, {"applies_to_mobile": False}, {"count": 1}):
+            artifact = valid_fia("Baselined")
+            artifact["alignment_confirmation"] = dict(valid_confirmation, scope=scope)
+            errors = self.validator.validate_artifact(artifact)
+            self.assertTrue(any("alignment_confirmation.scope" in error for error in errors), errors)
+
     def test_reviewable_scenarios_have_identity_and_name(self) -> None:
         for scenario in (None, "SCN-001", {}, {"id": "SCN-001", "name": " "}):
             with self.subTest(scenario=scenario):

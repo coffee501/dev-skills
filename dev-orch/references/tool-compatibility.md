@@ -38,6 +38,12 @@ Claude Code 是当前调度 Agent 的首要运行平台。`.claude/agents/dev-or
 生命周期缓存目录。状态根目录优先使用 `DEV_SKILLS_STATE_HOME`，否则使用 Claude 的插件数据目录；MCP 不可用时 Agent
 按需求选择 `route-only`，或在不要求恢复且允许会话内执行时使用 `session-coordinate`。
 
+工具白名单区分平台注册方式：插件 `dev-skills` 内的 `dev_state` 工具使用
+`mcp__plugin_dev-skills_dev_state__<operation>`；项目或用户独立注册、服务名为 `dev_state` 时使用
+`mcp__dev_state__<operation>`。两个 Agent 对同一职责操作显式列出两种名称，不使用通配符扩权。
+项目模式不会因保留别名而自动启动 MCP 服务，仍须由宿主配置独立服务或加载插件；两种名称都不可用时按运行模式降级。
+命名依据见 [Claude Code 插件 MCP 规则](https://code.claude.com/docs/en/mcp#plugin-provided-mcp-servers)。
+
 ## 调度 Agent 的 Codex 兼容
 
 共享核心 `dev-orch/AGENT.md` 是 Claude Code 与 Codex 共用的调度核心。Codex 显式使用 `$dev-orch` 加载核心，并在原生多代理能力可用时

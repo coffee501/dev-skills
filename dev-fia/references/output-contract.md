@@ -4,7 +4,7 @@
 
 ## 公共信封
 
-新产物使用 `DEV-SUITE-8.0`，7.1存量产物继续兼容；类型固定为 `frontend-interface-alignment`，ID 使用 `FIA-*`。必须包含统一字段：
+新产物使用 `DEV-SUITE-8.0`，也接受 `DEV-SUITE-8.1`；7.1存量产物继续按其协议读取。类型固定为 `frontend-interface-alignment`，ID 使用 `FIA-*`。必须包含统一字段：
 
 `protocol_version/id/type/change/version/status/owner/sources/applies_to/risks/evidence/updated_at`
 
@@ -29,13 +29,33 @@
 草稿可保留不完整场景对象。每个操作的 `contract_ref` 必须精确匹配本产物 `contract_refs` 中声明的引用，
 以避免操作悄然引用未纳入契约清单的版本。
 
+`ReadyForReview/Baselined` 的每一项 `contract_refs` 必须使用以下形式之一，操作的引用随之绑定相同身份：
+
+- 正式编号加版本或摘要，例如 `API-001@v2`、`EVT-001@sha256:abc`、`CONTRACT-001@2.0`。编号、版本和摘要均不得为空，`API-001` 或 `API-001@v` 不构成版本化引用。
+- 外部定位器加所声明的版本或指纹，例如 `openapi.yaml@2.0`、`openapi.yaml@sha256:abc`；必须精确匹配某个完整 `contract_identity` 的 `locator + @ + version/fingerprint`。该身份仍须保留版本、指纹、权威方和范围，不能仅用无版本文件名或未声明后缀代替。
+
+版本是否不可变、指纹是否与实际契约相符仍由契约责任方核对，结构校验不认证外部内容。
+
 ## 状态与确认
 
 - `Draft`：允许存在不完整字段和未决语义，但身份与来源仍需可追踪。
 - `ReadyForReview`：至少具有一个场景、操作和版本化契约引用。
-- `Baselined`：满足 `ReadyForReview`，没有 `Blocked` 就绪结论，并记录 `alignment_confirmation.confirmed_by/confirmed_at`。
+- `Baselined`：满足 `ReadyForReview`，没有 `Blocked` 就绪结论，并记录 `alignment_confirmation.confirmed_by/confirmed_at/scope/basis`。
 - `NeedsReview`：上游契约、业务语义、实现、权限、消费范围或版本组合发生实质变化。
 - `Superseded/Deprecated`：保留历史和后继关系。
+
+`alignment_confirmation` 必须包含非空责任方 `confirmed_by`、带时区时间 `confirmed_at`、非空范围 `scope` 和非空依据引用列表 `basis`。`scope` 可以是说明字符串、范围列表或结构化范围对象，至少包含一项非空范围文本；允许同时包含空的可选集合或布尔条件，仅空值、空白、空集合、布尔值或数字不构成范围身份。`basis` 每项为非空引用字符串。例如：
+
+```json
+{
+  "confirmed_by": "api-owner",
+  "confirmed_at": "2026-08-21T12:00:00+08:00",
+  "scope": {"consumers": ["web-current"], "operations": ["submitOrder"]},
+  "basis": ["API-001@v2", "FIA-001@v1"]
+}
+```
+
+上述版本化引用和基线确认要求落实已有主规范，对 7.1、8.0、8.1 的当前 `ReadyForReview/Baselined` 校验一致生效，不新增协议状态或反推历史结论。历史产物仍可读取并保留原快照；旧记录缺少必要信息时，不自动补造版本、范围或确认依据，也不静默改变历史状态。重新声明当前可评审或基线资格前，责任方须补证并产生新版本；无法补证时保留缺口，不能仅以旧版校验曾通过作为当前资格依据。`Draft/NeedsReview` 等非就绪状态允许保留待补齐的契约引用。
 
 `readiness.assessment` 使用 `NotAssessed/Ready/ConditionallyReady/Blocked`。存在开放 P0 语义缺口时不得标记 `Ready`。
 

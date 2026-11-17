@@ -1,0 +1,499 @@
+# Dev Skills 流程与状态流转
+
+本文件是套件的阅读导航：从目标进入专业流程，形成可追踪产物，再完成实现审查和开发验证。适用于九个专业 Skill 与承担编排职责的 `dev-orch`。局部任务只走必要分支；整套流程止于开发验证，不执行发布、生产迁移、流量切换或生产运维。
+
+这里的流程图概括专业规则，不新增协议、状态或批准权。具体字段、例外及状态条件以链接的权威文件为准；图中的“就绪”“基线”和“通过”均只适用于声明的版本、范围和证据。
+
+## 目录
+
+- [责任与运行模式](#责任与运行模式)
+- [整体流程](#整体流程)
+- [每个 Skill 的流程](#每个-skill-的流程)
+- [状态流转](#状态流转)
+- [失效整改与恢复](#失效整改与恢复)
+- [落地执行与验证](#落地执行与验证)
+
+## 责任与运行模式
+
+| 责任方 | 负责什么 | 不能据此代替什么 |
+| --- | --- | --- |
+| 专业 Skill | 产生自己的专业产物、内容结论、证据及交接 | 其他专业结论、外部授权、接收方接受 |
+| `dev-orch` | 最短充分路线、任务调度、版本核对、交接、失效与阶段门评估 | 代写专业结论、默认确认阶段门或关闭变更 |
+| `dev-state` | 外置持久化、乐观版本、事务审计、路线与跨对象机械一致性 | 判断需求正确、证据真实、Agent 存活或授权有效 |
+| 有权限责任方 | 接受决策与风险、确认基线和阶段门、确认变更关闭 | 以一个总批准覆盖未声明的候选和范围 |
+
+`dev-orch` 是编排智能体；九个专业 Skill 才是专业任务节点。专业 Skill 也可独立使用，不要求所有请求都创建正式 `CHG/LCV/WIT`。
+
+| 模式 | 适用情形 | 状态与输出 |
+| --- | --- | --- |
+| `direct` | 单一专业阶段或依赖简单的双阶段 | 完成局部任务，保留必要来源与证据，不建正式任务图 |
+| `route-only` | 只需规划；执行能力或必要隔离缺失；需要恢复但无状态服务 | 路线、任务包、阻塞与恢复条件；不声称已执行受阻专业工作 |
+| `session-coordinate` | 要求当前会话推进，无持久服务且无需恢复 | 会话内 `SWI`；声明 `state_persistence: none` |
+| `durable-coordinate` | 要求跨阶段推进，外置状态与执行能力可用 | 版本化 `CHG/HOF/LCV`、`WIT` 及审计 |
+
+权威来源：[编排核心](../dev-orch/AGENT.md)、[平台映射](../dev-orch/references/platform-mapping.md)、[外置状态契约](../dev-orch/references/external-state-contract.md)。
+
+## 整体流程
+
+下面是常见完整路线，不是每次请求必须依次执行的清单。已有有效需求或设计可以复用；不适用节点须说明依据。测试设计从 G1 开始，并随设计细化。
+
+```mermaid
+flowchart TD
+    U["用户目标、范围、约束与授权"] --> O["dev-orch：选择模式和最短充分路线"]
+    O --> C{"是否缺少现状事实？"}
+    C -->|是| CTX["dev-ctx：As-Is 事实、路径与缺口"]
+    C -->|否| REQ["dev-req：REQ / RULE / AC"]
+    CTX --> REQ
+    REQ --> HLD["dev-hld：DEC / MOD / FLOW / VAL"]
+    REQ --> TEST["dev-test：设计测试场景、用例与自动化规格"]
+    HLD --> LLD["dev-lld：DET / 契约 / DVAL"]
+    HLD -.细化验证目标.-> TEST
+    LLD -.细化字段、状态与预期.-> TEST
+    LLD -->|产品设计| IMPL["dev-impl：实现产品代码与适用的测试代码"]
+    LLD --> FRONT{"有前端消费方且契约可引用？"}
+    FRONT -->|是| FIA["dev-fia：场景化对接说明"]
+    FIA -.消费场景与兼容检查.-> TEST
+    TEST -->|需要自动化：Ready TC / AUT 规格| IMPL
+    TEST -->|人工路径：Ready TC 的步骤、数据与预期| VAL["dev-val：执行测试，形成 RUN / EVD / DEFECT"]
+    IMPL --> BUILD["BUILD：产品与适用测试代码的本地检查"]
+    BUILD --> CR["dev-cr：独立评审产品与适用测试代码"]
+    CR -->|当前候选与适用评审结论；自动化路径还需可执行入口| VAL
+    VAL --> GATE["G5：闭环 GATE 与确认级别"]
+    GATE --> CLOSE["dev-orch 汇总；责任方确认适用门与变更关闭"]
+```
+
+`dev-test` 输出测试设计，测试代码由 `dev-impl` 实现，实际测试执行由 `dev-val` 承担。图中将产品代码和测试代码合并到同一个实现职责节点；需要追踪时分别建立产品 `IMP` 和 `IMP(kind=test-automation)`，不要求机械拆成两次 Skill 调用。产品实现可在其设计输入有效后启动，测试设计与代码实现按各自输入就绪程度并行推进。
+
+进入 `dev-val` 时，当前候选、适用评审和可执行测试路径须同时就绪；人工路径不要求先实现自动化代码，也不免除适用的产品实现审查。自动化代码与产品代码并行时不得发生写入冲突。低风险自动化评审不适用时，按项目政策记录责任、依据、剩余风险及重新适用条件。
+
+| 门 | 主要问题 | 主要退出产物 |
+| --- | --- | --- |
+| G0 | 目标、范围、类型和责任是否可识别 | `CHG` 与路线 |
+| G1 | 业务规则和验收是否已确认 | `REQ/RULE/AC` |
+| G2 | 系统边界、协作、数据归属和关键决策是否明确 | `DEC/MOD/FLOW/VAL` |
+| G3 | 机制、字段、契约、迁移及验证点是否足以编码 | `DET/DDEC/DATA/MIG/API/EVT/JOB/CFG/DVAL` |
+| G4 | 产品与适用自动化是否可构建并经过独立评审 | `IMP/BUILD/REV` 与实际差异 |
+| G5 | 必选测试、环境、数据、候选和证据是否闭环 | `RUN/EVD/DEFECT/GATE` |
+
+G3 前的设计风险可走探针分支，不必伪造产品实现或 G4 批准：
+
+```mermaid
+flowchart LR
+    L["dev-lld：具体 DDEC / DVAL"] --> P["G3 design-probe：dev-impl 隔离探针"]
+    P --> V["G3 design-validation：dev-val 形成 RUN / EVD"]
+    V --> D["返回设计责任方判断、修订或接受"]
+    D --> L
+```
+
+探针与验证绑定同一版本化 `DVAL`；只验证技术假设，不修改产品候选、正式契约或真实外部状态，不产生正式 G5 `GATE`。
+
+权威来源：[产物协议与追踪链](../dev-orch/references/artifact-contract.md)、[阶段门](../dev-orch/references/lifecycle-state-model.md)、[路线与执行投影](../dev-orch/references/orchestration-interface.md)。
+
+## 每个 Skill 的流程
+
+各图描述“输入 → 专业处理 → 出口/交接”。进入正式协调时由 `dev-orch` 管理控制状态；独立调用通常只输出本专业结果与交接项，不擅自串联下游。
+
+### dev-ctx：建立现状事实
+
+输入是目标仓库、版本、问题范围、消费者目的及允许读取的证据。按需选择定向理解、项目基线、增量刷新或上下文评审。
+
+```mermaid
+flowchart LR
+    A["问题、版本与证据边界"] --> B["选择范围与模式"]
+    B --> C["入口追踪：调用、状态、数据、副作用与失败"]
+    C --> D["区分实现事实、运行事实、业务声明与推断"]
+    D --> E{"当前消费者所需证据充分？"}
+    E -->|是| F["临时视图，或正式 CTX 资格判定"]
+    E -->|否| G["CTXG：缺口、影响分支与所需证据"]
+    G --> H["Prepared HOF / 可确认的局部结果"]
+```
+
+正式包由 `CTX` 与独立版本化 `CTXF/CTXP/CTXG` 组成。`Eligible CTX` 是消费者资格判定，不是新状态；须满足 Ready、范围匹配、所需子制品 Ready + Current，且没有命中当前分支的开放阻塞缺口。实现事实不自动成为需求。
+
+权威来源：[dev-ctx](../dev-ctx/SKILL.md)、[上下文资格](../dev-ctx/references/context-package.md)、[子制品](../dev-ctx/references/context-artifacts.md)。
+
+### dev-req：确认业务目标与验收
+
+输入是业务目标、权威资料和当前已确认结论；As-Is 可辅助发现问题。实现反向需求先形成临时 `CAND`，获得确认后再形成正式需求。
+
+```mermaid
+flowchart LR
+    A["业务输入 / As-Is 证据"] --> B["分离已确认、推断、待确认与冲突"]
+    B --> C["目标、角色、对象、流程、规则与业务结果"]
+    C --> D["权限、异常、兼容与 AC"]
+    D --> E{"核心语义已确认且可验收？"}
+    E -->|是| F["REQ / RULE / AC 基线输入"]
+    E -->|否| G["需求草案、候选及优先确认问题"]
+    F --> H["交接 HLD 与 TEST"]
+```
+
+业务目标、状态、规则或数据口径存在未解决 P0 时保持草案。需求正文不包含类、表、接口字段或实现代码；确认部分可继续形成局部结果，不把合理推断升级为承诺。
+
+权威来源：[dev-req](../dev-req/SKILL.md)、[需求输出契约](../dev-req/references/output-contracts.md)。
+
+### dev-hld：确定系统边界与协作
+
+输入为已确认需求、适用 As-Is 证据及有效架构约束。
+
+```mermaid
+flowchart LR
+    A["REQ / RULE / AC 与现状"] --> B["As-Is、To-Be、Gap 与兼容影响"]
+    B --> C["MOD 职责、数据权威与依赖"]
+    C --> D["FLOW、关键 DEC 与跨边界质量约束"]
+    D --> E{"关键决策、风险与追踪充分？"}
+    E -->|是| F["概要设计基线建议"]
+    E -->|否| G["返回 REQ / 保留草案与 VAL"]
+    F --> H["LLD 任务；TEST 场景和 AUT 规格输入"]
+```
+
+业务结果缺失返回 `dev-req`；字段、接口、类和算法交给 `dev-lld`。完整用例与自动化规格归 `dev-test`，自动化脚本代码实现归 `dev-impl`。`DEC Validated` 必须有适用验证证据。
+
+权威来源：[dev-hld](../dev-hld/SKILL.md)、[兼容检查](../dev-hld/references/compatibility-checklist.md)。
+
+### dev-lld：形成可编码设计
+
+输入为有效需求、已接受概要决策、模块边界和现状证据。
+
+```mermaid
+flowchart LR
+    A["需求、架构与版本化证据"] --> B["按模块拆 DET"]
+    B --> C["流程、状态、DATA / API / EVT / JOB / CFG / MIG"]
+    C --> D["事务、并发、异常、安全、兼容与恢复"]
+    D --> E["AC 到实现落点、可观察结果与 DVAL"]
+    E --> F{"足以安全编码？"}
+    F -->|是| G["G3 基线建议；交接 IMPL / TEST / FIA"]
+    F -->|否| H["草案；返回 REQ / HLD 或发起设计探针"]
+```
+
+`DDEC` 记录模块内部的重要技术取舍，不覆盖业务或架构决定。`VAL/DVAL` 是验证目标，设计阶段通常只创建 Planned；Passed/Failed/Blocked 必须由相应版本和环境的执行证据支持。
+
+权威来源：[dev-lld](../dev-lld/SKILL.md)、[实现单元设计](../dev-lld/references/implementation-unit.md)。
+
+### dev-fia：形成消费方对接说明
+
+输入为版本化契约、业务语义来源、服务、消费方和适用环境。
+
+```mermaid
+flowchart LR
+    A["API / EVT / 机器契约与业务来源"] --> B["核对身份、版本、权威与漂移"]
+    B --> C["按消费场景组织操作、字段、状态与错误"]
+    C --> D["权限、异步最终性与版本组合"]
+    D --> E{"是否有语义缺口？"}
+    E -->|是| F["返回实际权威模块；保留阻塞与可继续范围"]
+    E -->|否| G["FIA 与联调就绪评估"]
+    G --> H["责任方确认基线；交接消费方 / TEST"]
+```
+
+协议事实、业务语义与消费建议分开；不生成前端代码，不改写后端契约。可评审 FIA 的契约引用应绑定版本或不可变身份；基线确认保留责任人、时间、范围和依据。产物状态与联调就绪评估是不同维度，Ready 不表示联调已通过。
+
+权威来源：[dev-fia](../dev-fia/SKILL.md)、[FIA 产物契约](../dev-fia/references/output-contract.md)。
+
+### dev-impl：实施并形成可评审候选
+
+输入为已基线高风险设计，或适用低风险最小实现输入；自动化实现还需要稳定 `TC/AUT`。
+
+```mermaid
+flowchart LR
+    A["设计 / 最小输入 / AUT 与允许范围"] --> B["核对工作区、现状、保持项与影响"]
+    B --> C["拆 IMP；建立回归保护"]
+    C --> D["最小实现与差异检查"]
+    D --> E["本地检查与 BUILD"]
+    E --> F{"实现可评审且证据充分？"}
+    F -->|是| G["IMP、BUILD、实际差异与交付摘要"]
+    F -->|否| H["分类失败、Blocked / 设计偏差交接"]
+    G --> I["交接独立 CR"]
+```
+
+实现过程不能静默修改业务、架构或测试预期。产品和测试代码分别记录 `IMP`；本地 BUILD 不等于正式 EVD。Reviewed/Integrated 要有适用评审或集成证据，作者自查不产生独立批准。
+
+权威来源：[dev-impl](../dev-impl/SKILL.md)、[实现与构建模型](../dev-impl/references/implementation-unit.md)。
+
+### dev-cr：独立核对实际实现
+
+输入为精确候选或 base/head、实际差异、IMP/BUILD、上游需求设计及独立性证据。
+
+```mermaid
+flowchart LR
+    A["候选、差异、上游与独立性"] --> B["锁定实际范围和影响面"]
+    B --> C["正确性、完整性、设计落实与工程风险"]
+    C --> D["发现：位置、触发、证据、影响和责任"]
+    D --> E{"批准条件满足？"}
+    E -->|是| F["REV Approved；交接 VAL"]
+    E -->|需整改| G["ChangesRequested；交接 IMPL"]
+    E -->|依据不足| H["Blocked 与补证条件"]
+    G --> I["新候选与新证据"]
+    I --> B
+```
+
+默认只读。评审者与实现者身份和上下文须独立；不能隔离时按契约保留 NotEstablished，只有符合项目政策的充分 CompensatingControls 才可能支持批准。复审读取实际新差异并保留旧 REV，不仅根据作者回复关闭问题。
+
+权威来源：[dev-cr](../dev-cr/SKILL.md)、[独立性契约](../dev-cr/references/output-contracts.md)、[复审](../dev-cr/references/re-review.md)。
+
+### dev-test：设计可执行测试与自动化规格
+
+输入从 G1 的 REQ/RULE/AC 开始，随后吸收 HLD、LLD、FIA、实现与历史风险。
+
+```mermaid
+flowchart LR
+    A["需求、AC 与风险"] --> B["覆盖模型与 TSC"]
+    B --> C["TC、数据分区、环境与条件"]
+    C --> D["步骤、独立 oracle、预期、隔离与清理"]
+    D --> E{"Ready 条件满足？"}
+    E -->|否| F["Draft / NeedsReview；语义缺口返回权威模块"]
+    E -->|是| G{"人工或自动化路径？"}
+    G -->|人工| H["执行准备交接 VAL"]
+    G -->|自动化| I["AUT Ready 交 IMPL，再经 CR 到 VAL"]
+```
+
+`dev-test` 不执行测试、不写测试代码、不创建数据或修改环境。AUT Ready 只表示规格足够实现；正式 G5 自动化路径还需要当前代码、BUILD、REV 和可用入口。未知业务预期不能直接从现有实现或测试复制成 oracle。
+
+权威来源：[dev-test](../dev-test/SKILL.md)、[测试产物契约](../dev-test/references/output-contracts.md)。
+
+### dev-val：执行、保留证据并聚合门禁
+
+输入为批准测试、当前候选、有效评审、环境、数据、预期来源和精确执行授权。
+
+```mermaid
+flowchart LR
+    A["测试、候选、环境、规则与授权"] --> B["就绪、安全边界与执行计划"]
+    B --> C["RUN：执行与全部尝试"]
+    C --> D["EVD：观察、原始定位器、版本与环境"]
+    D --> E{"失败或证据缺口？"}
+    E -->|是| F["分类 DEFECT；交接责任方与复测"]
+    E -->|否| G["按 VAL / DVAL 聚合"]
+    F --> G
+    G --> H["定向执行摘要，或正式 G5 的 GATE"]
+    H --> I["责任方确认；保留未验证范围、风险与失效条件"]
+```
+
+不修改实现或预期来促成通过。Valid EVD 必须有可用观察和原始定位信息；规范化报告保留首败、重试和原始报告引用。最终一次通过不自动说明稳定通过；历史失败次数也不直接替代当前逐目标门禁规则。
+
+权威来源：[dev-val](../dev-val/SKILL.md)、[证据模型](../dev-val/references/evidence-model.md)、[门禁聚合](../dev-val/references/gate-evaluation.md)。
+
+### dev-orch：选择、调度、核对与收敛
+
+输入为用户目标、范围、现有产物、宿主能力和授权。只对需要协调的工作建立路线。
+
+```mermaid
+flowchart LR
+    A["目标与可用基线"] --> B["选模式与最短充分路线"]
+    B --> C["评估适用性、依赖、进入与停止条件"]
+    C --> D["直接执行，或 WIT / SWI 派发"]
+    D --> E["专业 Skill 返回产物与证据"]
+    E --> F["核对身份、版本、范围、指纹和交接"]
+    F --> G{"是否有失效、冲突或缺口？"}
+    G -->|是| H["停止受影响分支；交接 / 后继路线"]
+    H --> C
+    G -->|否| I{"还有适用任务？"}
+    I -->|是| D
+    I -->|否| J["调度收敛；汇总门禁和责任方确认"]
+```
+
+正式路线不保存 Agent、并行组或尝试次数；这些属于执行投影。专业内容归对应 Skill，ORCH 不能用调度完成推导阶段门确认或 CHG 关闭。并行要同时满足依赖与写入互斥；实现候选就绪后自动派发其适用独立评审。
+
+权威来源：[编排核心](../dev-orch/AGENT.md)、[调度协议](../dev-orch/references/orchestration-protocol.md)。
+
+## 状态流转
+
+### 状态维度与执行约束
+
+下面分为专业语义状态与状态服务强制转换。专业语义由 Skill 和责任方依据证据维护；脚本只检查声明的最低结构与交叉规则，不能认证外部事实。
+
+| 维度 | 示例 | 判断重点 |
+| --- | --- | --- |
+| 产物状态 | FIA Baselined、REV Approved、EVD Valid | 当前产物结论是什么、由谁形成、适用什么版本 |
+| 就绪评估 | FIA Ready / ConditionallyReady / Blocked | 是否具备特定下一步的输入条件 |
+| 阶段门评估 | Pass / Fail / Blocked / Expired / NotAssessed | 当前目标是否满足明确聚合规则 |
+| 确认级别 | Suggested / Confirmed | 是否已有有权限责任方的确认记录 |
+| 调度状态 | WIT Completed、coordination Completed | 任务是否收尾，不代表专业结论通过 |
+
+`Suggested → Confirmed` 不是评估结果的升级：Confirmed Fail 仍是失败，Suggested Pass 仍只是建议。正式确认保留责任人、带时区时间、范围和依据。输入变化后重新评估，不自动沿用原确认。
+
+### CHG、LCV 与 HOF：生命周期控制
+
+```mermaid
+stateDiagram-v2
+    [*] --> Draft
+    Draft --> Active
+    Draft --> Cancelled
+    Draft --> Superseded
+    Active --> Completed
+    Active --> Cancelled
+    Active --> Superseded
+    Completed --> Superseded
+    Cancelled --> Superseded
+```
+
+此图为 CHG。终态不得重新打开；归档只附加记录，不生成 Archived 状态。ORCH 记录状态，Completed 还须适用阶段门、交接和失效已处理且存在有权限责任方确认。状态服务强制转换与版本检查，不自行判断这些专业前提。
+
+LCV 每个变更至多一个 Current；修改路线时创建新编号，旧 Current → Superseded 与新 Current 创建在同一事务完成。旧视图内容不原地改写，不恢复 Superseded。
+
+```mermaid
+stateDiagram-v2
+    [*] --> Prepared
+    Prepared --> Acknowledged
+    Prepared --> Accepted
+    Prepared --> Rejected
+    Prepared --> Superseded
+    Acknowledged --> Accepted
+    Acknowledged --> Rejected
+    Acknowledged --> Superseded
+    Accepted --> Superseded
+    Rejected --> Superseded
+```
+
+此图为 HOF。来源方只能创建 Prepared；目标责任方可直接接受或拒绝，Acknowledged 只是可选收件留痕。内容变化创建后继编号并保留替代关系，不能覆盖已有决定。
+
+权威来源：[状态模型](../dev-orch/references/lifecycle-state-model.md)、[交接协议](../dev-orch/references/handoff-contract.md)、[状态服务契约](../dev-orch/references/external-state-contract.md)。
+
+### CTX、需求设计、FIA 与测试规格：专业基线
+
+| 对象 | 语义流转 | 责任与转换条件 |
+| --- | --- | --- |
+| CTX / CTXF / CTXP | Draft → Ready → PotentiallyStale → Ready 或 Stale；任一现存状态可 Superseded | dev-ctx 核验证据和新鲜度；Ready 不表示全系统已理解 |
+| CTXG | Open → Resolved 或 Superseded | dev-ctx 保留解决结论和证据，按消费者/分支局部阻塞 |
+| 需求和设计文档 | Draft → Reviewed → Baselined → Superseded 或 Deprecated | 专业责任方检查内容，基线须满足确认条件；不能以实现存在补业务确认 |
+| DEC / DDEC | Proposed → Accepted → Validated → Superseded 或 Deprecated | 接受需适用决策权，Validated 需对应有效验证证据 |
+| FIA | Draft → ReadyForReview → Baselined → NeedsReview → ReadyForReview 或 Baselined；任一现存状态可 Superseded/Deprecated | dev-fia 管理；Baselined 需责任方、时间、范围和依据 |
+| TC / AUT | Draft → Ready → NeedsReview → Ready 或 Superseded/Deprecated | dev-test 管规格；变化后复审，不能拿旧执行结果维持就绪 |
+| 自动化门禁启用 | NotEnabled → Enabled → Quarantined 或 Disabled；之后 Enabled 或 Deprecated | dev-val 或质量责任方确认，与 AUT 规格和代码实现状态分开 |
+
+`PotentiallyAffected` 是失效调查的影响标记，不应无条件当作所有专业类型的原生状态。CTXF/CTXP 的 status 与 freshness 需自洽；是否 Eligible 还要按当前消费者与开放 CTXG 聚合判断。
+
+权威来源：[统一状态模型](../dev-orch/references/lifecycle-state-model.md)、[CTX 子制品](../dev-ctx/references/context-artifacts.md)、[FIA 契约](../dev-fia/references/output-contract.md)、[测试规格模型](../dev-test/references/test-case-model.md)。
+
+### IMP、BUILD 与 REV：实现和独立评审
+
+```mermaid
+stateDiagram-v2
+    [*] --> Planned
+    Planned --> InProgress
+    InProgress --> Implemented
+    Implemented --> Reviewed
+    Reviewed --> Integrated
+    Planned --> Blocked: 记录阻塞前为 Planned
+    InProgress --> Blocked: 记录阻塞前为 InProgress
+    Blocked --> Planned: 解除阻塞且原状态为 Planned
+    Blocked --> InProgress: 解除阻塞且原状态为 InProgress
+    Planned --> Aborted
+    InProgress --> Aborted
+    Blocked --> Aborted
+    Planned --> Superseded
+    InProgress --> Superseded
+    Blocked --> Superseded
+    Implemented --> Superseded
+    Reviewed --> Superseded
+```
+
+此图为 IMP 的主路径、阻塞恢复、中止与替代路径。Blocked 必须记录阻塞前状态、原因、影响范围和解除条件；条件满足后只回到记录的原 Planned 或 InProgress，不任意跳到其他活动状态。
+
+只有 Planned、InProgress、Blocked 可进入 Aborted，表示停止且不计划继续。Planned、InProgress、Blocked、Implemented、Reviewed 可进入 Superseded，必须引用后继 IMP；Integrated 不属于这两类异常入口。中止与替代均保留历史，不复用编号。
+
+| 对象 | 流转 | 必需证据或限制 |
+| --- | --- | --- |
+| BUILD | Planned → Running → Passed / Failed / Blocked / Aborted | 当前实现和候选、环境、实际命令及退出结果；Passed 不替代正式验证 |
+| REV | Planned → InReview → Approved / ChangesRequested / Blocked / Superseded | 实际范围、精确候选、独立性、发现处置与限制 |
+| 评审整改 | ChangesRequested → 实现整改 → 新差异与新 BUILD → 新版本或后继 REV | 不把作者回复直接当修复证据，不覆盖旧评审 |
+| 旧批准失效 | 候选或关键依据变化 → 评估影响 → Superseded 或复审 | 对新候选重新建立覆盖，不自动继承 Approved |
+
+Reviewed 要引用适用 Approved REV 或项目等价独立证据。若只能自查，记录独立性缺口；符合政策的补偿控制必须明确，不能只换一个评审者名称。
+
+权威来源：[实现模型](../dev-impl/references/implementation-unit.md)、[评审模型](../dev-cr/references/review-model.md)、[整改复审](../dev-cr/references/re-review.md)。
+
+### RUN、EVD、DEFECT 与 GATE：执行与验证
+
+```mermaid
+stateDiagram-v2
+    [*] --> Planned
+    Planned --> Ready
+    Ready --> Running
+    Running --> Passed
+    Running --> Failed
+    Running --> Blocked
+    Running --> Aborted
+```
+
+此图为 RUN 正常执行主线；实际安全阻断、取消和重试还须按执行模型记录，不能在缺少执行时标记 Passed。一次执行的所有尝试保留，重新执行不抹掉首次失败。
+
+| 对象 | 状态或流转 | 责任与条件 |
+| --- | --- | --- |
+| EVD | Valid → Expired 或 Revoked | dev-val 核对候选、环境、预期、原始定位与有效期；过期或撤销不用于通过门禁 |
+| DEFECT | Open、Triaged、Resolved、Closed、Superseded | dev-val 管理失败记录，按分类交接；修复与复测证据支撑解决/关闭，保留旧记录 |
+| VAL / DVAL | Planned → Passed / Failed / Blocked | 目标由 HLD/LLD 定义；非 Planned 结论由适用执行证据支持 |
+| GATE | NotAssessed、Pass、Fail、Blocked、Expired | dev-val 按当前 VAL/DVAL 规则聚合；输入或规则变化形成新版本或后继 |
+| GATE 确认 | Suggested / Confirmed | Confirmed 需有权限责任方的完整确认记录，与 Pass/Fail 独立 |
+
+DEFECT 和 GATE 的状态集合不意味着任意状态间都允许无条件跳转。GATE 不是 RUN 的后续执行状态：它引用多个 RUN/EVD/DEFECT，必须保留逐目标结果、未验证范围、风险接受、失效与复测条件。未提供聚合规则时保持 NotAssessed 或 Blocked，不自创通过率阈值。
+
+权威来源：[验证产物](../dev-val/references/output-contracts.md)、[执行模型](../dev-val/references/execution-model.md)、[失败治理](../dev-val/references/failure-governance.md)、[门禁评估](../dev-val/references/gate-evaluation.md)。
+
+### WIT、Agent Run 与 Promotion：执行控制
+
+```mermaid
+stateDiagram-v2
+    [*] --> Prepared
+    Prepared --> Running: work_claim
+    Prepared --> Cancelled: work_cancel
+    Running --> Completed: work_complete
+    Running --> Blocked: work_complete
+    Running --> Failed: work_complete
+    Running --> Cancelled: work_complete
+    Blocked --> Running: work_claim 重试
+    Blocked --> Cancelled: work_cancel
+```
+
+WIT 由 ORCH 拥有。认领和成功完成前核对当前节点及依赖闭包指纹；NotApplicable 目标不得准入。Blocked 可在输入和路线仍有效时重试；Completed/Failed/Cancelled 不重置，后续工作使用新编号与追踪关系。
+
+Agent Run 首次绑定为 Running，只能绑定当前 WIT 的认领 Agent、输入指纹与 `claim_version`；已有 run_id 不重绑。WIT 收尾与对应 Running Run 同事务收敛为相同结果。重试即使复用 Agent，也要新 run_id 和新认领版本；记录状态不证明宿主运行已经停止。
+
+Promotion 是可选的写入登记：Prepared → 专业上下文完成已授权写入并核对路径/哈希/证据 → Confirmed。状态服务本身不复制文件；prepare 不增加写入授权，confirm 不代替实际写入，不把此流程套在每次普通编辑上。
+
+权威来源：[外置状态契约](../dev-orch/references/external-state-contract.md)、[状态存储实现](../dev-state/server/state-store.mjs)。
+
+## 失效整改与恢复
+
+```mermaid
+flowchart TD
+    A["上游版本、语义、范围、环境或规则变化"] --> B["记录旧/新身份与变化证据"]
+    B --> C["定位直接和间接消费者，标记潜在影响"]
+    C --> D["停止受影响运行并核验宿主状态"]
+    D --> E{"能确认影响与实际停止？"}
+    E -->|否| F["阻塞相关分支，保留未知；独立分支可继续"]
+    E -->|是| G["专业判定：NeedsReview / Stale / Expired 等"]
+    G --> H["保留历史与 Prepared HOF；必要时创建后继 LCV"]
+    H --> I["补决策、重新实现、复审或重执行"]
+    I --> J["以新版本证据重算阶段门与确认范围"]
+```
+
+1. 不因追踪链相邻就宣告全部失效；先判断语义与范围影响。
+2. 实现问题回 IMPL；业务、架构、机制、测试预期分别回 REQ、HLD、LLD、TEST。
+3. 交接被拒绝时保留 Rejected，停止依赖分支并评估后继路线。
+4. 使用工作项接口收尾 WIT/Run，通用失效接口不能绕过认领、取消或运行关闭。
+5. 恢复时先核对工作区、Current LCV、产物版本、开放 HOF、WIT/Run 和宿主实际运行。
+6. 派发窗口中断、缺少 Run 或数据库状态不等于“从未执行”；无法核验时不重复派发。
+7. 相关节点与依赖未变化时，可保留有效工作；不因无关路线摘要更新机械重跑。
+
+权威来源：[失效规则](../dev-orch/references/invalidation-rules.md)、[调度协议](../dev-orch/references/orchestration-protocol.md)。
+
+## 落地执行与验证
+
+正式产物先检查[统一信封](../dev-orch/scripts/validate_artifact_envelope.py)，再运行适用专业验证器。结构有效不等于专业正确；状态服务持久化也不表示已获基线、风险或阶段门批准。
+
+| 检查层 | 能证明什么 | 不能据此宣称什么 |
+| --- | --- | --- |
+| 文档与套件结构检查 | 入口、引用及静态契约保持一致 | Agent 已按流程行动 |
+| 专业产物验证器 | 已实现的字段、状态及跨字段约束有效 | 外部证据真实、覆盖充分、业务正确 |
+| dev-state 测试 | 已覆盖机械不变量、事务、并发及路径边界行为 | 宿主执行恰好一次、跨会话恢复已成功 |
+| 独立专业评审 | 声明候选和范围内的专业结论 | 未检查部分或其他版本也通过 |
+| 宿主前向验收 | 固定宿主、输入和场景下的实际流程行为 | 所有宿主和所有路线都可靠 |
+
+本地与 CI 的完整确定性入口：
+
+```text
+python scripts/validate_all.py
+```
+
+真实行为验收按[前向验收目录](../dev-orch/tests/forward-evaluation.md)运行并保留宿主版本、套件版本、输入、独立上下文身份、工具摘要和结果。未运行的场景继续标记 NotRun，受阻场景标记 Blocked；不能以结构测试全绿替代端到端验收。
+
+面向用户交付可读需求、设计、实现摘要、评审报告和验证报告；内部 JSON 留给追踪与交接。最终说明当前候选、已覆盖范围、未验证范围、风险、确认级别与下一责任方，不把开发验证写成生产交付批准。
+

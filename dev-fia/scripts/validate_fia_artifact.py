@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate DEV-SUITE-7.1 and 8.0 frontend-interface-alignment artifacts."""
+"""Validate DEV-SUITE-7.1, 8.0 and 8.1 frontend-interface-alignment artifacts."""
 
 from __future__ import annotations
 
@@ -36,6 +36,37 @@ def _timestamp(value: Any) -> bool:
 
 def _non_empty_string(value: Any) -> bool:
     return isinstance(value, str) and bool(value.strip())
+
+
+def _versioned_contract_ref(value: Any, identities: Any) -> bool:
+    if not _non_empty_string(value):
+        return False
+    if re.fullmatch(
+        r"[A-Z][A-Z0-9]*-(?:PENDING-)?[A-Za-z0-9][A-Za-z0-9._-]*"
+        r"@(?:[A-Za-z0-9][A-Za-z0-9._+-]*|sha256:[A-Fa-f0-9]+)", value,
+    ) and value.rsplit("@", 1)[1] != "v":
+        return True
+    if not isinstance(identities, list):
+        return False
+    return any(
+        isinstance(identity, dict)
+        and all(_non_empty_string(identity.get(field)) for field in CONTRACT_IDENTITY)
+        and value in {
+            identity["locator"] + "@" + identity["version"],
+            identity["locator"] + "@" + identity["fingerprint"],
+        }
+        for identity in identities
+    )
+
+
+def _non_empty_scope(value: Any) -> bool:
+    if isinstance(value, str):
+        return bool(value.strip())
+    if isinstance(value, list):
+        return any(_non_empty_scope(item) for item in value)
+    if isinstance(value, dict):
+        return any(_non_empty_scope(item) for item in value.values())
+    return False
 
 
 def validate_artifact(document: Any) -> list[str]:
@@ -99,6 +130,13 @@ def validate_artifact(document: Any) -> list[str]:
             errors.append("ReadyForReview or Baselined FIA requires at least one operation")
         if not document.get("contract_refs"):
             errors.append("ReadyForReview or Baselined FIA requires at least one contract_ref")
+        if isinstance(document.get("contract_refs"), list):
+            for index, ref in enumerate(document["contract_refs"]):
+                if not _versioned_contract_ref(ref, identities):
+                    errors.append(
+                        f"contract_refs[{index}] must be a versioned contract reference "
+                        "or match a declared external contract identity"
+                    )
 
     if isinstance(scenarios, list):
         for index, scenario in enumerate(scenarios):
@@ -167,6 +205,12 @@ def validate_artifact(document: Any) -> list[str]:
             or not _timestamp(confirmation.get("confirmed_at"))
         ):
             errors.append("Baselined FIA requires alignment_confirmation.confirmed_by and confirmed_at")
+        if isinstance(confirmation, dict):
+            if not _non_empty_scope(confirmation.get("scope")):
+                errors.append("alignment_confirmation.scope must describe a non-empty confirmation scope")
+            basis = confirmation.get("basis")
+            if not isinstance(basis, list) or not basis or any(not _non_empty_string(ref) for ref in basis):
+                errors.append("alignment_confirmation.basis must be a non-empty list of references")
         if isinstance(readiness, dict) and readiness.get("assessment") == "Blocked":
             errors.append("Baselined FIA cannot have Blocked readiness")
 
