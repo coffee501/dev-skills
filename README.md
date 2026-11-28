@@ -29,8 +29,9 @@
 - **Claude Code项目模式**：在本仓库或保留 `.claude/skills` 结构的项目中启动，使用 `/dev-orch` 等命令。
 - **Claude Code插件模式**：在仓库根目录使用 `claude --plugin-dir .` 加载，使用 `/dev-skills:dev-orch` 等命令。
 - **前端接口对接**：使用 `/dev-skills:dev-fia <服务、消费方和契约位置>`；输出场景化对接文档，不生成前端代码。
+- **存量业务梳理**可用 `$dev-biz <功能或业务域>` 或 `/dev-skills:dev-biz <功能或业务域>`，也可通过 `dev-orch` 直接选用。
 
-`dev-*/agents/openai.yaml` 是专业 Skill 的 Codex 元数据；`.agents/skills/dev-orch/agents/openai.yaml` 仅控制启动入口；`.claude/skills/*` 是 Claude Code 薄适配器；
+`dev-*/agents/openai.yaml` 是专业 Skill 的 Codex 元数据；`.agents/skills/dev-orch/` 和 `.agents/skills/dev-biz/` 提供仓库内的 Codex 入口；`.claude/skills/*` 是 Claude Code 薄适配器；
 [Claude插件清单](.claude-plugin/plugin.json)负责可分发注册。适配层不复制核心流程，平台差异见
 [工具兼容规则](dev-orch/references/tool-compatibility.md)。
 
@@ -43,6 +44,7 @@ SQLite 状态库；项目中只写入用户已要求或已授权的最终文档�
 
 | 模块 | 责任 | 主要产物 |
 | --- | --- | --- |
+| `dev-biz` | 梳理存量业务功能与功能之间的衔接 | 业务现状说明或业务导览 |
 | `dev-ctx` | 理解存量实现与As-Is证据 | `CTX/CTXF/CTXP/CTXG` |
 | `dev-req` | 需求、规则和验收 | `REQ/RULE/AC` |
 | `dev-hld` | 系统边界和概要设计 | `DEC/MOD/FLOW/VAL` |
@@ -57,6 +59,8 @@ SQLite 状态库；项目中只写入用户已要求或已授权的最终文档�
 各专业 Skill 的编号记录用于套件内部追踪与交接；面向用户的文档按对应的 `references/outline.md` 组织，正文不直接展示内部交互 JSON。
 
 ## 推荐主线
+
+需要了解既有业务时，可以单独运行 `dev-biz`。说明中的已确认结论、来源和待确认问题可作为后续研发工作的背景资料。
 
 ```mermaid
 flowchart TD

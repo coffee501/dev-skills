@@ -82,7 +82,7 @@ class RouteCapabilityTests(unittest.TestCase):
                     self.assertTrue(any("retired component" in error and relative in error for error in errors), errors)
 
     def test_suite_checks_runtime_and_artifact_route_registries(self) -> None:
-        self.assertEqual(getattr(self.lifecycle, "ROUTE_SKILLS", set()), self.suite.EXPECTED_SKILLS)
+        self.assertEqual(getattr(self.lifecycle, "ROUTE_SKILLS", set()), self.suite.EXPECTED_LIFECYCLE_SKILLS)
         self.assertEqual(getattr(self.lifecycle, "ROUTE_STAGES", set()), {f"G{index}" for index in range(6)})
         read_text = Path.read_text
         runtime = SUITE_ROOT / "dev-state/server/state-store.mjs"
@@ -95,6 +95,13 @@ class RouteCapabilityTests(unittest.TestCase):
             with self.subTest(registry=registry), patch.object(Path, "read_text", changed_registry):
                 errors = self.suite.validate_suite(SUITE_ROOT)
             self.assertTrue(any(registry in error for error in errors), errors)
+
+    def test_registered_business_skill_is_rejected_as_formal_lifecycle_node(self) -> None:
+        self.assertIn("dev-biz", self.suite.EXPECTED_SKILLS)
+        for protocol in ("DEV-SUITE-8.0", "DEV-SUITE-8.1"):
+            with self.subTest(protocol=protocol):
+                errors = self.lifecycle.validate_artifact(self.view(skill="dev-biz", stage="G0", protocol=protocol))
+                self.assertTrue(any(".skill" in error for error in errors), errors)
 
 
 if __name__ == "__main__":

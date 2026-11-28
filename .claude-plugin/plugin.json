@@ -20,6 +20,7 @@
     "./.claude/agents/dev-specialist.md"
   ],
   "skills": [
+    "./.claude/skills/dev-biz",
     "./.claude/skills/dev-ctx",
     "./.claude/skills/dev-req",
     "./.claude/skills/dev-hld",

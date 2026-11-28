@@ -12,12 +12,12 @@ from pathlib import Path
 
 SUITE_ROOT = Path(__file__).resolve().parents[2]
 ORCH_ROOT = SUITE_ROOT / "dev-orch"
-EXPECTED_SKILLS = {
+EXPECTED_LIFECYCLE_SKILLS = {
     "dev-ctx", "dev-req", "dev-hld", "dev-lld", "dev-impl", "dev-cr",
     "dev-fia", "dev-test", "dev-val",
 }
+EXPECTED_SKILLS = EXPECTED_LIFECYCLE_SKILLS | {"dev-biz"}
 CONTROL_SKILLS = {"dev-orch"}
-SPECIALISTS = EXPECTED_SKILLS
 EXECUTION_SKILLS = {"dev-impl", "dev-val"}
 EXPLICIT_ONLY_SKILLS = EXECUTION_SKILLS | {"dev-ctx"}
 RETIRED_COMPONENTS = {"dev-lc", "dev-lifecycle", "dev-rel", "dev-ops"}
@@ -35,7 +35,7 @@ EXPECTED_ORCHESTRATION_CASES = {
     "single-stage-direct-route", "brownfield-end-to-end", "migration-development-readiness",
     "handoff-rejection-replan", "input-version-invalidation", "depth-limit-fallback",
     "external-state-unavailable", "promotion-boundary", "frontend-consumer-alignment",
-    "codex-session-coordinate", "codex-native-unavailable", "missing-lifecycle-route",
+    "codex-session-coordinate", "codex-native-unavailable", "missing-lifecycle-route", "business-understanding-direct",
 }
 
 
@@ -89,8 +89,10 @@ def validate_suite(root: Path = SUITE_ROOT) -> list[str]:
         "dev-orch/references/outline.md",
         ".codex/agents/dev-orch.toml",
         ".claude/agents/dev-specialist.md",
+        ".agents/skills/dev-biz/SKILL.md",
         ".agents/skills/dev-orch/SKILL.md",
         ".agents/skills/dev-orch/agents/openai.yaml",
+        "dev-biz/references/outline.md",
         "dev-ctx/tests/test_skill_contract.py",
         "dev-req/tests/test_skill_contract.py",
         "dev-hld/tests/test_skill_contract.py",
@@ -162,7 +164,7 @@ def validate_suite(root: Path = SUITE_ROOT) -> list[str]:
                 expected_policy = "false" if skill_name in EXPLICIT_ONLY_SKILLS else "true"
                 if policy.group(1) != expected_policy:
                     errors.append(f"{skill_name}: Codex invocation policy must be {expected_policy}")
-        if skill_name in SPECIALISTS and "共享协议不可用" not in skill and "套件协议不可用" not in skill:
+        if skill_name in EXPECTED_LIFECYCLE_SKILLS and "共享协议不可用" not in skill and "套件协议不可用" not in skill:
             errors.append(f"{skill_name}: standalone fallback is missing")
 
         for path in skill_root.rglob("*.md"):
@@ -520,7 +522,7 @@ def validate_suite(root: Path = SUITE_ROOT) -> list[str]:
             continue
         module = _load(name, path)
         if name == "dev_orch_lifecycle":
-            for registry, expected in (("ROUTE_SKILLS", EXPECTED_SKILLS), ("ROUTE_STAGES", EXPECTED_ROUTE_STAGES)):
+            for registry, expected in (("ROUTE_SKILLS", EXPECTED_LIFECYCLE_SKILLS), ("ROUTE_STAGES", EXPECTED_ROUTE_STAGES)):
                 python_registry = getattr(module, registry, set())
                 if python_registry != expected:
                     errors.append(f"lifecycle validator {registry} does not match current suite capabilities")
@@ -576,7 +578,8 @@ def validate_suite(root: Path = SUITE_ROOT) -> list[str]:
         if missing_cases:
             errors.append("orchestration behavior cases missing: " + ", ".join(missing_cases))
         for case in cases:
-            if case.get("mode") not in {"direct", "route-only", "session-coordinate", "durable-coordinate"}:
+            mode = case.get("mode")
+            if mode not in {"direct", "route-only", "session-coordinate", "durable-coordinate"}:
                 errors.append(f"{case.get('id')}: invalid orchestration mode")
             route = set(case.get("route", []))
             unknown = route - EXPECTED_SKILLS
@@ -584,8 +587,10 @@ def validate_suite(root: Path = SUITE_ROOT) -> list[str]:
                 errors.append(f"{case.get('id')}: unknown orchestration skills: {sorted(unknown)}")
             if route & CONTROL_SKILLS:
                 errors.append(f"{case.get('id')}: execution route must not dispatch control skills")
-            if case.get("id") == "single-stage-direct-route":
-                if case.get("lifecycle_route_ref") is not None or case.get("route") != ["dev-test"]:
+            if mode != "direct" and route & (EXPECTED_SKILLS - EXPECTED_LIFECYCLE_SKILLS):
+                errors.append(f"{case.get('id')}: direct-only skills must stay outside lifecycle routes")
+            if mode == "direct":
+                if case.get("lifecycle_route_ref") is not None:
                     errors.append("direct specialist execution must not require a formal lifecycle route")
             elif case.get("id") == "missing-lifecycle-route":
                 if case.get("lifecycle_route_ref") is not None or case.get("lifecycle_route_status") != "missing" or case.get("route"):
@@ -602,8 +607,10 @@ def validate_suite(root: Path = SUITE_ROOT) -> list[str]:
             if len(case.get("invariants", [])) < 2:
                 errors.append(f"{case.get('id')}: needs at least two orchestration invariants")
         indexed = {case.get("id"): case for case in cases}
-        if indexed.get("single-stage-direct-route", {}).get("mode") != "direct":
-            errors.append("single-stage requests must bypass orchestration")
+        for case_id, skill in (("single-stage-direct-route", "dev-test"), ("business-understanding-direct", "dev-biz")):
+            case = indexed.get(case_id, {})
+            if case.get("mode") != "direct" or case.get("route") != [skill]:
+                errors.append(f"{case_id}: must execute {skill} directly")
         migration_route = indexed.get("migration-development-readiness", {}).get("route", [])
         if not migration_route or migration_route[-1] != "dev-val":
             errors.append("migration development route must stop at dev-val")
@@ -634,7 +641,7 @@ def main() -> int:
         for error in errors:
             print(f"ERROR: {error}", file=sys.stderr)
         return 1
-    print(f"Dev Skill suite validation passed: {len(SPECIALISTS)} professional skills, 1 orchestrator agent, protocol DEV-SUITE-8.1 (8.0 compatible)")
+    print(f"Dev Skill suite validation passed: {len(EXPECTED_SKILLS)} professional skills, 1 orchestrator agent, protocol DEV-SUITE-8.1 (8.0 compatible)")
     return 0
 
 

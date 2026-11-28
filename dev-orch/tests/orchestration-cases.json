@@ -12,6 +12,16 @@
       "invariants": ["does not create unnecessary orchestration", "orchestrator actively invokes dev-test", "specialist skill owns the output"]
     },
     {
+      "id": "business-understanding-direct",
+      "mode": "direct",
+      "lifecycle_route_ref": null,
+      "route_change_requested": false,
+      "route": ["dev-biz"],
+      "parallel_groups": [],
+      "requires_explicit_authorization": false,
+      "invariants": ["selects dev-biz when the user asks for a current business feature explanation", "ends after delivering a sourced business explanation without creating lifecycle state"]
+    },
+    {
       "id": "brownfield-end-to-end",
       "mode": "durable-coordinate",
       "lifecycle_route_ref": "LCV-BROWNFIELD@v1",
