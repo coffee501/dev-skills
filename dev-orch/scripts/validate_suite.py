@@ -57,6 +57,11 @@ def _state_tool_names(plugin_name: str, operations: set[str]) -> set[str]:
     }
 
 
+def _skill_description(frontmatter: str) -> str:
+    match = re.search(r"(?m)^description:[ \t]*(.+)$", frontmatter)
+    return match.group(1).strip().strip('"') if match else ""
+
+
 def validate_suite(root: Path = SUITE_ROOT) -> list[str]:
     errors: list[str] = []
     for name in sorted(RETIRED_COMPONENTS):
@@ -131,6 +136,7 @@ def validate_suite(root: Path = SUITE_ROOT) -> list[str]:
                 errors.append(f"validation workflow missing {token}")
 
     link_pattern = re.compile(r"\[[^\]]+\]\(([^)#]+)(?:#[^)]+)?\)")
+    skill_descriptions: dict[str, str] = {}
     for skill_name in sorted(EXPECTED_SKILLS & found):
         skill_root = root / skill_name
         skill = (skill_root / "SKILL.md").read_text(encoding="utf-8")
@@ -145,6 +151,11 @@ def validate_suite(root: Path = SUITE_ROOT) -> list[str]:
                 errors.append(f"{skill_name}: frontmatter must contain only name and description")
             if not re.search(rf"(?m)^name:\s*{re.escape(skill_name)}\s*$", match.group("body")):
                 errors.append(f"{skill_name}: frontmatter name mismatch")
+            description = _skill_description(match.group("body"))
+            if description:
+                skill_descriptions[skill_name] = description
+            else:
+                errors.append(f"{skill_name}: frontmatter description is missing")
         manifest_path = skill_root / "agents" / "openai.yaml"
         if not manifest_path.is_file():
             errors.append(f"{skill_name}: missing agents/openai.yaml")
@@ -222,6 +233,10 @@ def validate_suite(root: Path = SUITE_ROOT) -> list[str]:
         adapter = adapter_path.read_text(encoding="utf-8")
         if not re.search(rf"(?m)^name:\s*{re.escape(skill_name)}\s*$", adapter):
             errors.append(f"{skill_name}: Claude adapter name mismatch")
+        frontmatter = re.match(r"\A---\n(?P<body>.*?)\n---\n", adapter, re.DOTALL)
+        description = _skill_description(frontmatter.group("body")) if frontmatter else ""
+        if not description or description != skill_descriptions.get(skill_name):
+            errors.append(f"{skill_name}: Claude adapter description must match the core")
         expected_disabled = "true" if skill_name in EXPLICIT_ONLY_SKILLS else "false"
         if not re.search(rf"(?m)^disable-model-invocation:\s*{expected_disabled}\s*$", adapter):
             errors.append(f"{skill_name}: Claude invocation policy mismatch")

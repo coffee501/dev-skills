@@ -1,6 +1,6 @@
 ---
 name: dev-cr
-description: 评审后端与集成变更，输出可追踪的问题、结论和整改建议。
+description: "独立审查后端与集成的实际实现及变更，判断其是否正确、完整地落实有效需求与设计，并识别实现质量与工程风险；输出可追踪的发现、评审结论和整改建议。"
 disable-model-invocation: false
 ---
 
