@@ -4,6 +4,7 @@ import importlib.util
 import json
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 
 ORCH_ROOT = Path(__file__).resolve().parents[1]
@@ -25,9 +26,21 @@ class SuiteContractTests(unittest.TestCase):
         cls.suite_validator = load("suite_validator", ORCH_ROOT / "scripts" / "validate_suite.py")
         cls.lifecycle_validator = load("lifecycle_validator", ORCH_ROOT / "scripts" / "validate_lifecycle_artifact.py")
         cls.envelope_validator = load("envelope_validator", ORCH_ROOT / "scripts" / "validate_artifact_envelope.py")
+        cls.suite_runner = load("suite_runner", SUITE_ROOT / "scripts" / "validate_all.py")
 
     def test_suite_contract(self) -> None:
         self.assertEqual(self.suite_validator.validate_suite(SUITE_ROOT), [])
+
+    def test_suite_runner_discovers_nested_test_modules_in_sorted_order(self) -> None:
+        tests = Path("suite") / "tests"
+        nested = tests / "nested" / "test_nested.py"
+        top_level = tests / "test_top_level.py"
+        ignored = tests / "notes.txt"
+        with patch.object(Path, "rglob", return_value=iter([nested, top_level, ignored])) as rglob, patch.object(
+            Path, "is_file", autospec=True, side_effect=lambda path: path != ignored
+        ):
+            self.assertEqual(self.suite_runner.discover_test_files(tests), [nested, top_level])
+        rglob.assert_called_once_with("test_*.py")
 
     def test_shared_envelope_covers_artifacts_without_specialized_validators(self) -> None:
         artifact = {
@@ -314,6 +327,12 @@ class SuiteContractTests(unittest.TestCase):
         self.assertEqual(business["mode"], "direct")
         self.assertEqual(business["route"], ["dev-biz"])
         self.assertFalse(business["route_change_requested"])
+        specification = cases["rule-specification-direct"]
+        self.assertEqual(specification["mode"], "direct")
+        self.assertEqual(specification["route"], ["dev-spec"])
+        self.assertFalse(specification["route_change_requested"])
+        self.assertTrue(any("second specification source" in item for item in specification["invariants"]))
+        self.assertTrue(any("propagation" in item for item in specification["invariants"]))
         self.assertEqual(cases["depth-limit-fallback"]["mode"], "session-coordinate")
         self.assertEqual(cases["external-state-unavailable"]["mode"], "route-only")
         self.assertEqual(cases["migration-development-readiness"]["route"][-1], "dev-val")

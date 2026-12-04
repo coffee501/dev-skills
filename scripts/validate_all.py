@@ -13,8 +13,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 TEST_MODULES = (
     "dev-cr", "dev-ctx", "dev-fia", "dev-hld", "dev-impl",
-    "dev-lld", "dev-orch", "dev-req", "dev-test", "dev-val",
+    "dev-lld", "dev-orch", "dev-req", "dev-spec", "dev-test", "dev-val",
 )
+
+
+def discover_test_files(tests: Path) -> list[Path]:
+    return sorted(path for path in tests.rglob("test_*.py") if path.is_file())
 
 
 def run(command: list[str]) -> None:
@@ -41,7 +45,11 @@ def main() -> int:
     for skill in TEST_MODULES:
         tests = ROOT / skill / "tests"
         if tests.is_dir():
-            run([python, "-m", "unittest", "discover", "-s", f"{skill}/tests", "-p", "test_*.py", "-v"])
+            test_files = discover_test_files(tests)
+            if not test_files:
+                raise RuntimeError(f"test directory contains no test modules: {tests}")
+            for test_file in test_files:
+                run([python, str(test_file.relative_to(ROOT)), "-v"])
 
     powershell = shutil.which("pwsh") or shutil.which("powershell")
     if powershell is None:

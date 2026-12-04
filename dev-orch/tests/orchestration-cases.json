@@ -22,6 +22,16 @@
       "invariants": ["selects dev-biz when the user asks for a current business feature explanation", "ends after delivering a sourced business explanation without creating lifecycle state"]
     },
     {
+      "id": "rule-specification-direct",
+      "mode": "direct",
+      "lifecycle_route_ref": null,
+      "route_change_requested": false,
+      "route": ["dev-spec"],
+      "parallel_groups": [],
+      "requires_explicit_authorization": false,
+      "invariants": ["selects dev-spec for versioned rule queries, previews, merged rule increments, archives, and impact handoffs", "keeps rule increments outside lifecycle routes and does not invent a second specification source", "reports document write and propagation separately when no impact handoff is registered"]
+    },
+    {
       "id": "brownfield-end-to-end",
       "mode": "durable-coordinate",
       "lifecycle_route_ref": "LCV-BROWNFIELD@v1",

@@ -44,7 +44,7 @@ def valid_fia(status: str = "ReadyForReview") -> dict:
             "scope": "order operations",
         }],
         "scenarios": [{"id": "SCN-001", "name": "submit order"}],
-        "operations": [{"operation_id": "submitOrder", "contract_ref": "API-001@v2"}],
+        "operations": [{"operation_id": "submitOrder", "contract_ref": "API-001@v2", "scenario_refs": ["SCN-001"]}],
         "semantic_gaps": [],
         "compatibility": {"supported_combinations": ["frontend-current/backend-2.0"]},
         "readiness": {
@@ -112,6 +112,44 @@ class FiaSkillContractTests(unittest.TestCase):
         artifact["operations"][0]["contract_ref"] = "API-001"
         self.assertEqual(self.validator.validate_artifact(artifact), [])
 
+    def test_draft_can_record_unknown_contract_identity(self) -> None:
+        for identities in ([], [{"source_type": "OpenAPI", "locator": "openapi.yaml"}]):
+            artifact = valid_fia("Draft")
+            artifact["contract_identity"] = identities
+            artifact["readiness"]["assessment"] = "NotAssessed"
+            self.assertEqual(self.validator.validate_artifact(artifact), [])
+            artifact["status"] = "ReadyForReview"
+            self.assertTrue(any("contract_identity" in err for err in self.validator.validate_artifact(artifact)))
+
+    def test_reviewable_operations_cover_declared_scenarios(self) -> None:
+        for refs in (None, [], ["SCN-999"], ["SCN-001", "SCN-001"], [{}]):
+            with self.subTest(refs=refs):
+                artifact = valid_fia()
+                artifact["operations"][0]["scenario_refs"] = refs
+                self.assertTrue(any("scenario_refs" in err for err in self.validator.validate_artifact(artifact)))
+        artifact = valid_fia()
+        artifact["scenarios"].append({"id": "SCN-002", "name": "cancel"})
+        self.assertTrue(any("every scenario" in err for err in self.validator.validate_artifact(artifact)))
+
+    def test_semantic_gaps_require_recognized_structure(self) -> None:
+        for gap in ("P0: unknown auth", {"severity": "p0", "status": "Open"},
+                    {"severity": "P0", "status": "open"}):
+            artifact = valid_fia()
+            artifact["semantic_gaps"] = [gap]
+            self.assertTrue(any("semantic_gaps" in err for err in self.validator.validate_artifact(artifact)))
+        artifact = valid_fia()
+        artifact["semantic_gaps"] = [{"severity": "P1", "status": "Accepted", "impact": "limited",
+                                       "owner": "api-owner", "release_criteria": "contract confirmed"}]
+        self.assertEqual(self.validator.validate_artifact(artifact), [])
+
+    def test_invalid_calendar_timestamp_is_rejected(self) -> None:
+        artifact = valid_fia()
+        artifact["updated_at"] = "2026-02-30T12:00:00+08:00"
+        artifact["readiness"]["assessed_at"] = "2026-99-99T12:00:00+08:00"
+        errors = self.validator.validate_artifact(artifact)
+        self.assertTrue(any("updated_at" in err for err in errors))
+        self.assertTrue(any("assessed_at" in err for err in errors))
+
     def test_baseline_confirmation_requires_scope_and_basis_for_supported_protocols(self) -> None:
         valid_confirmation = {
             "confirmed_by": "api-owner", "confirmed_at": "2026-08-21T12:00:00+08:00",
@@ -154,6 +192,7 @@ class FiaSkillContractTests(unittest.TestCase):
                 self.assertTrue(any("scenarios[0]" in error for error in errors), errors)
         artifact = valid_fia("Draft")
         artifact["scenarios"] = [{}]
+        artifact["operations"][0].pop("scenario_refs")
         self.assertEqual(self.validator.validate_artifact(artifact), [])
 
     def test_operation_contract_reference_is_declared(self) -> None:
@@ -186,9 +225,11 @@ class FiaSkillContractTests(unittest.TestCase):
 
     def test_ready_rejects_open_p0_semantic_gap(self) -> None:
         artifact = valid_fia()
-        artifact["semantic_gaps"] = [{"severity": "P0", "status": "Open"}]
-        errors = self.validator.validate_artifact(artifact)
-        self.assertTrue(any("open P0 semantic gaps" in error for error in errors))
+        for status in ("Open", "Accepted"):
+            artifact["semantic_gaps"] = [{"severity": "P0", "status": status, "impact": "auth unknown",
+                                          "owner": "api-owner", "release_criteria": "auth confirmed"}]
+            errors = self.validator.validate_artifact(artifact)
+            self.assertTrue(any("open P0 semantic gaps" in error for error in errors), errors)
 
     def test_behavior_cases_cover_high_risk_alignment(self) -> None:
         import json

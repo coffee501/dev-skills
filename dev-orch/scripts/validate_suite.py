@@ -16,7 +16,7 @@ EXPECTED_LIFECYCLE_SKILLS = {
     "dev-ctx", "dev-req", "dev-hld", "dev-lld", "dev-impl", "dev-cr",
     "dev-fia", "dev-test", "dev-val",
 }
-EXPECTED_SKILLS = EXPECTED_LIFECYCLE_SKILLS | {"dev-biz"}
+EXPECTED_SKILLS = EXPECTED_LIFECYCLE_SKILLS | {"dev-biz", "dev-spec"}
 CONTROL_SKILLS = {"dev-orch"}
 EXECUTION_SKILLS = {"dev-impl", "dev-val"}
 EXPLICIT_ONLY_SKILLS = EXECUTION_SKILLS | {"dev-ctx"}
@@ -36,6 +36,7 @@ EXPECTED_ORCHESTRATION_CASES = {
     "handoff-rejection-replan", "input-version-invalidation", "depth-limit-fallback",
     "external-state-unavailable", "promotion-boundary", "frontend-consumer-alignment",
     "codex-session-coordinate", "codex-native-unavailable", "missing-lifecycle-route", "business-understanding-direct",
+    "rule-specification-direct",
 }
 
 
@@ -95,9 +96,22 @@ def validate_suite(root: Path = SUITE_ROOT) -> list[str]:
         ".codex/agents/dev-orch.toml",
         ".claude/agents/dev-specialist.md",
         ".agents/skills/dev-biz/SKILL.md",
+        ".agents/skills/dev-spec/SKILL.md",
         ".agents/skills/dev-orch/SKILL.md",
         ".agents/skills/dev-orch/agents/openai.yaml",
         "dev-biz/references/outline.md",
+        "dev-spec/references/rule-library.md",
+        "dev-spec/scripts/validate_rule_increment.py",
+        "dev-spec/scripts/archive_rule_increment.py",
+        "dev-spec/scripts/validate_rule_impact.py",
+        "dev-spec/scripts/validate_rule_merge.py",
+        "dev-spec/scripts/validate_release_mappings.py",
+        "dev-spec/tests/test_skill_contract.py",
+        "dev-spec/tests/test_rule_increment.py",
+        "dev-spec/tests/test_archive_increment.py",
+        "dev-spec/tests/test_rule_impact.py",
+        "dev-spec/tests/test_rule_merge.py",
+        "dev-spec/tests/test_release_mappings.py",
         "dev-ctx/tests/test_skill_contract.py",
         "dev-req/tests/test_skill_contract.py",
         "dev-hld/tests/test_skill_contract.py",
@@ -622,7 +636,11 @@ def validate_suite(root: Path = SUITE_ROOT) -> list[str]:
             if len(case.get("invariants", [])) < 2:
                 errors.append(f"{case.get('id')}: needs at least two orchestration invariants")
         indexed = {case.get("id"): case for case in cases}
-        for case_id, skill in (("single-stage-direct-route", "dev-test"), ("business-understanding-direct", "dev-biz")):
+        for case_id, skill in (
+            ("single-stage-direct-route", "dev-test"),
+            ("business-understanding-direct", "dev-biz"),
+            ("rule-specification-direct", "dev-spec"),
+        ):
             case = indexed.get(case_id, {})
             if case.get("mode") != "direct" or case.get("route") != [skill]:
                 errors.append(f"{case_id}: must execute {skill} directly")

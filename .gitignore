@@ -14,3 +14,7 @@ AGENTS.md
 # Local interpreter caches
 __pycache__/
 *.py[cod]
+.tmp-validation/
+.tmp-archive-tests/
+.tmp-release-mapping-tests/
+dev-spec/tests/.fixtures-evidence/

@@ -75,6 +75,8 @@ description: "将后端契约转化为场景化的前端接口对接指引。"
 
 具体消费语义读取 [消费侧语义检查](references/consumer-semantics.md)；涉及存量接口、版本并行或下线时读取 [兼容与版本协作](references/compatibility-and-versioning.md)；评审或就绪判断时读取 [对接就绪检查](references/readiness-checklist.md)。
 
+跨场景公共约定优先引用适用的权威契约或项目公共对接文档及其版本，不在每份 FIA 重复抄写；场景独有的约束和例外直接放在对应场景。没有适用的公共引用或补充时省略公共约定章节；影响接入但缺少依据的内容仍须列为待确认并纳入就绪判断。
+
 ## OpenAPI 的位置
 
 OpenAPI 是 REST/HTTP 接口的结构化基础，可用于发现操作、参数、Schema、安全方案和样例，但不能单独回答业务调用顺序、字段来源与消费目的、状态含义、异步最终性、权限数据范围、版本共存和失败后的业务结果。

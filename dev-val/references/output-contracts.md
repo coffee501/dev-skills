@@ -18,6 +18,7 @@
 `applies_to.environment` 或显式顶层 `environment`。身份值使用非空字符串，或具有非空 `locator`
 及 `version/digest` 的对象，空容器不构成版本身份。`run_ref/test_refs/expected_sources` 必须为完整
 编号加版本或摘要，例如 `RUN-001@v1`、`TEST-local@v1`；这些引用必须同时保留在 `sources` 中。
+`validity` 必须是对象。未设置证据到期时间时，可使用 `freshness_until: null`。
 校验器维持 7.x 最低结构兼容；旧记录通过结构校验不表示它具备关键门禁所需的证据强度。
 
 ## RUN
@@ -108,8 +109,13 @@ confirmation: Suggested
 confirmation_record: null
 owner: validation-owner
 sources: [VAL-001@v1, DVAL-001@v1, RUN-001@v1, EVD-001@v1]
-applies_to: {target: commit-or-build, environment: test-environment}
+applies_to: {target: candidate-version, environment: test-environment}
 rule_version: gate-policy-version
+rule_increment_ref: RULEINC-001@v1
+candidate: {id: build-or-candidate-id, version: candidate-version}
+base: {repository: canonical-project-identity, commit: immutable-git-sha, rule_library_version: rules-v3}
+rule_entry_scope:
+  - {rule_id: RULE-017, version: 2, operation: modify}
 validation_targets: [VAL-001@v1, DVAL-001@v1]
 run_refs: [RUN-001@v1]
 evidence_refs: [EVD-001@v1]
@@ -147,6 +153,8 @@ updated_at: 2026-01-01T00:00:00+08:00
 ```
 
 `GATE` 是一次完整验证或正式G5评估的闭环产物。`run_refs/evidence_refs/defect_refs` 分别引用执行、证据和已识别缺陷；没有缺陷时保留空列表。`target_results` 必须逐一覆盖 `validation_targets` 中的 `VAL/DVAL`，不允许总体结论掩盖局部失败或阻塞。`execution_summary` 只用于阅读，不能以数量或通过率替代聚合规则。`unverified_scope` 记录未被当前证据覆盖的适用范围；共享 `risks` 字段在 `GATE` 中表示结论形成后仍存在的剩余风险。
+
+当门禁用于规则库合入时，`GATE` 必须额外给出 `rule_increment_ref`、`candidate`、`base` 和 `rule_entry_scope`。`rule_version` 始终表示门禁政策版本，不能替代业务规则或规则增量版本。`rule_increment_ref` 精确指向 `RULEINC-id@version`；后三个字段必须与 `dev-spec` 的增量逐字段、逐对象、按顺序一致。绑定只证明门禁声称覆盖同一对象，不能替代 `dev-spec` 的联合校验、证据实际状态或责任方确认。
 
 8.0 `GATE` 必须包含 `confirmation_record`。`Suggested` 时该字段固定为 `null`；`Confirmed` 时必须为对象，并包含非空的 `confirmed_by`、带时区的 `confirmed_at`、非空 `scope` 以及非空 `basis` 引用列表。只有确认级别和确认记录同时满足约束时，才能表达正式确认；不得仅把字符串从 `Suggested` 改为 `Confirmed`。
 

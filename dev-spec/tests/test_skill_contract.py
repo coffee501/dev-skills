@@ -1,0 +1,93 @@
+from __future__ import annotations
+
+import re
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SUITE_ROOT = ROOT.parent
+
+
+class DevSpecContractTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.skill = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+        cls.library = (ROOT / "references" / "rule-library.md").read_text(encoding="utf-8")
+
+    def test_merge_requires_current_pass_for_the_same_increment_scope(self) -> None:
+        for text in (self.skill, self.library):
+            self.assertIn("同一候选", text)
+            self.assertTrue(
+                "同一规则增量版本" in text or "同一增量版本" in text,
+                "missing increment identity",
+            )
+            self.assertTrue(
+                "同一条目范围" in text or "同一范围" in text,
+                "missing scope identity",
+            )
+            self.assertIn("有效的 `Pass`", text)
+            self.assertIn("范围受限的例外", text)
+
+    def test_unauthorized_failed_or_expired_evidence_cannot_merge(self) -> None:
+        self.assertIn("未授权的 `Fail`、`Blocked`、`Expired`", self.library)
+        self.assertIn("候选、增量或验证范围变化后的旧结论均阻塞合入", self.library)
+        self.assertIn("失败或仅部分写入", self.library)
+        self.assertNotIn("实现变更还需要适用的验证结论或项目明确认可的例外", self.skill)
+
+    def test_old_release_can_resolve_backfilled_rules_without_mutating_tags(self) -> None:
+        self.assertIn("releases/<release-id>.json", self.library)
+        for field in ("发布版本", "渠道和启用范围", "不可变的规则文档提交", "适用规则或能力范围", "发布依据"):
+            self.assertIn(field, self.library)
+        self.assertIn("后补的存量规则通过映射关联到旧发布版本", self.library)
+        self.assertIn("不改写旧标签或旧映射", self.library)
+        self.assertIn("若旧标签中没有规则正文", self.library)
+        self.assertIn("`release-v1` 仍可按映射查询为 30 分钟", self.library)
+        self.assertIn("未发布的开发候选按候选规则版本查询为 15 分钟", self.library)
+
+    def test_archive_identity_is_unique_and_pending_change_is_only_an_alias(self) -> None:
+        self.assertIn("changes/<archive-id>.md", self.library)
+        self.assertNotIn("changes/<CHG>.md", self.library)
+        pattern = re.compile(r"归档文件使用项目内唯一 `archive-id` 命名并记录该身份及其版本")
+        self.assertRegex(self.library, pattern)
+        for token in (
+            "有权威 `CHG` 时优先使用其身份",
+            "只有 `CHG-PENDING-*` 时分配并持久化项目范围身份",
+            "记录基准、候选和增量身份",
+            "`CHG` 仅作为记录字段或别名",
+            "平行会话产生相同临时编号时不会覆盖既有记录",
+        ):
+            self.assertIn(token, self.library)
+
+    def test_merge_and_release_mapping_contracts_are_operational(self) -> None:
+        workflow = (SUITE_ROOT / "docs" / "workflow.md").read_text(encoding="utf-8")
+        for token in (
+            "合入完成复核必须显式传入 `--gate`",
+            "普通 8.x `GATE` 的 `target_results` 与 `validation_targets` 按集合核对",
+            "归档 `gate_ref` 和 `evidence_refs` 必须解析到该精确版本门禁及其证据",
+        ):
+            self.assertIn(token, workflow)
+        for token in (
+            "归档 `evidence_refs` 必须与该门禁的证据集合一致且无重复",
+            "--gate GATE.json --evidence EVD-001.json",
+            "release-rule-mapping",
+            "validate_release_mappings.py releases/*.json --repository .",
+            "不接受 `HEAD`、分支、标签",
+            "完全一致的幂等重复映射",
+            "并允许空 `release_evidence`",
+        ):
+            self.assertIn(token, self.library)
+
+    def test_entrypoints_and_orchestrator_use_canonical_contract(self) -> None:
+        agents = (SUITE_ROOT / ".agents" / "skills" / "dev-spec" / "SKILL.md").read_text(encoding="utf-8")
+        claude = (SUITE_ROOT / ".claude" / "skills" / "dev-spec" / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("../../../dev-spec/SKILL.md", agents)
+        self.assertIn("${CLAUDE_SKILL_DIR}/../../../dev-spec/SKILL.md", claude)
+        orchestrator = (SUITE_ROOT / "dev-orch" / "AGENT.md").read_text(encoding="utf-8")
+        self.assertIn("同一候选、规则增量版本和条目范围", orchestrator)
+        self.assertIn("当前有效 `Pass`", orchestrator)
+        self.assertIn("发布映射", orchestrator)
+
+
+if __name__ == "__main__":
+    unittest.main()

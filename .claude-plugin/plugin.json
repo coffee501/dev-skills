@@ -4,7 +4,7 @@
   "author": {
     "name": "Dev Skills Maintainers"
   },
-  "version": "9.2.1",
+  "version": "9.3.0",
   "mcpServers": {
     "dev_state": {
       "command": "node",
@@ -23,6 +23,7 @@
     "./.claude/skills/dev-biz",
     "./.claude/skills/dev-ctx",
     "./.claude/skills/dev-req",
+    "./.claude/skills/dev-spec",
     "./.claude/skills/dev-hld",
     "./.claude/skills/dev-lld",
     "./.claude/skills/dev-fia",

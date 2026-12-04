@@ -7,6 +7,7 @@ import argparse
 import json
 import re
 import sys
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -29,9 +30,15 @@ CONTRACT_IDENTITY = {"source_type", "locator", "version", "fingerprint", "author
 
 
 def _timestamp(value: Any) -> bool:
-    return isinstance(value, str) and bool(
-        re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})", value)
-    )
+    if not isinstance(value, str) or not re.fullmatch(
+        r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})", value
+    ):
+        return False
+    try:
+        datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return True
+    except ValueError:
+        return False
 
 
 def _non_empty_string(value: Any) -> bool:
@@ -100,16 +107,17 @@ def validate_artifact(document: Any) -> list[str]:
         if not isinstance(document.get(field), dict):
             errors.append(f"{field} must be an object")
 
+    reviewable = document.get("status") in {"ReadyForReview", "Baselined"}
     identities = document.get("contract_identity")
-    if not isinstance(identities, list) or not identities:
-        errors.append("contract_identity must be a non-empty list")
+    if not isinstance(identities, list) or (reviewable and not identities):
+        errors.append("contract_identity must be a list and non-empty for reviewable artifacts")
     else:
         for index, identity in enumerate(identities):
             if not isinstance(identity, dict):
                 errors.append(f"contract_identity[{index}] must be an object")
                 continue
             identity_missing = sorted(CONTRACT_IDENTITY - identity.keys())
-            if identity_missing:
+            if reviewable and identity_missing:
                 errors.append(
                     f"contract_identity[{index}] missing required fields: " + ", ".join(identity_missing)
                 )
@@ -123,7 +131,7 @@ def validate_artifact(document: Any) -> list[str]:
         errors.append("scenarios must be a list")
     if not isinstance(operations, list):
         errors.append("operations must be a list")
-    if document.get("status") in {"ReadyForReview", "Baselined"}:
+    if reviewable:
         if not scenarios:
             errors.append("ReadyForReview or Baselined FIA requires at least one scenario")
         if not operations:
@@ -138,6 +146,7 @@ def validate_artifact(document: Any) -> list[str]:
                         "or match a declared external contract identity"
                     )
 
+    scenario_ids: set[str] = set()
     if isinstance(scenarios, list):
         for index, scenario in enumerate(scenarios):
             if not isinstance(scenario, dict):
@@ -147,7 +156,13 @@ def validate_artifact(document: Any) -> list[str]:
                 for field in ("id", "name"):
                     if not _non_empty_string(scenario.get(field)):
                         errors.append(f"scenarios[{index}].{field} must be a non-empty string")
+            scenario_id = scenario.get("id")
+            if _non_empty_string(scenario_id):
+                if scenario_id in scenario_ids:
+                    errors.append(f"scenarios[{index}].id must be unique")
+                scenario_ids.add(scenario_id)
 
+    covered_scenarios: set[str] = set()
     if isinstance(operations, list):
         for index, operation in enumerate(operations):
             if not isinstance(operation, dict):
@@ -158,6 +173,34 @@ def validate_artifact(document: Any) -> list[str]:
                     errors.append(f"operations[{index}].{field} must be a non-empty string")
             if isinstance(document.get("contract_refs"), list) and operation.get("contract_ref") not in document["contract_refs"]:
                 errors.append(f"operations[{index}].contract_ref must reference contract_refs")
+            refs = operation.get("scenario_refs")
+            if reviewable or refs is not None:
+                if not isinstance(refs, list) or not refs or any(not _non_empty_string(ref) for ref in refs):
+                    errors.append(f"operations[{index}].scenario_refs must be a non-empty list of scenario ids")
+                else:
+                    if len(set(refs)) != len(refs):
+                        errors.append(f"operations[{index}].scenario_refs must not contain duplicates")
+                    for ref in refs:
+                        if ref not in scenario_ids:
+                            errors.append(f"operations[{index}].scenario_refs must reference declared scenarios: {ref}")
+                    covered_scenarios.update(refs)
+    if reviewable and scenario_ids - covered_scenarios:
+        errors.append("every scenario must be referenced by at least one operation")
+
+    gaps = document.get("semantic_gaps")
+    if isinstance(gaps, list):
+        for index, gap in enumerate(gaps):
+            if not isinstance(gap, dict):
+                errors.append(f"semantic_gaps[{index}] must be an object")
+                continue
+            if gap.get("severity") not in ("P0", "P1", "P2"):
+                errors.append(f"semantic_gaps[{index}].severity must be P0, P1 or P2")
+            if gap.get("status") not in ("Open", "Accepted", "Resolved", "Superseded"):
+                errors.append(f"semantic_gaps[{index}].status must be Open, Accepted, Resolved or Superseded")
+            if reviewable:
+                for field in ("impact", "owner", "release_criteria"):
+                    if not _non_empty_string(gap.get(field)):
+                        errors.append(f"semantic_gaps[{index}].{field} must be a non-empty string")
 
     readiness = document.get("readiness")
     if not isinstance(readiness, dict):
@@ -191,7 +234,7 @@ def validate_artifact(document: Any) -> list[str]:
             open_p0 = any(
                 isinstance(gap, dict)
                 and gap.get("severity") == "P0"
-                and gap.get("status") not in {"Resolved", "Superseded"}
+                and gap.get("status") not in ("Resolved", "Superseded")
                 for gap in document["semantic_gaps"]
             )
             if open_p0:

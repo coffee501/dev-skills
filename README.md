@@ -2,7 +2,7 @@
 
 面向跨业务领域后端服务与系统集成开发阶段的套件。`dev-orch` 智能体理解目标、选择并主动调用专业 Skill，管理阶段路线、进度和交接；专业 Skill 也可独立使用。套件止于验证门，不执行发布、生产迁移、流量操作或生产运维。
 
-当前插件版本由根目录 `VERSION` 定义，当前值为 `9.2.1`；正式产物协议最高版本为 `DEV-SUITE-8.1`。
+当前插件版本由根目录 `VERSION` 定义，当前值为 `9.3.0`；正式产物协议最高版本为 `DEV-SUITE-8.1`。
 
 ## 架构与规则入口
 
@@ -30,8 +30,9 @@
 - **Claude Code插件模式**：在仓库根目录使用 `claude --plugin-dir .` 加载，使用 `/dev-skills:dev-orch` 等命令。
 - **前端接口对接**：使用 `/dev-skills:dev-fia <服务、消费方和契约位置>`；输出场景化对接文档，不生成前端代码。
 - **存量业务梳理**可用 `$dev-biz <功能或业务域>` 或 `/dev-skills:dev-biz <功能或业务域>`，也可通过 `dev-orch` 直接选用。
+- **业务规则库**可用 `$dev-spec <能力或规则编号>` 或 `/dev-skills:dev-spec <范围>` 查询版本、预览增量或按授权合入。
 
-`dev-*/agents/openai.yaml` 是专业 Skill 的 Codex 元数据；`.agents/skills/dev-orch/` 和 `.agents/skills/dev-biz/` 提供仓库内的 Codex 入口；`.claude/skills/*` 是 Claude Code 薄适配器；
+`dev-*/agents/openai.yaml` 是专业 Skill 的 Codex 元数据；`.agents/skills/` 提供 `dev-orch`、`dev-biz`、`dev-spec` 的仓库内 Codex 入口；`.claude/skills/*` 是 Claude Code 薄适配器；
 [Claude插件清单](.claude-plugin/plugin.json)负责可分发注册。适配层不复制核心流程，平台差异见
 [工具兼容规则](dev-orch/references/tool-compatibility.md)。
 
@@ -47,6 +48,7 @@ SQLite 状态库；项目中只写入用户已要求或已授权的最终文档�
 | `dev-biz` | 梳理存量业务功能与功能之间的衔接 | 业务现状说明或业务导览 |
 | `dev-ctx` | 理解存量实现与As-Is证据 | `CTX/CTXF/CTXP/CTXG` |
 | `dev-req` | 需求、规则和验收 | `REQ/RULE/AC` |
+| `dev-spec` | 查询及维护版本化业务规则库 | 规则索引、增量预览、规格和归档引用 |
 | `dev-hld` | 系统边界和概要设计 | `DEC/MOD/FLOW/VAL` |
 | `dev-lld` | 实现级详细设计 | `DET/DDEC/DATA/MIG/API/EVT/JOB/CFG/DVAL` |
 | `dev-fia` | 将后端契约转为前端场景化对接文档，不生成前端代码 | `FIA` |
@@ -122,6 +124,7 @@ python -m unittest discover -s dev-hld/tests -p "test_*.py" -v
 python -m unittest discover -s dev-impl/tests -p "test_*.py" -v
 python -m unittest discover -s dev-lld/tests -p "test_*.py" -v
 python -m unittest discover -s dev-orch/tests -p "test_*.py" -v
+python -m unittest discover -s dev-spec/tests -p "test_*.py" -v
 python -m unittest discover -s dev-req/tests -p "test_*.py" -v
 python -m unittest discover -s dev-test/tests -p "test_*.py" -v
 python -m unittest discover -s dev-val/tests -p "test_*.py" -v

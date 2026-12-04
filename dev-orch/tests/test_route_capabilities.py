@@ -96,12 +96,13 @@ class RouteCapabilityTests(unittest.TestCase):
                 errors = self.suite.validate_suite(SUITE_ROOT)
             self.assertTrue(any(registry in error for error in errors), errors)
 
-    def test_registered_business_skill_is_rejected_as_formal_lifecycle_node(self) -> None:
-        self.assertIn("dev-biz", self.suite.EXPECTED_SKILLS)
-        for protocol in ("DEV-SUITE-8.0", "DEV-SUITE-8.1"):
-            with self.subTest(protocol=protocol):
-                errors = self.lifecycle.validate_artifact(self.view(skill="dev-biz", stage="G0", protocol=protocol))
-                self.assertTrue(any(".skill" in error for error in errors), errors)
+    def test_registered_direct_skills_are_rejected_as_formal_lifecycle_nodes(self) -> None:
+        for skill in ("dev-biz", "dev-spec"):
+            self.assertIn(skill, self.suite.EXPECTED_SKILLS)
+            for protocol in ("DEV-SUITE-8.0", "DEV-SUITE-8.1"):
+                with self.subTest(skill=skill, protocol=protocol):
+                    errors = self.lifecycle.validate_artifact(self.view(skill=skill, stage="G0", protocol=protocol))
+                    self.assertTrue(any(".skill" in error for error in errors), errors)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,6 @@
+interface:
+  display_name: "Dev SPEC"
+  short_description: "按业务能力维护版本化规则，预览需求增量并追溯确认与验收依据"
+  default_prompt: "使用 $dev-spec 查询指定版本的业务规则或预览已确认需求的合入差异。"
+policy:
+  allow_implicit_invocation: true

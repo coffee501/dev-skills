@@ -1,0 +1,11 @@
+---
+name: dev-spec
+description: 按业务能力维护项目 Git 中的业务规则库，查询指定版本的规则、预览或合入已确认的需求增量，并追溯规则历史。规则语义确认交给 dev-req。
+disable-model-invocation: false
+---
+
+# Claude Code Adapter
+
+Before acting, read `${CLAUDE_SKILL_DIR}/../../../dev-spec/SKILL.md` completely and follow it as the canonical workflow.
+Treat `${CLAUDE_SKILL_DIR}/../../../dev-spec` as the Skill root and resolve every relative reference from there.
+This adapter changes discovery and invocation policy only; do not add, remove, or reinterpret core workflow rules.

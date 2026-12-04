@@ -94,6 +94,7 @@ JSON形式的正式产物可以先使用 `../scripts/validate_artifact_envelope.
 | `dev-orch` | `CHG`、`HOF`、`LCV`、阶段门视图、`WIT`、会话内 `SWI` 和调度状态 |
 | `dev-ctx` | `CTX`、`CTXF`、`CTXP`、`CTXG` |
 | `dev-req` | `REQ`、`RULE`、`AC` |
+| `dev-spec` | `RULEINC`、规则归档身份、规则库版本与发布映射 |
 | `dev-hld` | `DEC`、`MOD`、`FLOW`、`VAL` |
 | `dev-lld` | `DET`、`DDEC`、`DATA`、`MIG`、`API`、`EVT`、`JOB`、`CFG`、`DVAL` |
 | `dev-fia` | `FIA` |
@@ -111,6 +112,12 @@ JSON形式的正式产物可以先使用 `../scripts/validate_artifact_envelope.
 
 > `CHG → REQ/RULE/AC ─┬→ TSC/TC Draft ──(随G2/G3细化)──→ Ready TC/AUT ─→ IMP(kind=test-automation)/BUILD ─→ REV ─┐`
 > `                    └→ DEC/MOD/FLOW → DET/DDEC ─────────→ 产品实现 IMP(kind=code/config/contract/migration)/BUILD ─→ REV ─┴→ RUN/EVD/GATE`
+
+规则库合入使用旁路追踪：
+
+> `REQ/RULE/AC → RULEINC → versioned GATE → RULEINC Merged → Prepared HOF impact notice`
+
+`RULEINC` 不替代 `REQ/RULE/AC` 正文，也不改变正常 G0–G5 阶段门。它把待合入规则语义、不可变基准、候选和精确条目范围绑定到同一版本化门禁；没有合入输出时不需要创建。合入成功后，`dev-orch` 依据影响通知评估设计与验证产物的复审，不能把规则文件已写入解释为下游已恢复有效。
 
 完整验证和正式G5评估以版本化 `GATE` 汇总适用 `RUN/EVD/DEFECT`、逐目标结果、未验证范围和剩余风险。Markdown、HTML、表格等验证摘要只作为该 `GATE` 的只读投影视图，不取得独立编号、状态或结论权威。
 

@@ -29,6 +29,10 @@
 草稿可保留不完整场景对象。每个操作的 `contract_ref` 必须精确匹配本产物 `contract_refs` 中声明的引用，
 以避免操作悄然引用未纳入契约清单的版本。
 
+`Draft` 的 `contract_identity` 可以为空数组或不完整对象；已提供的字段必须为非空字符串，未知内容保留缺口，不编造权威方、版本或指纹。`ReadyForReview/Baselined` 必须有完整契约身份，场景 ID 唯一；每个操作的 `scenario_refs` 为非空场景 ID 数组，引用已声明场景，所有场景至少关联一个操作。
+
+`semantic_gaps` 的每项为对象，`severity` 为 `P0/P1/P2`，`status` 为 `Open/Accepted/Resolved/Superseded`；`ReadyForReview/Baselined` 还要求非空 `impact`、`owner` 和 `release_criteria`。`Ready` 不允许状态未为 `Resolved/Superseded` 的 P0，包括已接受但仍存在的 P0；不规范的严重度或状态不能用于绕过检查。
+
 `ReadyForReview/Baselined` 的每一项 `contract_refs` 必须使用以下形式之一，操作的引用随之绑定相同身份：
 
 - 正式编号加版本或摘要，例如 `API-001@v2`、`EVT-001@sha256:abc`、`CONTRACT-001@2.0`。编号、版本和摘要均不得为空，`API-001` 或 `API-001@v` 不构成版本化引用。
@@ -56,6 +60,8 @@
 ```
 
 上述版本化引用和基线确认要求落实已有主规范，对 7.1、8.0、8.1 的当前 `ReadyForReview/Baselined` 校验一致生效，不新增协议状态或反推历史结论。历史产物仍可读取并保留原快照；旧记录缺少必要信息时，不自动补造版本、范围或确认依据，也不静默改变历史状态。重新声明当前可评审或基线资格前，责任方须补证并产生新版本；无法补证时保留缺口，不能仅以旧版校验曾通过作为当前资格依据。`Draft/NeedsReview` 等非就绪状态允许保留待补齐的契约引用。
+
+场景关联和语义缺口结构同样用于当前资格校验：历史快照无需改写；重新声明就绪资格时补齐场景映射及缺口信息并生成新版本。
 
 `readiness.assessment` 使用 `NotAssessed/Ready/ConditionallyReady/Blocked`。存在开放 P0 语义缺口时不得标记 `Ready`。
 
@@ -85,7 +91,7 @@
   "contract_refs": ["API-001@v2"],
   "contract_identity": [{"source_type": "OpenAPI", "locator": "openapi.yaml", "version": "2.0", "fingerprint": "sha256:abc", "authority": "api-owner", "scope": "order operations"}],
   "scenarios": [{"id": "SCN-001", "name": "提交订单"}],
-  "operations": [{"operation_id": "submitOrder", "contract_ref": "API-001@v2"}],
+  "operations": [{"operation_id": "submitOrder", "contract_ref": "API-001@v2", "scenario_refs": ["SCN-001"]}],
   "semantic_gaps": [],
   "compatibility": {"supported_combinations": ["web-current/backend-2.0"]},
   "readiness": {"assessment": "Ready", "blockers": [], "conditions": [], "assessed_at": "2026-08-21T12:00:00+08:00"},

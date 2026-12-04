@@ -3,8 +3,8 @@ from __future__ import annotations
 import importlib.util
 import json
 import re
-import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 
@@ -221,6 +221,106 @@ class SkillContractTests(unittest.TestCase):
         self.assertTrue(any("scope" in error for error in errors))
         self.assertTrue(any("basis" in error for error in errors))
 
+    def test_rule_bound_gate_requires_complete_binding_and_ordered_targets(self) -> None:
+        gate = {
+            "protocol_version": "DEV-SUITE-8.1",
+            "id": "GATE-002",
+            "type": "validation-gate",
+            "change": "CHG-001",
+            "version": 1,
+            "status": "Blocked",
+            "confirmation": "Suggested",
+            "confirmation_record": None,
+            "owner": "validation-owner",
+            "sources": ["VAL-001@v1"],
+            "applies_to": {"target": "abc123", "environment": "test"},
+            "rule_version": "policy-v1",
+            "validation_targets": ["VAL-001@v1", "VAL-002@v1"],
+            "run_refs": [],
+            "evidence_refs": [],
+            "defect_refs": [],
+            "target_results": [
+                {"target_ref": "VAL-001@v1", "result": "Blocked", "evidence_refs": [], "unmet_conditions": []},
+                {"target_ref": "VAL-002@v1", "result": "Blocked", "evidence_refs": [], "unmet_conditions": []},
+            ],
+            "execution_summary": {
+                "selected": 2, "executed": 0, "passed": 0, "failed": 0,
+                "blocked": 2, "skipped": 0, "not_run": 0,
+            },
+            "missing_or_expired": [],
+            "failures": [],
+            "quarantined_or_skipped": [],
+            "unverified_scope": ["VAL-001@v1", "VAL-002@v1"],
+            "risk_acceptances": [],
+            "reason": "candidate rule binding is incomplete",
+            "invalidation_conditions": [],
+            "revalidation_conditions": [],
+            "next_responsibility": "dev-spec",
+            "handoff_refs": [],
+            "risks": [],
+            "evidence": [],
+            "updated_at": "2026-09-12T12:00:00+08:00",
+            "rule_increment_ref": "RULEINC-001@v1",
+            "candidate": {"id": "build-001", "version": "candidate-v1"},
+            "base": {"repository": "example/project", "commit": "a" * 40, "rule_library_version": "rules-v3"},
+            "rule_entry_scope": [{"rule_id": "RULE-017", "version": 2, "operation": "modify"}],
+        }
+        self.assertEqual(self.validator.validate_artifact(gate), [])
+
+        partial = dict(gate)
+        partial.pop("rule_entry_scope")
+        errors = self.validator.validate_artifact(partial)
+        self.assertTrue(any("all rule binding fields" in error for error in errors), errors)
+
+        swapped = dict(gate)
+        swapped["validation_targets"] = ["VAL-002@v1", "VAL-001@v1"]
+        errors = self.validator.validate_artifact(swapped)
+        self.assertTrue(any("exactly in order" in error for error in errors), errors)
+
+    def test_ordinary_8_x_gate_targets_are_order_compatible(self) -> None:
+        gate = {
+            "protocol_version": "DEV-SUITE-8.1",
+            "id": "GATE-ORDINARY",
+            "type": "validation-gate",
+            "change": "CHG-001",
+            "version": 1,
+            "status": "Pass",
+            "confirmation": "Suggested",
+            "confirmation_record": None,
+            "owner": "validation-owner",
+            "sources": ["VAL-001@v1", "VAL-002@v1", "RUN-001@v1", "EVD-001@v1", "EVD-002@v1"],
+            "applies_to": {"target": "abc123", "environment": "test"},
+            "rule_version": "policy-v1",
+            "validation_targets": ["VAL-001@v1", "VAL-002@v1"],
+            "run_refs": ["RUN-001@v1"],
+            "evidence_refs": ["EVD-001@v1", "EVD-002@v1"],
+            "defect_refs": [],
+            "target_results": [
+                {"target_ref": "VAL-001@v1", "result": "Pass", "evidence_refs": ["EVD-001@v1"], "unmet_conditions": []},
+                {"target_ref": "VAL-002@v1", "result": "Pass", "evidence_refs": ["EVD-002@v1"], "unmet_conditions": []},
+            ],
+            "execution_summary": {
+                "selected": 2, "executed": 2, "passed": 2, "failed": 0,
+                "blocked": 0, "skipped": 0, "not_run": 0,
+            },
+            "missing_or_expired": [],
+            "failures": [],
+            "quarantined_or_skipped": [],
+            "unverified_scope": [],
+            "risk_acceptances": [],
+            "reason": "all required targets have valid evidence",
+            "invalidation_conditions": [],
+            "revalidation_conditions": [],
+            "next_responsibility": "dev-orch",
+            "handoff_refs": [],
+            "risks": [],
+            "evidence": ["EVD-001@v1", "EVD-002@v1"],
+            "updated_at": "2026-09-12T12:00:00+08:00",
+        }
+        self.assertEqual(self.validator.validate_artifact(gate), [])
+        gate["target_results"].reverse()
+        self.assertEqual(self.validator.validate_artifact(gate), [])
+
     def test_7_x_gate_contract_remains_compatible(self) -> None:
         gate = {
             "protocol_version": "DEV-SUITE-7.1",
@@ -252,9 +352,9 @@ class SkillContractTests(unittest.TestCase):
           <testcase classname="A" name="fails" time="0.2"><failure message="boom">trace</failure></testcase>
           <testcase classname="A" name="skips" time="0"><skipped message="not applicable" /></testcase>
         </testsuite>"""
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "report.xml"
-            path.write_text(junit, encoding="utf-8")
+        path = Path("memory-report.xml")
+        root = self.normalizer.ET.fromstring(junit)
+        with patch.object(self.normalizer.ET, "parse", return_value=self.normalizer.ET.ElementTree(root)):
             result = self.normalizer.normalize_junit(path, "RUN-001")
         self.assertEqual(result["totals"]["tests"], 3)
         self.assertEqual(result["totals"]["passed"], 1)
