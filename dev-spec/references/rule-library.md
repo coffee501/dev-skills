@@ -1,8 +1,11 @@
 # 业务规则库存储与合并
 
+发布映射（含模拟发布）必须通过 dev-spec 的 `python scripts/validate_release_mappings.py --repository <目标项目根目录> --write <release-id>` 写入。用标准输入传入 UTF-8 JSON（Python subprocess.run 可用 input=json.dumps(mapping).encode()），文件标识仅用字母数字和点、下划线、连字符，以字母数字开头，不带路径和扩展名。工具固定生成 `.rules/releases/<release-id>.json`，禁止在 changes 下暂存或复制映射。发布凭据和回查日志可留在变更目录。写入后不带文件参数执行 `python scripts/validate_release_mappings.py --repository <目标项目根目录>` 全库检查，从正式文件读取 rule_commit 回查；路径、冲突或回查失败不得报告完成。
+
 ## 正文与版本
 
-- 先找项目选定的规格源。已有文档、规则登记系统或 OpenSpec 可继续作为权威；同一规则只在其权威位置维护正文。其他文档、报告和规格索引按稳定标识和不可变版本引用它。没有现有约定且获准初始化时，在业务项目使用 `docs/business-rules/README.md` 作为能力索引，按能力编写如 `order/cancellation.md`，归档记录放 `changes/<archive-id>.md`、发布映射放 `releases/<release-id>.json`，或项目已有位置。
+- 规则库文档固定维护在目标业务项目根目录的 `.rules/`，所有路径相对该根目录。能力索引为 `.rules/README.md`，正文按能力存入 `.rules/capabilities/<能力>/rules.md`，提案和正式增量分别为 `.rules/changes/<变更标识>/proposal.md` 和 `.rules/changes/<变更标识>/increment.json`，归档记录为 `.rules/changes/<archive-id>.md`，发布映射为 `.rules/releases/<release-id>.json`。
+- 已有文档、规则登记系统或 OpenSpec 仍是权威来源时，在索引中引用稳定标识和不可变版本，不在两处维护同一正文。无权写入 `.rules/` 时仅预览并报告原因，不改写其他目录。
 - 索引按业务能力记录责任方、文档入口、已梳理范围、待确认事项和未覆盖范围。主规格只纳入已确认内容。确认表示规范口径；实现和运行证据按其版本与环境解释。
 - 每条规则至少有稳定标识、名称、触发条件及适用范围、结果、适用例外、验收场景及来源。沿用已有 `REQ/RULE/AC` 和外部 ID；同一规则改名或迁移文件时沿用 ID，废止记录保留历史位置和替代引用，ID 不复用。版式沿用项目惯例，新条目可用 `WHEN / THEN` 组织验收场景。
 - 单个条目通过稳定 ID、规格位置及不可变版本定位：Git 来源使用规格路径与提交，外部权威系统使用系统标识、定位及不可变快照摘要。Git 标签可用作发布入口，查询结果应解析到对应提交。发布映射至少记录发布版本、渠道和启用范围、不可变的规则文档提交或外部快照、适用规则或能力范围及发布依据；后补的存量规则通过映射关联到旧发布版本，不改写旧标签或旧映射。若旧标签中没有规则正文，查询仍按映射中的规则提交和条目范围还原。工作区视图明确标为未提交；候选记录绑定被测候选，线上查询先按发布依据选择映射，再按其规则提交或外部快照及适用范围取正文。缺少映射或证据时标为未确认，不能用默认分支、当前标签指向或候选内容推断线上口径。
@@ -18,6 +21,8 @@
 
 - 存量补录使用显式 `work_kind: baseline`，仅允许添加已存在的规则条目；增量保留已有的 `confirmation`、`base`、`entry_scope` 和 `applies_to`，并以 `baseline` 对象记录 `system_version`、版本化 `evidence_refs` 和 `authority_ref`。版本、证据和确认的范围必须支持记录的规则；缺少可继承确认或适用证据时只保留候选。补录不要求虚构新候选或新 `GATE`。归档精确绑定补录的 `baseline`、确认依据和证据引用。结构校验不证明外部证据存在、真实或确认人有权，须依照项目政策核对可信来源。
 - 补录写入前运行 `python dev-spec/scripts/validate_rule_increment.py RULEINC.json`；完成后运行 `python dev-spec/scripts/validate_rule_merge.py RULEINC.json ARCHIVE.json HOF.json`。补录归档的 `baseline`、`confirmation_refs` 和 `evidence_refs` 须分别与增量及其确认依据一致；上述命令检查记录结构和绑定，不读取或验证外部依据。
+- 生成新通知时总是填写 `impact_assessment`。从每个条目的 `rule_id` 和 `version` 生成 `inputs`，整数加 v 前缀，字符串逐字保留。例如整数 2 和字符串 "1.3" 对应 `["RULE-001@v2", "RULE-002@1.3"]`。逐项核对缺失、错版和重复，不能用增量版本代替条目版本。历史通知兼容规则见下。
+
 - 影响通知可通过 `impact_assessment` 记录状态、范围和依据：`status` 使用 `NeedsReassessment`、`NoKnownImpact` 或 `Unknown`，`scope` 和 `basis` 均为非空字符串列表。`NeedsReassessment` 要求列出非空 `invalidated`；`NoKnownImpact` 要求 `invalidated` 为空；`Unknown` 可列已知候选，并记录未知边界和后续输出。不提供该对象时沿用原有非空 `invalidated` 契约。任何状态都需如实说明已知消费者和未知边界，不把未发现影响解释为已证实没有影响。
 
 ## 规则变更的增量、合入与归档
@@ -71,7 +76,7 @@
 5. 归档记录关联 `CHG` 或项目来源、`RULEINC`、受影响条目、变更原因和差异摘要、确认依据、基准版本、结果定位、适用候选和验证证据。补录没有产品实现时记录证据与不适用原因。已归档的 OpenSpec 增量可直接引用。待提交记录用结果路径和条目定位，不预填将包含归档记录的提交哈希；提交完成后以实际 Git 版本查询，避免自引用。历史正文由 Git 或外部规格源保存。归档文件使用项目内唯一 `archive-id` 命名并记录该身份及其版本；有权威 `CHG` 时优先使用其身份，只有 `CHG-PENDING-*` 时分配并持久化项目范围身份，记录基准、候选和增量身份，`CHG` 仅作为记录字段或别名。平行会话产生相同临时编号时，不得覆盖既有记录，也不得把相同编号当成相同归档身份。
 6. 成功合入后生成 `Prepared HOF` 或等价项目影响通知。`sources` 引用合并后的 `RULEINC@vN`；`inputs` 列出受影响规则及版本；`invalidated` 按影响评估结果列出需要复审的 `DEC/DET/IMP/TC/EVD/GATE` 候选；`preserved_behavior` 列出明确不受影响的行为；`expected_outputs` 写出重评或重验产物。通知还必须分别列出已知消费者和未知消费者覆盖边界；没有已知消费者时必须用明确的空边界声明说明检索范围，不能省略该字段。影响传播交由 `dev-orch` 沿失效矩阵处理；通知未创建或未登记时，合入结果只能标为“文档已写入、传播待完成”，不得宣称下游已失效或已恢复。
 
-发布映射使用 `release-rule-mapping` 记录，默认放在 `releases/<release-id>.json` 或项目既有位置。最小内容如下：
+发布映射使用 `release-rule-mapping` 记录，固定放在 `.rules/releases/<release-id>.json`。最小内容如下：
 
 ```json
 {
@@ -93,11 +98,11 @@
 `rule_commit` 必须是规则仓库中真实存在的完整不可变小写提交，不接受 `HEAD`、分支、标签或省略引用。外部权威规则源可替代 `rule_commit` 使用 `external_snapshot: {system, locator, digest}`；二者互斥，`digest` 为 `sha256:` 加 64 位小写十六进制。校验器只检查外部快照声明结构与映射冲突，不读取或认证快照；线上查询必须独立取得快照并验证其内容摘要、范围和发布依据，无法验证时标为未确认。`Confirmed` 映射的 `release_evidence` 必须引用项目发布依据；没有发布依据的后补关联使用 `status: Unconfirmed` 并允许空 `release_evidence`，查询时不得冒充已确认线上口径。同一 `release/channel/scope` 允许完全一致的幂等重复映射；规则提交或外部快照、规则范围、证据或状态不一致时必须停止并交回发布责任方，不能静默覆盖。提交多个映射时运行：
 
 ```text
-python dev-spec/scripts/validate_release_mappings.py releases/*.json --repository .
+python dev-spec/scripts/validate_release_mappings.py .rules/releases/*.json --repository .
 ```
 
 已有 OpenSpec 项目沿用项目现有的同步和归档流程。将 OpenSpec 规格和变更记录作为来源引用；正式需求和验证引用绑定规则位置与版本。外部项目工具缺失时仍可查询与预览，待其工作流完成后再确认合入状态。
 
 ## 示例
 
-`order/payment-timeout.md` 中的 `RULE-017` 适用于普通待支付订单。订单创建满 15 分钟仍未支付时进入已关闭状态（`AC-031`）。变更先形成 `RULEINC-001@v1`；`GATE-021@v1` 绑定同一 `candidate`、`base` 和 `entry_scope` 并引用了 `EVD-044@v1`。联合校验通过后，`changes/ARCH-2026-042.md` 记录从 30 分钟调整至 15 分钟，链接 `RULEINC-001@v1`、业务确认、基准 Git 提交和结果文件位置；随后 `Prepared HOF` 通知相关设计与测试复审。`releases/release-v1.json` 指向旧规则提交，记录渠道、启用范围和发布依据，因此即使旧标签没有规则文件，`release-v1` 仍可按映射查询为 30 分钟；未发布的开发候选按候选规则版本查询为 15 分钟。临时 `CHG-PENDING-001` 不直接充当文件名，而是记录为 `ARCH-2026-042` 的别名；平行会话产生相同临时编号时不会覆盖既有记录。预售规则已确认时引用对应条目 `RULE-023`；尚未确认时在索引标记缺口并保留候选来源。
+`.rules/capabilities/order/rules.md` 中的 `RULE-017` 适用于普通待支付订单。订单创建满 15 分钟仍未支付时进入已关闭状态（`AC-031`）。变更先形成 `RULEINC-001@v1`；`GATE-021@v1` 绑定同一 `candidate`、`base` 和 `entry_scope` 并引用了 `EVD-044@v1`。联合校验通过后，`.rules/changes/ARCH-2026-042.md` 记录从 30 分钟调整至 15 分钟，链接 `RULEINC-001@v1`、业务确认、基准 Git 提交和结果文件位置；随后 `Prepared HOF` 通知相关设计与测试复审。`.rules/releases/release-v1.json` 指向旧规则提交，记录渠道、启用范围和发布依据，因此即使旧标签没有规则文件，`release-v1` 仍可按映射查询为 30 分钟；未发布的开发候选按候选规则版本查询为 15 分钟。临时 `CHG-PENDING-001` 不直接充当文件名，而是记录为 `ARCH-2026-042` 的别名；平行会话产生相同临时编号时不会覆盖既有记录。预售规则已确认时引用对应条目 `RULE-023`；尚未确认时在索引标记缺口并保留候选来源。

@@ -54,6 +54,8 @@ Codex App、CLI 或其他 Codex 宿主可能暴露不同工具集合，以实际
 | 停止失效分支 | `TaskStop` |
 | 外置状态 | `change_* / lifecycle_* / handoff_* / invalidation_apply / work_*` 按证据读写治理与调度状态；`artifact_list/artifact_get/agent_run_list/audit_list` 读取；不授予专业产物写入或晋升工具 |
 
+单一 Skill 限制允许读取已有规则资料。需要执行规则库维护时，Claude 专业代理将步骤和版本化输入交回编排方，由其另派单一 `dev-spec` 任务并核对返回结果。只读任务不得升级为写入任务。
+
 Claude 的 `dev-orch` Agent 仅有控制对象工具，无项目写入和 `artifact_put` 权限；执行专业工作时分派已注册的 `dev-specialist` Agent，传入单一 Skill、输入版本、文件/产物所有权和停止条件。该专业 Agent 执行校验与产物登记；正式 `dev-cr` 使用与实现不同的实例。若专业 Agent 或工具不可用，保留登记缺口，不把 ORCH 的只读摘要当作已登记产物。Claude 的 `context: fork`、Agent 白名单和斜杠命令只属于适配层，不得写进工具中立核心协议。
 
 可选的最终产物 Promotion 由 `dev-specialist` 使用 `promotion_prepare/promotion_confirm` 承担，遵循 [外置状态契约](external-state-contract.md#promotion)。专业 Agent 只为本任务拥有且已获授权的最终产物登记意图、执行写入，再核验实际路径、内容哈希和证据后确认。`promotion_prepare` 不授予写入权限；已有用户或项目授权覆盖目标和范围时即可执行，仅在实际缺少授权时保留写入缺口。本流程不要求所有文件写入都创建 Promotion，不扩大发布或生产运维权限。ORCH 仅核对返回的状态引用，不获得晋升工具或项目写权。

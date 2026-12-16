@@ -162,6 +162,31 @@ class RuleMergeTests(unittest.TestCase):
         path.write_text(json.dumps(self.evidence()), encoding="utf-8")
         return path
 
+    def test_file_target_and_mixed_rule_versions(self):
+        inc, gate, archive = self.increment(), self.gate(), self.archive()
+        evd, impact = self.evidence(), self.impact()
+        for item in (inc, gate, evd):
+            item["applies_to"]["target"] = "mes.py"
+        inc["entry_scope"].append({"rule_id": "RULE-018", "version": "1.3", "operation": "add"})
+        inc["confirmation"]["scope"].append("RULE-018")
+        gate["rule_entry_scope"] = archive["entry_scope"] = inc["entry_scope"]
+        impact.update(invalidated=[], preserved_behavior=["Other capabilities unchanged"])
+        path = self.evidence_path()
+
+        def errors():
+            path.write_text(json.dumps(evd), encoding="utf-8")
+            return " ".join(self.validator.validate_merge(inc, archive, impact, gate, [path]))
+
+        self.assertIn("does not identify", errors())
+        evd["applies_to"]["candidate_version"] = inc["candidate"]["version"]
+        self.assertIn("RULE-018@1.3", errors())
+        impact["inputs"].append("RULE-018@1.3")
+        self.assertIn("impact_assessment", errors())
+        impact["impact_assessment"] = {
+            "status": "Unknown", "scope": ["MES model"], "basis": ["External consumers not indexed"]
+        }
+        self.assertEqual(errors(), "")
+
     def baseline_increment(self):
         increment = self.increment()
         increment["work_kind"] = "baseline"

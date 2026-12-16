@@ -15,6 +15,13 @@ class DevSpecContractTests(unittest.TestCase):
         cls.skill = (ROOT / "SKILL.md").read_text(encoding="utf-8")
         cls.library = (ROOT / "references" / "rule-library.md").read_text(encoding="utf-8")
 
+    def test_rule_documents_use_project_root_rules_directory(self) -> None:
+        for document in (self.skill, self.library):
+            self.assertIn(".rules/README.md", document)
+            self.assertIn(".rules/changes/", document)
+        for path in ("capabilities/<能力>/rules.md", "changes/<archive-id>.md", "releases/<release-id>.json"):
+            self.assertIn(".rules/" + path, self.library)
+
     def test_merge_requires_current_pass_for_the_same_increment_scope(self) -> None:
         for text in (self.skill, self.library):
             self.assertIn("同一候选", text)
@@ -71,7 +78,7 @@ class DevSpecContractTests(unittest.TestCase):
             "归档 `evidence_refs` 必须与该门禁的证据集合一致且无重复",
             "--gate GATE.json --evidence EVD-001.json",
             "release-rule-mapping",
-            "validate_release_mappings.py releases/*.json --repository .",
+            "validate_release_mappings.py .rules/releases/*.json --repository .",
             "不接受 `HEAD`、分支、标签",
             "完全一致的幂等重复映射",
             "并允许空 `release_evidence`",

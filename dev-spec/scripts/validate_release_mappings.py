@@ -178,17 +178,90 @@ def validate_mappings(
     return errors
 
 
+def release_directory(repository: Path) -> Path:
+    root = repository.resolve(strict=True)
+    if not root.is_dir():
+        raise ValueError("repository must be a directory")
+    if ".rules" in root.parts:
+        raise ValueError("repository must be the project root, not a .rules subdirectory")
+    directory = root / ".rules" / "releases"
+    for path in (directory.parent, directory):
+        if path.is_symlink() or path.resolve() != path:
+            raise ValueError("redirected .rules/releases directory")
+    return directory
+
+
+def check_location(path: Path, directory: Path) -> None:
+    if (path.absolute().parent != directory or path.suffix != ".json"
+            or path.is_symlink() or path.resolve().parent != directory):
+        raise ValueError(f"mapping must be directly under .rules/releases/: {path}")
+
+
+def check_misplaced(directory: Path) -> None:
+    for path in directory.parent.rglob("*.json"):
+        if path.parent == directory or path.is_symlink():
+            continue
+        try:
+            doc = json.loads(path.read_text(encoding="utf-8-sig"))
+        except (UnicodeError, json.JSONDecodeError):
+            continue  # Other artifact types have their own validators.
+        if isinstance(doc, dict) and doc.get("type") == "release-rule-mapping":
+            check_location(path, directory)
+
+
+def write_mapping(repository: Path, release_id: str, mapping: Any) -> Path:
+    directory = release_directory(repository)
+    check_misplaced(directory)
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", release_id):
+        raise ValueError("invalid release file ID")
+    dest = directory / (release_id + ".json")
+    check_location(dest, directory)
+    existing = {}
+    for path in directory.glob("*.json"):
+        check_location(path, directory)
+        existing[path] = json.loads(path.read_text(encoding="utf-8-sig"))
+    errors = validate_mappings([*existing.values(), mapping], repository)
+    if errors:
+        raise ValueError("; ".join(errors))
+    if dest in existing:
+        if existing[dest] != mapping:
+            raise ValueError(f"immutable mapping already exists: {dest}")
+        return dest
+    directory.mkdir(parents=True, exist_ok=True)
+    with dest.open("x", encoding="utf-8") as stream:
+        json.dump(mapping, stream, ensure_ascii=False, indent=2)
+        stream.write("\n")
+    return dest
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mappings", type=Path, nargs="+", help="release mapping JSON files")
+    parser.add_argument("mappings", type=Path, nargs="*", help="release mapping JSON files")
+    parser.add_argument("--write", metavar="RELEASE_ID", help="read JSON from stdin and store in .rules/releases/")
     parser.add_argument("--repository", type=Path, default=Path.cwd(), help="Git repository containing rule commits")
     parser.add_argument("--no-check-commits", action="store_true", help="skip Git object existence checks")
     args = parser.parse_args()
     mappings: list[Any] = []
     try:
-        for path in args.mappings:
-            mappings.append(json.loads(path.read_text(encoding="utf-8")))
-    except (OSError, json.JSONDecodeError) as exc:
+        directory = release_directory(args.repository)
+        if args.write is not None:
+            if args.mappings or args.no_check_commits:
+                parser.error("--write requires commit checks and no positional files")
+            path = write_mapping(args.repository, args.write, json.loads(sys.stdin.buffer.read()))
+            print(path)
+            args.mappings = [path]
+        if not args.mappings:
+            check_misplaced(directory)
+        paths = args.mappings or list(directory.glob("*.json"))
+        if not paths:
+            raise ValueError("no mappings in .rules/releases/")
+        for path in paths:
+            check_location(path, directory)
+            mappings.append(json.loads(path.read_text(encoding="utf-8-sig")))
+    except ValueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+    except OSError as exc:
         print(f"ERROR: unable to read mapping: {exc}", file=sys.stderr)
         return 2
     errors = validate_mappings(mappings, args.repository, check_commits=not args.no_check_commits)

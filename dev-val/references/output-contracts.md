@@ -154,6 +154,10 @@ updated_at: 2026-01-01T00:00:00+08:00
 
 `GATE` 是一次完整验证或正式G5评估的闭环产物。`run_refs/evidence_refs/defect_refs` 分别引用执行、证据和已识别缺陷；没有缺陷时保留空列表。`target_results` 必须逐一覆盖 `validation_targets` 中的 `VAL/DVAL`，不允许总体结论掩盖局部失败或阻塞。`execution_summary` 只用于阅读，不能以数量或通过率替代聚合规则。`unverified_scope` 记录未被当前证据覆盖的适用范围；共享 `risks` 字段在 `GATE` 中表示结论形成后仍存在的剩余风险。
 
+首版写入前对照执行前的范围记录。已明确排除的工作在 `reason` 记录依据，不写入 `unverified_scope`。例如目标仅为隔离模型且全部必测条件均有有效证据时，可写 `"unverified_scope": [], "reason": "按 RUN-001@v1 仅验证隔离模型，真实联调不在本次目标内"`。若联调是必测项但无法执行，则使用稳定缺口引用，如 `"unverified_scope": ["GAP-MES-INTEGRATION"]`，逐目标保留阻塞状态。不得用 `risks` 替代范围内缺口。
+
+规则变更证据应从实际运行记录核实版本，并在首次保存前逐份核对。以文件目标为例，`EVD.applies_to` 包含 `target`（如 `mes.py`）、`environment` 和 `candidate_version`（与 `RULEINC.candidate.version` 完全相同）。不要只写在 EVD 顶层。结构化目标保留原始定位和版本字段。核对每份证据的运行引用、时效和环境，再将增量、门禁与全部证据传给 `validate_rule_increment.py`。缺失或不一致时先查原始记录，必要时重跑。
+
 当门禁用于规则库合入时，`GATE` 必须额外给出 `rule_increment_ref`、`candidate`、`base` 和 `rule_entry_scope`。`rule_version` 始终表示门禁政策版本，不能替代业务规则或规则增量版本。`rule_increment_ref` 精确指向 `RULEINC-id@version`；后三个字段必须与 `dev-spec` 的增量逐字段、逐对象、按顺序一致。绑定只证明门禁声称覆盖同一对象，不能替代 `dev-spec` 的联合校验、证据实际状态或责任方确认。
 
 8.0 `GATE` 必须包含 `confirmation_record`。`Suggested` 时该字段固定为 `null`；`Confirmed` 时必须为对象，并包含非空的 `confirmed_by`、带时区的 `confirmed_at`、非空 `scope` 以及非空 `basis` 引用列表。只有确认级别和确认记录同时满足约束时，才能表达正式确认；不得仅把字符串从 `Suggested` 改为 `Confirmed`。

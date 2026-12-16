@@ -93,10 +93,11 @@ class ReleaseMappingTests(unittest.TestCase):
         mapping = self.mapping()
         mapping.pop("rule_commit")
         mapping["external_snapshot"] = {"system": "registry", "locator": "snapshot", "digest": "sha256:" + "a" * 64}
-        path = directory / "mapping.json"
+        path = directory / ".rules/releases/mapping.json"
+        path.parent.mkdir(parents=True)
         path.write_text(json.dumps(mapping), encoding="utf-8")
         result = subprocess.run(
-            [__import__("sys").executable, str(ROOT / "scripts" / "validate_release_mappings.py"), str(path)],
+            [__import__("sys").executable, str(ROOT / "scripts" / "validate_release_mappings.py"), str(path), "--repository", str(directory)],
             capture_output=True, text=True,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -143,6 +144,25 @@ class ReleaseMappingTests(unittest.TestCase):
         errors = self.validator.validate_mappings([duplicate], ROOT, check_commits=False)
         self.assertTrue(any("unique" in error for error in errors), errors)
 
+    def test_wrong_directory_rejected_even_without_git_checks(self):
+        directory = ROOT / ".tmp-release-mapping-tests" / uuid.uuid4().hex
+        directory.mkdir(parents=True)
+        self.addCleanup(shutil.rmtree, directory, ignore_errors=True)
+        for relative in ("mapping.json", ".rules/changes/CHG-1/mapping.json", ".rules/releases/nested/a.json"):
+            path = directory / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(self.mapping()), encoding="utf-8")
+            result = subprocess.run([
+                __import__("sys").executable, str(ROOT / "scripts" / "validate_release_mappings.py"),
+                str(path), "--repository", str(directory), "--no-check-commits",
+            ], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn(".rules/releases/", result.stderr)
+
+        with self.assertRaisesRegex(ValueError, "releases"):
+            self.validator.write_mapping(directory, "new", self.mapping())
+        self.assertFalse((directory / ".rules/releases/new.json").exists())
+
     def test_rule_commit_must_exist_in_repository(self):
         repository = ROOT / ".tmp-release-mapping-tests" / uuid.uuid4().hex
         repository.mkdir(parents=True)
@@ -158,6 +178,20 @@ class ReleaseMappingTests(unittest.TestCase):
             self.validator.validate_mappings([self.mapping(commit)], repository),
             [],
         )
+        mapping = self.mapping(commit)
+        write = self.validator.write_mapping
+        dest = write(repository, "release-v1", mapping)
+        self.assertEqual(dest, repository.resolve() / ".rules/releases/release-v1.json")
+        self.assertEqual(write(repository, "release-v1", mapping), dest)
+        for bad in ("../changes/other", "dir/child", "C:other", ".."):
+            with self.assertRaises(ValueError):
+                write(repository, bad, mapping)
+        with self.assertRaisesRegex(ValueError, "immutable"):
+            write(repository, "release-v1", dict(mapping, version=2))
+        with self.assertRaisesRegex(ValueError, "conflicts"):
+            write(repository, "second", dict(mapping, rule_scope=["RULE-018@v2"]))
+        self.assertEqual(json.loads(dest.read_text(encoding="utf-8")), mapping)
+        self.assertFalse(dest.with_name("second.json").exists())
         missing = self.mapping("b" * 40)
         errors = self.validator.validate_mappings([missing], repository)
         self.assertTrue(any("does not exist" in error for error in errors), errors)
@@ -169,13 +203,14 @@ class ReleaseMappingTests(unittest.TestCase):
         first = self.mapping()
         second = copy.deepcopy(first)
         second["rule_scope"] = ["RULE-018@v1"]
-        first_path = directory / "one.json"
-        second_path = directory / "two.json"
+        first_path = directory / ".rules/releases/one.json"
+        first_path.parent.mkdir(parents=True)
+        second_path = first_path.with_name("two.json")
         first_path.write_text(json.dumps(first), encoding="utf-8")
         second_path.write_text(json.dumps(second), encoding="utf-8")
         command = [
             __import__("sys").executable, str(ROOT / "scripts" / "validate_release_mappings.py"),
-            str(first_path), str(second_path), "--no-check-commits",
+            str(first_path), str(second_path), "--repository", str(directory), "--no-check-commits",
         ]
         result = subprocess.run(command, capture_output=True, text=True)
         self.assertEqual(result.returncode, 1, result.stderr)

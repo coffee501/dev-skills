@@ -88,6 +88,17 @@ class EvidenceGateRegressions(unittest.TestCase):
         gate["risk_acceptances"][0]["expires_at"] = "2026-10-10T00:00:00+08:00"
         self.assertTrue(self.validator.validate_artifact(gate))
 
+    def test_model_scope_exclusion_does_not_waive_required_integration(self):
+        gate = self.gate()
+        gate["reason"] = "RUN-1@v1 covers the isolated model only"
+        gate["risks"] = ["No conclusion about real MES integration"]
+        self.assertEqual(self.validator.validate_artifact(gate), [])
+        gate["reason"] = "Integration required but unavailable"
+        gate["unverified_scope"] = ["GAP-MES-INTEGRATION"]
+        gate["risk_acceptances"] = [self.acceptance("VAL-1@v1")]
+        errors = self.validator.validate_artifact(gate)
+        self.assertTrue(any("GAP-MES-INTEGRATION" in error for error in errors), errors)
+
     def test_current_gate_gaps_require_scoped_risk_acceptance(self):
         for field in ("failures", "missing_or_expired", "quarantined_or_skipped", "unverified_scope"):
             with self.subTest(field=field):
