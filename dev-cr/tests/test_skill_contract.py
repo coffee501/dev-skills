@@ -27,6 +27,11 @@ class DevCrContractTests(unittest.TestCase):
         cls.manifest = (ROOT / "agents" / "openai.yaml").read_text(encoding="utf-8")
         cls.validator = load_module("dev_cr_validator", ROOT / "scripts" / "validate_review_artifact.py")
 
+    def test_routine_execution_and_reuse(self):
+        skill = (Path(__file__).resolve().parents[1] / "SKILL.md").read_text(encoding="utf-8")
+        for term in ['独立核实', '一份验证交接', '局部建议直接']:
+            self.assertIn(term, skill)
+
     def test_frontmatter_and_policy(self) -> None:
         match = re.match(r"\A---\n(?P<body>.*?)\n---\n", self.skill, re.DOTALL)
         self.assertIsNotNone(match)

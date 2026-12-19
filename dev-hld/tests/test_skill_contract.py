@@ -10,6 +10,20 @@ SUITE_ROOT = ROOT.parent
 
 
 class DevHldContractTests(unittest.TestCase):
+    def test_scoped_design_and_evidence_reuse(self):
+        for name, detail in (("dev-hld","概要设计基线"), ("dev-lld","详细设计基线"),
+                             ("dev-test","AUT Ready"), ("dev-fia","ConditionallyReady"),
+                             ("dev-biz",None)):
+            with self.subTest(name=name):
+                root = SUITE_ROOT / name
+                skill = (root / "SKILL.md").read_text(encoding="utf-8")
+                self.assertIn("仅补", skill)
+                self.assertIn("版本", skill)
+                if detail:
+                    self.assertIn("references/delivery.md", skill)
+                    self.assertIn(detail, (root / "references/delivery.md").read_text(encoding="utf-8"))
+                    self.assertLess(len(skill), 2800)
+
     def test_hld_owns_architecture_without_absorbing_detail_or_execution(self) -> None:
         skill = (ROOT / "SKILL.md").read_text(encoding="utf-8")
         for token in ("DEC", "MOD", "FLOW", "VAL", "系统边界", "模块职责", "dev-lld", "dev-test"):

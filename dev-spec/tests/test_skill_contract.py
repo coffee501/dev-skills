@@ -15,6 +15,13 @@ class DevSpecContractTests(unittest.TestCase):
         cls.skill = (ROOT / "SKILL.md").read_text(encoding="utf-8")
         cls.library = (ROOT / "references" / "rule-library.md").read_text(encoding="utf-8")
 
+    def test_efficiency_and_safety(self):
+        for term in ['只读查询', '复用有效绑定', '沿用同一份', 'references/merge-workflow.md']:
+            self.assertIn(term, self.skill)
+        detail = (Path(__file__).resolve().parents[1] / "references/merge-workflow.md").read_text(encoding="utf-8")
+        for term in ['validate_rule_merge.py', '--gate', 'impact_assessment', '--write']:
+            self.assertIn(term, detail)
+
     def test_rule_preflight_is_scoped_to_merge_candidates(self) -> None:
         guide = (ROOT / "references" / "prepare-bundle.md").read_text(encoding="utf-8")
         self.assertIn("--run-context", guide)

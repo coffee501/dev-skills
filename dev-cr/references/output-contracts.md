@@ -63,3 +63,7 @@ python scripts/validate_review_artifact.py <review.json>
 ```
 
 校验器只检查最低结构、状态和跨字段不变量，不证明评审充分或发现正确。
+
+## 正式接入
+
+复用正式 `CHG`；没有权威编号时使用 `CHG-PENDING-*`。按 [产物协议](../../dev-orch/references/artifact-contract.md) 管理 `REV`，按 [状态与阶段门](../../dev-orch/references/lifecycle-state-model.md) 区分实现、评审和验证。整改、语义缺口或责任转移使用 [交接协议](../../dev-orch/references/handoff-contract.md)，代码或评审范围变化时按 [失效传播规则](../../dev-orch/references/invalidation-rules.md) 使旧结论失效。

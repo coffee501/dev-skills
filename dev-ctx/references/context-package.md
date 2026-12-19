@@ -92,3 +92,19 @@ updated_at: YYYY-MM-DDThh:mm:ss+08:00
 7. 对目标消费者的可依赖内容与禁止推断内容。
 
 图不是必选产物。只有系统边界、依赖网络或执行顺序无法用简短表格清楚表达时才生成对应图。
+
+## 生命周期与就绪
+
+按 [产物协议](../../dev-orch/references/artifact-contract.md) 输出 `CTX/CTXF/CTXP/CTXG`。发生正式责任转移、上下文缺口阻塞、
+仓外证据请求或失效通知时，按 [交接协议](../../dev-orch/references/handoff-contract.md) 起草 `Prepared HOF`。代码、契约、配置、
+数据模型、部署或运行证据变化时，按 [失效传播规则](../../dev-orch/references/invalidation-rules.md) 重新评估上下文新鲜度。
+
+共享协议不可用时仍可完成定向理解、项目基线、增量刷新和上下文评审，使用本地临时标识并保留范围、版本、来源、
+适用对象、风险、证据和时间；不得宣称正式 `Eligible CTX`、全局编号或标准HOF已经确认。
+
+## 判断上下文就绪
+
+`Ready` 只表示声明范围内具备足够、可追溯且当前有效的实现上下文，不表示理解了整个系统。正式上下文必须按
+[上下文包规则](context-package.md) 同时满足 `Ready`、适用范围匹配、消费者最小充分性、所需子制品
+`Ready + Current` 且不存在命中当前分支的开放阻塞 `CTXG`，才能称为 `Eligible CTX`。否则保持 `Draft` 或相应失效
+状态，但仍可交付已确认部分。

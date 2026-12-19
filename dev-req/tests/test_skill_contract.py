@@ -11,6 +11,11 @@ SUITE_ROOT = ROOT.parent
 
 
 class DevReqContractTests(unittest.TestCase):
+    def test_routine_execution_and_reuse(self):
+        skill = (Path(__file__).resolve().parents[1] / "SKILL.md").read_text(encoding="utf-8")
+        for term in ['只更新受影响', '复用有效证据', 'Given / When / Then']:
+            self.assertIn(term, skill)
+
     def test_negative_activation_boundary_is_semantic_not_phrase_dependent(self) -> None:
         skill = (ROOT / "SKILL.md").read_text(encoding="utf-8")
         frontmatter = re.match(r"\A---\n(?P<body>.*?)\n---\n", skill, re.DOTALL)

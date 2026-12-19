@@ -29,6 +29,13 @@ class SkillContractTests(unittest.TestCase):
         cls.validator = load_module("dev_val_validator", SKILL_ROOT / "scripts" / "validate_artifact.py")
         cls.normalizer = load_module("dev_val_normalizer", SKILL_ROOT / "scripts" / "normalize_test_report.py")
 
+    def test_efficiency_and_safety(self):
+        for term in ['普通定向测试', '复用有效绑定', '每次新运行', 'execution-safety.md', 'references/validation-workflow.md']:
+            self.assertIn(term, self.skill)
+        detail = (Path(__file__).resolve().parents[1] / "references/validation-workflow.md").read_text(encoding="utf-8")
+        for term in ['DVAL', '门禁重算', 'Prepared HOF', '独立评审']:
+            self.assertIn(term, detail)
+
     def test_frontmatter_and_activation_policy(self) -> None:
         match = re.match(r"\A---\n(?P<body>.*?)\n---\n", self.skill, re.DOTALL)
         self.assertIsNotNone(match)

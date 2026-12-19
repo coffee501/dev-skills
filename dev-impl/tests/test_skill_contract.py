@@ -22,6 +22,11 @@ class DevImplContractTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.validator = load_validator()
 
+    def test_routine_execution_and_reuse(self):
+        skill = (Path(__file__).resolve().parents[1] / "SKILL.md").read_text(encoding="utf-8")
+        for term in ['局部修改直接', '复用有效绑定', 'dev-cr 牵头']:
+            self.assertIn(term, skill)
+
     def test_skill_links_validator_and_uses_canonical_kinds(self) -> None:
         skill = (IMPL_ROOT / "SKILL.md").read_text(encoding="utf-8")
         model = (IMPL_ROOT / "references" / "implementation-unit.md").read_text(encoding="utf-8")
