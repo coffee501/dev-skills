@@ -9,6 +9,8 @@
 | Unknown | 缺证、过期、范围不全或结论冲突。保留已知变化，技术事实交 dev-ctx，语义交 dev-req，补证后重判。 |
 | Disabled | 仅凭覆盖当前项目与范围的明确关闭政策跳过规则库维护，记录政策引用。需求、实现正确性和评审照常检查。 |
 
+同时按[存量规则核对](rule-reconciliation.md)检查触及范围。下文阻塞条件针对影响本次交付或影响不明的缺口，已确认无关的历史问题单列跟进。
+
 ## 交接与恢复
 
 1. dev-req 比较确认前后的业务行为。Changed 在确认后自动交 dev-spec 维护提案。单技能执行时由 dev-orch 单独分派并核对实际提案路径、版本和范围，再恢复依赖工作。无确认只预览。
@@ -22,12 +24,21 @@
 汇总完整开发交付且需求、实现和评审都适用时，可用 `python dev-orch/scripts/check_rule_coordination.py` 从标准输入核对已有证据摘要。按同一候选和范围回查各阶段依据后再传入，前期提案无需预知候选。示例为已核实无变化的场景。
 
 ```json
-{"candidate":"git:a","scope":"orders","assessments":{
+{"candidate":"git:a","scope":"orders",
+ "reconciliation":{"candidate":"git:a","scope":"orders","basis":"CTX-1@v1",
+   "rules":["RULE-1@v1"],"behaviors":["refund:standard","refund:vip"],
+   "checks":[
+     {"rule":"RULE-1@v1","behavior":"refund:standard","existing_rule_assessment":"Aligned","basis":"TC-1@v1"},
+     {"behavior":"refund:vip","existing_rule_assessment":"Missing","basis":"CTX-1@v1#vip","affects_current":false,"owner":"dev-req","follow_up":"HOF-1"}
+   ]},
+ "assessments":{
   "dev-req":{"candidate":"git:a","scope":"orders","impact":"Unchanged","basis":"REQ-1@v2"},
   "dev-impl":{"candidate":"git:a","scope":"orders","impact":"Unchanged","basis":"diff:a"},
   "dev-cr":{"candidate":"git:a","scope":"orders","impact":"Unchanged","basis":"REV-1@v1"}
 }}
 ```
+
+完整开发交付摘要的 reconciliation 按当前候选和范围回查变更前基准，basis 定位核对依据。rules、behaviors 分别摘自独立清单，checks 须覆盖两侧所有项目。同一行为不能同时列为已匹配和缺失，例外分支须用独立路径标识。Aligned 和 Drifted 须同时指出规则和行为，Missing 只列行为，Obsolete 至少列规则，Unknown 至少列待查的一侧。未解决项只有具备不影响本次的证据、显式 affects_current=false、owner 和 follow_up 时才不阻塞。输出 follow_ups 仍列出这些问题。确无业务路径时三张列表均为空并给出 not_applicable 理由，不能用空清单表示尚未调查。此摘要供协调脚本使用，单阶段工作无需创建文件。
 
 Changed 还需 proposal、binding、merge、propagation 四项，各含相同 candidate、scope 和已核验成功的 basis 引用。以下字段从各自证据独立摘录，不从同一记录复制补齐。
 

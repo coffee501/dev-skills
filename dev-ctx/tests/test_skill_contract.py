@@ -10,6 +10,22 @@ SUITE_ROOT = ROOT.parent
 
 
 class DevCtxContractTests(unittest.TestCase):
+    def test_existing_rule_discovery_and_handoffs(self) -> None:
+        obligations = {
+            "dev-biz": ("未登记", "只读"),
+            "dev-ctx": ("规则到行为", "行为到规则", "未覆盖"),
+            "dev-req": ("存量补录", "废止", "替代规则"),
+            "dev-impl": ("Unchanged", "历史偏差"),
+            "dev-cr": ("双向", "废止", "历史偏差"),
+            "dev-fia": ("用户可见", "dev-req"),
+        }
+        for skill, terms in obligations.items():
+            with self.subTest(skill=skill):
+                text = (SUITE_ROOT / skill / "SKILL.md").read_text(encoding="utf-8")
+                paragraph = next((line for line in text.splitlines() if "rule-reconciliation.md" in line), "")
+                for term in terms:
+                    self.assertIn(term, paragraph)
+
     def test_context_artifact_family_and_eligibility_are_defined(self) -> None:
         package = (ROOT / "references" / "context-package.md").read_text(encoding="utf-8")
         artifacts = (ROOT / "references" / "context-artifacts.md").read_text(encoding="utf-8")

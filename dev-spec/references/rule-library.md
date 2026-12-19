@@ -64,7 +64,9 @@
 
    `entry_scope` 的每个对象只使用 `rule_id/version/operation`，`operation` 限 `add/modify/remove/rename`；`(rule_id, version)` 必须唯一。`candidate` 与 `base` 是增量身份的一部分，不接受空泛的“当前版本”。`confirmation.status` 只能为 `Confirmed` 才能合入，且必须有带时区的确认时间、非空范围与依据。`archive_identity` 同时确定归档身份和版本；有权威 `CHG` 时可使用稳定身份，只有 `CHG-PENDING-*` 时分配并持久化项目范围身份，记录基准、候选和增量身份，`CHG` 仅作为记录字段或别名。自动派生只适用于 `CHG-PENDING-*`，由基准、候选和增量共同形成确定性项目身份并原子独占创建。相同输入重试只能复用等价归档；同一归档身份下内容不一致必须停止。历史 `Merged` 增量不得再次执行合入。
 2. 预览时将基准、目标上的现行规则和候选内容比较，核对重号、失效引用、遗漏场景和关联规则。不同条目影响同一场景时一并核对。基准变化导致冲突或影响已确认的语义、适用范围或证据时，交回 `dev-req` 确认，并沿 [失效规则](../../dev-orch/references/invalidation-rules.md) 评估重验。保留无冲突的独立范围，但不要自行缩小已授权的合入范围或把部分完成记为全部完成。
-3. 写入前运行 `python dev-spec/scripts/validate_rule_increment.py RULEINC.json GATE.json --evidence EVD-001.json ...`，传入门禁引用的全部 `EVD` JSON。预览时可用 `--preview` 查看增量与门禁的绑定，预览结果仅供审阅。`GATE` 必须为版本化且 `status: Pass`，并且和同一候选、同一规则增量版本、同一条目范围绑定：`rule_increment_ref` 精确等于 `RULEINC-id@version`，`candidate/base/rule_entry_scope` 与增量完全相同。`validation_targets` 与 `target_results[].target_ref` 必须无遗漏、无多余、无重复且按顺序完全一致；每个目标应当有有效的 `Pass`，并引用当前版本化 `EVD`。未授权的 `Fail`、`Blocked`、`Expired`、`NotAssessed`、缺失或过期证据、部分范围及旧基准均阻塞合入；候选、增量或验证范围变化后的旧结论均阻塞合入；基准变化同样阻塞。项目质量政策可以明确授权范围受限的例外。风险接受必须在本次合入校验时仍有效，并且只覆盖其声明的具体目标或未满足条件。`Suggested` 是默认技术通过级别，项目政策可要求 `Confirmed`。
+3. 开发变更在增量 sources 中列全适用的版本化 AC。候选就绪前从已确认提案逐项摘录 `RULEINC.rule_acceptance`，例如 `{"RULE-017@v2":["AC-031@v2"],"RULE-018@v1":["AC-032@v1"]}`。单条增量可以省略映射，此时全部 AC 均归该条。多条增量必须明确每个条目的非空 AC 列表，允许共享，不能在门禁中临时调换。映射变化时重建增量版本，不能改写历史。正式合入前和合入完成复核都要按[合入准备](prepare-bundle.md)核对 GATE.rule_coverage。按条目及验收逐项与真实测试证据关联，业务责任方仍须核实映射语义。存量补录不需要此表。整数 2 与字符串 v2 均引用同一条目版本，禁止重复或冲突操作。
+
+   写入前运行 `python dev-spec/scripts/validate_rule_increment.py RULEINC.json GATE.json --evidence EVD-001.json ...`，传入门禁引用的全部 `EVD` JSON。预览时可用 `--preview` 查看增量与门禁的绑定，预览结果仅供审阅。`GATE` 必须为版本化且 `status: Pass`，并且和同一候选、同一规则增量版本、同一条目范围绑定：`rule_increment_ref` 精确等于 `RULEINC-id@version`，`candidate/base/rule_entry_scope` 与增量完全相同。`validation_targets` 与 `target_results[].target_ref` 必须无遗漏、无多余、无重复且按顺序完全一致；每个目标应当有有效的 `Pass`，并引用当前版本化 `EVD`。未授权的 `Fail`、`Blocked`、`Expired`、`NotAssessed`、缺失或过期证据、部分范围及旧基准均阻塞合入；候选、增量或验证范围变化后的旧结论均阻塞合入；基准变化同样阻塞。项目质量政策可以明确授权范围受限的例外。风险接受必须在本次合入校验时仍有效，并且只覆盖其声明的具体目标或未满足条件。`Suggested` 是默认技术通过级别，项目政策可要求 `Confirmed`。
 4. 通过联合校验后，保留未授权范围和用户已有修改，按同一变更集准备正文、索引与归档。项目有结构校验器时运行项目校验；否则至少核对 ID 唯一、规则与验收引用可定位、最终差异与已批准预览一致。失败或仅部分写入时明确实际状态，从实际差异恢复或重试。状态必须与实际持久化结果一致，不得在归档或影响通知完成前宣称 `Merged` 完成。合入完成复核必须显式传入 `--gate`；归档 `gate_ref` 必须精确解析到该门禁版本，归档 `evidence_refs` 必须与该门禁的证据集合一致且无重复。必须传入门禁引用的全部 `EVD` JSON，按精确 `id@version` 复核其权威结构、`Valid` 状态、候选/环境和新鲜度：
 
    ```text
@@ -95,7 +97,7 @@
 }
 ```
 
-`rule_commit` 必须是规则仓库中真实存在的完整不可变小写提交，不接受 `HEAD`、分支、标签或省略引用。外部权威规则源可替代 `rule_commit` 使用 `external_snapshot: {system, locator, digest}`；二者互斥，`digest` 为 `sha256:` 加 64 位小写十六进制。校验器只检查外部快照声明结构与映射冲突，不读取或认证快照；线上查询必须独立取得快照并验证其内容摘要、范围和发布依据，无法验证时标为未确认。`Confirmed` 映射的 `release_evidence` 必须引用项目发布依据；没有发布依据的后补关联使用 `status: Unconfirmed` 并允许空 `release_evidence`，查询时不得冒充已确认线上口径。同一 `release/channel/scope` 允许完全一致的幂等重复映射；规则提交或外部快照、规则范围、证据或状态不一致时必须停止并交回发布责任方，不能静默覆盖。提交多个映射时运行：
+`rule_commit` 必须是规则仓库中真实存在的完整不可变小写提交，不接受 `HEAD`、分支、标签或省略引用。外部权威规则源可替代 `rule_commit` 使用 `external_snapshot: {system, locator, digest}`；二者互斥，`digest` 为 `sha256:` 加 64 位小写十六进制。校验器只检查外部快照声明结构与映射冲突，不读取或认证快照；线上查询必须独立取得快照并验证其内容摘要、范围和发布依据，无法验证时标为未确认。`Confirmed` 映射的 `release_evidence` 必须引用项目发布依据；没有发布依据的后补关联使用 `status: Unconfirmed` 并允许空 `release_evidence`，查询时不得冒充已确认线上口径。Git 提交须直接指向 commit 对象，不能传入可解引用的标签对象。scope 每项表示独立生效对象的精确标识。同一 release/channel 下任一对象重叠时，规则提交或外部快照、规则范围、发布依据和状态必须一致。别名、层级和通配范围先按项目政策展开为互斥标识，无法确定时报告歧义。相同对象允许完全一致的幂等重复映射；规则提交或外部快照、规则范围、证据或状态不一致时必须停止并交回发布责任方，不能静默覆盖。提交多个映射时运行：
 
 ```text
 python dev-spec/scripts/validate_release_mappings.py .rules/releases/*.json --repository .

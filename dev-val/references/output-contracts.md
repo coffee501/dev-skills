@@ -158,6 +158,8 @@ updated_at: 2026-01-01T00:00:00+08:00
 
 规则变更证据应从实际运行记录核实版本，并在首次保存前逐份核对。以文件目标为例，`EVD.applies_to` 包含 `target`（如 `mes.py`）、`environment` 和 `candidate_version`（与 `RULEINC.candidate.version` 完全相同）。不要只写在 EVD 顶层。结构化目标保留原始定位和版本字段。核对每份证据的运行引用、时效和环境，再将增量、门禁与全部证据传给 `validate_rule_increment.py`。缺失或不一致时先查原始记录，必要时重跑。
 
+用于开发变更合入的 GATE 在最终校验时还须提供 `rule_coverage`，每行包含版本化的 `rule_ref/ac_ref/test_ref/target_ref`，分别对应规则条目、验收、测试用例和验证目标。按增量中的 rule_acceptance 对应关系逐条核实确认记录和测试设计，覆盖增量中全部条目及其 sources 中的全部适用 AC。对应目标的同一份证据须同时引用该 AC 和 TC。授权例外仍需证据，不能替代覆盖。普通验证、存量补录和预览不强制此表。
+
 当门禁用于规则库合入时，`GATE` 必须额外给出 `rule_increment_ref`、`candidate`、`base` 和 `rule_entry_scope`。`rule_version` 始终表示门禁政策版本，不能替代业务规则或规则增量版本。`rule_increment_ref` 精确指向 `RULEINC-id@version`；后三个字段必须与 `dev-spec` 的增量逐字段、逐对象、按顺序一致。绑定只证明门禁声称覆盖同一对象，不能替代 `dev-spec` 的联合校验、证据实际状态或责任方确认。
 
 8.0 `GATE` 必须包含 `confirmation_record`。`Suggested` 时该字段固定为 `null`；`Confirmed` 时必须为对象，并包含非空的 `confirmed_by`、带时区的 `confirmed_at`、非空 `scope` 以及非空 `basis` 引用列表。只有确认级别和确认记录同时满足约束时，才能表达正式确认；不得仅把字符串从 `Suggested` 改为 `Confirmed`。

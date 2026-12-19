@@ -14,6 +14,54 @@ class RuleCoordinationTests(unittest.TestCase):
             role: dict(candidate="git:a", scope="orders", impact="Unchanged", basis=basis)
             for role, basis in [("dev-req", "REQ-1"), ("dev-impl", "diff:a"), ("dev-cr", "REV-1")]
         })
+        self.data["reconciliation"] = dict(
+            candidate="git:a", scope="orders", basis="CTX-1@v1",
+            rules=["RULE-1@v1"], behaviors=["refund:standard"],
+            checks=[dict(rule="RULE-1@v1", behavior="refund:standard",
+                         existing_rule_assessment="Aligned", basis="TC-1@v1")],
+        )
+
+    def test_unchanged_does_not_hide_historical_omissions(self):
+        check = self.data["reconciliation"]
+        check["behaviors"].append("refund:vip")
+        self.assertIn("reconciliation", pending(self.data))
+        finding = dict(behavior="refund:vip", existing_rule_assessment="Missing",
+                       basis="config:vip", affects_current=False)
+        check["checks"].append(finding)
+        self.assertTrue(pending(self.data))
+        finding.update(owner="dev-req", follow_up="HOF-1")
+        self.assertEqual(pending(self.data), [])
+        finding["affects_current"] = True
+        self.assertIn("reconciliation", pending(self.data))
+
+    def test_unmapped_rule_or_stale_comparison_blocks(self):
+        check = self.data["reconciliation"]
+        for key, value in (("rules", ["RULE-1@v1", "RULE-2@v1"]),
+                           ("candidate", "git:old"), ("checks", []), ("scope", "other"),
+                           ("behaviors", [None]), ("rules", [])):
+            with self.subTest(key=key):
+                self.assertTrue(pending(dict(self.data, reconciliation=dict(check, **{key: value}))))
+        del self.data["reconciliation"]
+        self.assertTrue(pending(self.data))
+
+    def test_one_path_cannot_be_matched_and_missing(self):
+        checks = self.data["reconciliation"]["checks"]
+        checks.append(dict(behavior="refund:standard", existing_rule_assessment="Missing",
+                           basis="config:vip", affects_current=False,
+                           owner="dev-req", follow_up="HOF-1"))
+        for order in (checks, checks[::-1]):
+            self.data["reconciliation"]["checks"] = order
+            self.assertIn("reconciliation", pending(self.data))
+
+    def test_conflicts_and_unverified_paths(self):
+        check = self.data["reconciliation"]
+        for status in ("Drifted", "Unknown", "Obsolete", "Missing", "invalid"):
+            check["checks"][0].update(existing_rule_assessment=status, affects_current=True)
+            self.assertTrue(pending(self.data))
+        check.update(rules=[], behaviors=[], checks=[])
+        self.assertTrue(pending(self.data))
+        check["not_applicable"] = "build tooling only"
+        self.assertEqual(pending(self.data), [])
 
     def test_technical_change_needs_positive_evidence(self):
         self.assertEqual(pending(self.data), [])

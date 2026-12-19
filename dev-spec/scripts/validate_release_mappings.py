@@ -109,18 +109,10 @@ def _mapping_errors(document: Any) -> list[str]:
     return errors
 
 
-def _key(document: dict[str, Any]) -> tuple[str, str, tuple[str, ...]]:
-    return (
-        str(document.get("release")),
-        str(document.get("channel")),
-        tuple(sorted(document.get("scope", []))),
-    )
-
-
 def _git_commit_exists(repository: Path, commit: str) -> tuple[bool, str | None]:
     try:
         result = subprocess.run(
-            ["git", "-C", str(repository), "cat-file", "-e", f"{commit}^{{commit}}"],
+            ["git", "-C", str(repository), "cat-file", "-t", commit],
             capture_output=True,
             text=True,
             check=False,
@@ -128,7 +120,9 @@ def _git_commit_exists(repository: Path, commit: str) -> tuple[bool, str | None]
     except OSError as exc:
         return False, f"unable to execute git: {exc}"
     if result.returncode != 0:
-        return False, (result.stderr or result.stdout).strip() or "commit does not exist"
+        return False, "object does not exist or is inaccessible: " + result.stderr.strip()
+    if result.stdout.strip() != "commit":
+        return False, f"expected commit object, found {result.stdout.strip()}"
     return True, None
 
 
@@ -145,26 +139,21 @@ def validate_mappings(
         errors.extend(f"mapping[{index}]: {error}" for error in mapping_errors)
         if isinstance(mapping, dict) and not mapping_errors:
             valid.append(mapping)
-    by_key: dict[tuple[str, str, tuple[str, ...]], list[dict[str, Any]]] = {}
+    by_key: dict[tuple[str, str, str], dict[str, Any]] = {}
     for mapping in valid:
-        by_key.setdefault(_key(mapping), []).append(mapping)
-    for key, group in by_key.items():
-        canonical: dict[str, Any] | None = None
-        for mapping in group:
-            if canonical is None:
-                canonical = mapping
+        for member in mapping["scope"]:
+            key = (mapping["release"], mapping["channel"], member)
+            canonical = by_key.setdefault(key, mapping)
+            if canonical is mapping:
                 continue
             if (
                 mapping.get("rule_commit") != canonical.get("rule_commit")
                 or mapping.get("external_snapshot") != canonical.get("external_snapshot")
-                or set(mapping.get("rule_scope", [])) != set(canonical.get("rule_scope", []))
-                or set(mapping.get("release_evidence", [])) != set(canonical.get("release_evidence", []))
-                or mapping.get("status") != canonical.get("status")
+                or set(mapping["rule_scope"]) != set(canonical["rule_scope"])
+                or set(mapping["release_evidence"]) != set(canonical["release_evidence"])
+                or mapping["status"] != canonical["status"]
             ):
-                errors.append(
-                    "release mapping conflicts for release/channel/scope "
-                    + f"{key[0]}/{key[1]}/{','.join(key[2])}"
-                )
+                errors.append("release mapping conflicts for release/channel/scope " + "/".join(key))
     if check_commits:
         checked: set[str] = set()
         for mapping in valid:
@@ -174,7 +163,7 @@ def validate_mappings(
             checked.add(commit)
             exists, detail = _git_commit_exists(repository, commit)
             if not exists:
-                errors.append(f"rule_commit {commit} does not exist in {repository}: {detail}")
+                errors.append(f"invalid rule_commit {commit} in {repository}: {detail}")
     return errors
 
 

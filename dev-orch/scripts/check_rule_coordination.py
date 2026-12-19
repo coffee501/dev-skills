@@ -53,6 +53,53 @@ def changed_gaps(data, steps, current):
     return gaps
 
 
+def reconciled(record):
+    """Compare independently collected inventories, including paths with no rule."""
+    catalog, behaviors, checks = (record.get(k) for k in ("rules", "behaviors", "checks"))
+    for items in (catalog, behaviors):
+        if not isinstance(items, list) or not all(map(present, items)) or len(items) != len(set(items)):
+            return False
+    if not isinstance(checks, list):
+        return False
+    if not catalog and not behaviors:
+        return not checks and present(record.get("not_applicable"))
+    if "not_applicable" in record:
+        return False
+    matched_rules, matched_behaviors = set(), set()
+    path_status = {}
+    for row in checks:
+        if not isinstance(row, dict) or not present(row.get("basis")):
+            return False
+        rule, behavior = row.get("rule"), row.get("behavior")
+        status = row.get("existing_rule_assessment")
+        if rule is not None:
+            if not present(rule):
+                return False
+            matched_rules.add(rule)
+        if behavior is not None:
+            if not present(behavior):
+                return False
+            matched_behaviors.add(behavior)
+        if not (rule or behavior):
+            return False
+        if behavior and path_status.setdefault(behavior, status == "Missing") != (status == "Missing"):
+            return False
+        if status in ("Aligned", "Drifted") and not (rule and behavior):
+            return False
+        if status == "Aligned":
+            continue
+        if status == "Missing" and rule is not None:
+            return False
+        if status == "Obsolete" and rule is None:
+            return False
+        if status not in ("Missing", "Drifted", "Obsolete", "Unknown"):
+            return False
+        if row.get("affects_current") is not False or not all(
+                present(row.get(k)) for k in ("owner", "follow_up")):
+            return False
+    return matched_rules == set(catalog) and matched_behaviors == set(behaviors)
+
+
 def pending(data):
     if not isinstance(data, dict):
         return ["context"]
@@ -77,13 +124,21 @@ def pending(data):
     impacts = {assessments[r]["impact"] for r in roles}
     if len(impacts) > 1:
         return list(roles)
+    record = data.get("reconciliation")
+    gaps = [] if current(record) and reconciled(record) else ["reconciliation"]
     steps = ("proposal", "binding", "merge", "propagation")
     if impacts == {"Unchanged"}:
-        return ["reconcile"] if any(k in data for k in steps) else []
-    return changed_gaps(data, steps, current)
+        return gaps + (["reconcile"] if any(k in data for k in steps) else [])
+    return gaps + changed_gaps(data, steps, current)
 
 
 if __name__ == "__main__":
-    gaps = pending(json.load(sys.stdin))
-    print(json.dumps({"pending": gaps}))
+    data = json.load(sys.stdin)
+    gaps = pending(data)
+    result = {"pending": gaps}
+    record = data.get("reconciliation") if isinstance(data, dict) else None
+    if isinstance(record, dict) and isinstance(record.get("checks"), list):
+        result["follow_ups"] = [row for row in record["checks"] if isinstance(row, dict)
+                               and row.get("existing_rule_assessment") != "Aligned"]
+    print(json.dumps(result))
     sys.exit(1 if gaps else 0)

@@ -67,6 +67,12 @@ class BundleTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "target mismatch"):
             prepare(self.inc, self.draft)
 
+    def test_unrelated_ac_blocks_bundle_but_not_ready(self):
+        ready_increment(self.inc)
+        self.draft["evidence"][0]["expected_sources"] = ["AC-999@v1"]
+        with self.assertRaisesRegex(ValueError, "rule_coverage"):
+            prepare(self.inc, self.draft)
+
     def test_first_output(self):
         docs = prepare(self.inc, self.draft)
         ev = docs["evidence-1.json"]

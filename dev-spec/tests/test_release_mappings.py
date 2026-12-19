@@ -124,6 +124,19 @@ class ReleaseMappingTests(unittest.TestCase):
                 )
                 self.assertTrue(any("conflicts" in error for error in errors), errors)
 
+    def test_conflicts_checked_per_scope_member(self):
+        first = dict(self.mapping(), scope=["east", "west"])
+        overlap = dict(first, scope=["east", "south"])
+        validate = self.validator.validate_mappings
+        self.assertEqual(validate([first, overlap], ROOT, check_commits=False), [])
+        conflict = dict(overlap, rule_scope=["RULE-017@v2"])
+        for other in (dict(conflict, scope=["south"]), dict(conflict, channel="beta"),
+                      dict(conflict, release="release-v2")):
+            self.assertEqual(validate([first, other], ROOT, check_commits=False), [])
+        for pair in ([first, conflict], [conflict, first]):
+            errors = validate(pair, ROOT, check_commits=False)
+            self.assertTrue(any("conflicts" in e and "stable/east" in e for e in errors), errors)
+
     def test_confirmed_mapping_requires_evidence_and_unconfirmed_allows_empty(self):
         confirmed = self.mapping()
         confirmed["release_evidence"] = []
@@ -178,6 +191,10 @@ class ReleaseMappingTests(unittest.TestCase):
             self.validator.validate_mappings([self.mapping(commit)], repository),
             [],
         )
+        subprocess.run(["git", "tag", "-a", "release", "-m", "test"], cwd=repository, check=True)
+        tag = subprocess.check_output(["git", "rev-parse", "refs/tags/release"], cwd=repository, text=True).strip()
+        errors = self.validator.validate_mappings([self.mapping(tag)], repository)
+        self.assertTrue(any("tag" in error for error in errors), errors)
         mapping = self.mapping(commit)
         write = self.validator.write_mapping
         dest = write(repository, "release-v1", mapping)

@@ -65,6 +65,8 @@ class RuleIncrementBehaviorTests(unittest.TestCase):
             "rule_increment_ref": "RULEINC-001@v1",
             "candidate": {"id": "build-001", "version": "candidate-v1"},
             "base": {"repository": "example/project", "commit": "a" * 40, "rule_library_version": "rules-v3"},
+            "rule_coverage": [dict(rule_ref="RULE-017@v2", ac_ref="AC-031@v2",
+                                   test_ref="TC-001@v1", target_ref="VAL-001@v1")],
             "rule_entry_scope": [{"rule_id": "RULE-017", "version": 2, "operation": "modify"}],
             "validation_targets": ["VAL-001@v1"],
             "run_refs": ["RUN-001@v1"],
@@ -183,6 +185,56 @@ class RuleIncrementBehaviorTests(unittest.TestCase):
         duplicate = copy.deepcopy(self.increment())
         duplicate["entry_scope"].append(copy.deepcopy(duplicate["entry_scope"][0]))
         self.assertRejected(duplicate, self.gate(), "duplicates")
+
+    def test_canonical_version_collision(self):
+        inc = self.increment()
+        inc["entry_scope"].append(dict(rule_id="RULE-017", version="v2", operation="remove"))
+        self.assertIn("duplicates", " ".join(self.validator.validate_increment(inc)))
+
+    def test_unversioned_criterion_cannot_disappear_from_coverage(self):
+        inc = self.increment()
+        inc["sources"].append("AC-999")
+        self.assertIn("versioned", " ".join(self.validator.validate_increment(inc)))
+
+    def test_exact_rule_coverage(self):
+        inc, gate, ev = self.increment(), self.gate(), self.evidence()
+        ev["validity"]["freshness_until"] = "2099-01-01T00:00:00+08:00"
+        paths = self.write_evidence(self.temporary_directory(), ev)
+        inc["entry_scope"].append(dict(rule_id="RULE-018", version=1, operation="remove"))
+        inc["confirmation"]["scope"].append("RULE-018")
+        gate["rule_entry_scope"] = inc["entry_scope"]
+        self.assertIn("rule_acceptance", " ".join(self.validator.validate_increment(inc)))
+        row = dict(gate["rule_coverage"][0], rule_ref="RULE-018@v1")
+        self.assertIn("rule_acceptance", " ".join(self.validator.validate(inc, gate, paths)))
+        inc["rule_acceptance"] = {"RULE-017@v2": ["AC-031@v2"], "RULE-018@v1": ["AC-031@v2"]}
+        self.assertIn("RULE-018@v1", " ".join(self.validator.validate(inc, gate, paths)))
+        gate["rule_coverage"].append(row)
+        self.assertEqual(self.validator.validate(inc, gate, paths), [])
+        for key, value in (("test_ref","TC-999@v1"), ("ac_ref","AC-999@v1"),
+                           ("target_ref","VAL-999@v1"), ("rule_ref","RULE-018@v2")):
+            gate["rule_coverage"][1] = dict(row, **{key:value})
+            self.assertTrue(self.validator.validate(inc, gate, paths), key)
+        gate["rule_coverage"][1] = row
+        ev["expected_sources"] = ["AC-999@v1"]
+        self.assertTrue(self.validator.validate(inc, gate, self.write_evidence(paths[0].parent, ev)))
+
+    def test_swapping_criteria_between_rules_is_not_coverage(self):
+        inc, gate, ev = self.increment(), self.gate(), self.evidence()
+        inc["entry_scope"].append(dict(rule_id="RULE-018", version=1, operation="remove"))
+        inc["confirmation"]["scope"].append("RULE-018")
+        inc["sources"].append("AC-032@v1")
+        inc["rule_acceptance"] = {"RULE-017@v2": ["AC-031@v2"], "RULE-018@v1": ["AC-032@v1"]}
+        gate["rule_entry_scope"] = inc["entry_scope"]
+        gate["rule_coverage"].append(dict(gate["rule_coverage"][0], rule_ref="RULE-018@v1",
+                                          ac_ref="AC-032@v1"))
+        ev["validity"]["freshness_until"] = "2099-01-01T00:00:00+08:00"
+        ev["expected_sources"].append("AC-032@v1")
+        ev["sources"].append("AC-032@v1")
+        paths = self.write_evidence(self.temporary_directory(), ev)
+        self.assertEqual(self.validator.validate(inc, gate, paths), [])
+        a, b = gate["rule_coverage"]
+        a["ac_ref"], b["ac_ref"] = b["ac_ref"], a["ac_ref"]
+        self.assertTrue(self.validator.validate(inc, gate, paths))
 
     def test_merge_requires_ready_and_confirmed_increment(self):
         for status in ("Draft", "Blocked", "MergeConflict", "Superseded"):

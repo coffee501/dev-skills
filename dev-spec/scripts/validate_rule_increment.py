@@ -72,6 +72,10 @@ def _base(value: Any) -> bool:
         and GIT_COMMIT.fullmatch(str(value.get("commit", ""))) is not None
     )
 
+def _version_ref(version: Any) -> str:
+    return f"v{version}" if isinstance(version, int) and not isinstance(version, bool) else str(version)
+
+
 def _scope(value: Any, label: str = "entry_scope") -> list[str]:
     errors: list[str] = []
     if not isinstance(value, list) or not value:
@@ -90,7 +94,7 @@ def _scope(value: Any, label: str = "entry_scope") -> list[str]:
             errors.append(f"{item_label}.version must identify a non-zero entry version")
         if not _text(item.get("operation")) or item["operation"] not in OPERATIONS:
             errors.append(f"{item_label}.operation must be one of add, modify, remove, rename")
-        key = (str(item.get("rule_id")), str(item.get("version")))
+        key = (str(item.get("rule_id")), _version_ref(item.get("version")))
         if key in seen:
             errors.append(f"{item_label} duplicates rule_id/version {key[0]}@{key[1]}")
         seen.add(key)
@@ -169,7 +173,9 @@ def _increment_errors(document: Any) -> list[str]:
         for index, source in enumerate(document["sources"]):
             if not _text(source):
                 errors.append(f"sources[{index}] must be a non-empty reference")
-            elif not EXACT_SCOPE_REF.fullmatch(source):
+            elif not EXACT_SCOPE_REF.fullmatch(source) or (
+                not baseline and source.startswith("AC-") and not BASELINE_REF.fullmatch(source)
+            ):
                 errors.append(f"sources[{index}] must be a versioned source reference")
     scope = _applies_to(document)
     if not all(_scope_identity(scope.get(field)) for field in ("target", "environment")):
@@ -206,6 +212,8 @@ def _increment_errors(document: Any) -> list[str]:
             errors.append("archive_identity.id must be a stable path-safe identity")
         if not _version(archive.get("version")):
             errors.append("archive_identity.version must be non-zero")
+    if not baseline and document.get("status") in ("ReadyForMerge", "Merged") and not _acceptance_pairs(document):
+        errors.append("rule_acceptance must cover each rule and all versioned AC sources")
     entry_scope = document.get("entry_scope")
     confirmation_scope = confirmation.get("scope") if isinstance(confirmation, dict) else None
     if isinstance(entry_scope, list) and isinstance(confirmation_scope, list):
@@ -251,7 +259,7 @@ def _binding_errors(
 ) -> list[str]:
     errors: list[str] = []
     raw_version = increment.get("version")
-    version_ref = ("v" + str(raw_version)) if isinstance(raw_version, int) and not isinstance(raw_version, bool) else str(raw_version)
+    version_ref = _version_ref(raw_version)
     increment_ref = str(increment.get("id")) + "@" + version_ref
     if gate.get("rule_increment_ref") != increment_ref:
         errors.append("gate rule_increment_ref does not match increment id/version")
@@ -307,6 +315,63 @@ def _candidate_version_matches(value: Any, candidate: dict[str, Any], target: An
     )
 
 
+def _list(value):
+    return value if isinstance(value, list) else []
+
+
+def _acceptance_pairs(increment):
+    """Resolve required pairs from the confirmed increment, independently of the gate."""
+    entries = {f"{item.get('rule_id')}@{_version_ref(item.get('version'))}"
+               for item in _list(increment.get("entry_scope")) if isinstance(item, dict)}
+    criteria = {ref for ref in _list(increment.get("sources"))
+                if isinstance(ref, str) and ref.startswith("AC-") and BASELINE_REF.fullmatch(ref)}
+    if len(entries) == 1 and "rule_acceptance" not in increment:
+        return {(rule, ac) for rule in entries for ac in criteria}
+    mapping = increment.get("rule_acceptance")
+    if not isinstance(mapping, dict) or set(mapping) != entries:
+        return set()
+    pairs = set()
+    for rule, refs in mapping.items():
+        if not _list(refs) or any(not _text(ac) or ac not in criteria for ac in refs):
+            return set()
+        pairs.update((rule, ac) for ac in refs)
+    return pairs if {ac for _, ac in pairs} == criteria else set()
+
+
+def _coverage_errors(increment, gate, documents):
+    required = _acceptance_pairs(increment)
+    if not required:
+        return []  # Invalid acceptance mapping already reported by validate_increment.
+    rows = _list(gate.get("rule_coverage"))
+    if not rows:
+        return ["gate rule_coverage must trace each changed rule to evidence"]
+    # dev-val separately enforces Pass or a current, target-scoped risk acceptance.
+    results = {item["target_ref"]: _list(item.get("evidence_refs"))
+               for item in _list(gate.get("target_results"))
+               if isinstance(item, dict) and _text(item.get("target_ref"))
+               and item["target_ref"] in _list(gate.get("validation_targets"))}
+    errors = []
+    covered = set()
+    for index, row in enumerate(rows):
+        if not isinstance(row, dict) or not all(_text(row.get(key)) for key in
+                ("rule_ref", "ac_ref", "test_ref", "target_ref")):
+            errors.append(f"invalid rule_coverage[{index}]")
+            continue
+        rule, ac, test, target = (row[k] for k in ("rule_ref", "ac_ref", "test_ref", "target_ref"))
+        if (rule, ac) not in required or not test.startswith("TC-") or not BASELINE_REF.fullmatch(test):
+            errors.append(f"rule_coverage[{index}] must use an applicable rule, AC and versioned TC")
+            continue
+        if not any(ac in _list(ev.get("expected_sources")) and test in _list(ev.get("test_refs"))
+                   for ref in results.get(target, []) if _text(ref)
+                   for ev in [documents.get(ref, {})]):
+            errors.append(f"rule_coverage[{index}] missing target evidence for {rule}/{ac}/{test}/{target}")
+            continue
+        covered.add((rule, ac))
+    for rule, ac in sorted(required - covered):
+        errors.append(f"rule_coverage missing {rule}/{ac}")
+    return errors
+
+
 def _evidence_errors(
     increment: dict[str, Any],
     gate: dict[str, Any],
@@ -333,6 +398,7 @@ def _evidence_errors(
 
     gate_refs = gate.get("evidence_refs")
     referenced = {ref for ref in gate_refs if isinstance(ref, str)} if isinstance(gate_refs, list) else set()
+    errors.extend(_coverage_errors(increment, gate, {k: documents[k] for k in referenced & documents.keys()}))
     missing = sorted(referenced - documents.keys())
     if missing:
         errors.append("missing evidence documents: " + ", ".join(missing))

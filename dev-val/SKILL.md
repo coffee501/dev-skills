@@ -5,6 +5,8 @@ description: "执行批准的后端与集成测试，治理证据、失败分类
 
 # Dev VAL
 
+涉及废止时参照[存量规则核对](../dev-orch/references/rule-reconciliation.md)，逐个退出场景验证旧行为停止、替代行为和历史兼容；规则合入按输出契约核对 rule_coverage。
+
 直接调用也适用。按[业务规则影响判定](../dev-orch/references/rule-impact.md)核对当前候选、实际差异、判定依据与适用的 dev-cr 独立评审结论。Unchanged 需有无变化依据，Disabled 需有明确项目政策。缺少判定或结论冲突按 Unknown 补证，遗漏规则交回 dev-req。缺少必需评审或规则缺口未解决时阻塞合入，普通验证结果仍可交付，分别报告验证与规则维护状态，不得宣称整体交付完成。
 
 Changed 时出具门禁前自动调用 dev-spec 核对候选绑定。拟用于合入的 Git 测试在运行前由 dev-spec 核对输入并返回运行上下文，单技能受限时交 dev-orch 分派。绑定失败只阻塞规则合入，不得事后补造运行依据。按输出契约核对 rule_increment_ref、candidate、base、rule_entry_scope，当前有效的 Pass 且前述条件满足后自动调用 dev-spec 执行验证后合入，传入精确门禁和全部证据，报告实际结果。只读任务只预览。

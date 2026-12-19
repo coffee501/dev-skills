@@ -107,6 +107,8 @@ class RuleMergeTests(unittest.TestCase):
             "rule_increment_ref": "RULEINC-001@v1",
             "candidate": {"id": "build-001", "version": "candidate-v1"},
             "base": {"repository": "example/project", "commit": "a" * 40, "rule_library_version": "rules-v3"},
+            "rule_coverage": [dict(rule_ref="RULE-017@v2", ac_ref="AC-031@v2",
+                                   test_ref="TC-001@v1", target_ref="VAL-001@v1")],
             "rule_entry_scope": [{"rule_id": "RULE-017", "version": 2, "operation": "modify"}],
             "validation_targets": ["VAL-001@v1"],
             "run_refs": ["RUN-001@v1"],
@@ -169,6 +171,8 @@ class RuleMergeTests(unittest.TestCase):
             item["applies_to"]["target"] = "mes.py"
         inc["entry_scope"].append({"rule_id": "RULE-018", "version": "1.3", "operation": "add"})
         inc["confirmation"]["scope"].append("RULE-018")
+        inc["rule_acceptance"] = {"RULE-017@v2": ["AC-031@v2"], "RULE-018@1.3": ["AC-031@v2"]}
+        gate["rule_coverage"].append(dict(gate["rule_coverage"][0], rule_ref="RULE-018@1.3"))
         gate["rule_entry_scope"] = archive["entry_scope"] = inc["entry_scope"]
         impact.update(invalidated=[], preserved_behavior=["Other capabilities unchanged"])
         path = self.evidence_path()

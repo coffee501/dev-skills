@@ -1,5 +1,7 @@
 # 首次生成规则变更合入材料
 
+执行 --ready 前按[增量契约](rule-library.md)核对全部版本化 AC 来源。多条开发增量须从提案带入 rule_acceptance。旧候选缺此映射时按确认依据创建新版本并重核绑定。存量补录不使用本流程。
+
 候选绑定时，在确认依据和适用范围已核实后，用 dev-spec 的 `python scripts/prepare_rule_bundle.py --ready 已确认草稿.json increment.json` 生成新版本。草稿按 RULEINC 契约写 Draft，保留真实 confirmed_at，工具最后生成 updated_at。confirmation.scope 只列已确认的稳定编号（如 RULE-001、PLAN-MES@v1），逐项覆盖 entry_scope 中的 rule_id；描述文字放在范围说明中。不要自行扩展确认范围或覆盖既有文件。
 
 从 dev-spec 根目录定位脚本。使用绝对路径运行 `python scripts/prepare_rule_bundle.py increment.json draft.json 新输出目录`。传入已确认的 ReadyForMerge 规则变更和原始运行事实。仅用于准备合入，不用于存量补录、只读查询或把未通过的验证改成通过。
@@ -11,6 +13,7 @@ draft.json 包含以下五个必需键。可另传顶层 `downstream_refs`，例
 - `plan` 取执行前确认的计划及逐目标核对结果。例如 `{"basis":["PLAN-001@v1"],"required":["VAL-001@v1"],"excluded":["真实设备联调"],"unverified":[]}`。required 是所有适用验证目标，unverified 是范围内未覆盖项。范围不明时停止，不能事后排除。
 - `runs` 逐个摘录原始 RUN，按精确引用索引。例如 `{"RUN-001@v1":{"candidate":{"id":"build-001","version":"实际完整提交号"},"target":"mes.py","environment":"test"}}`。先核实运行时提交和文件，不可从待合入增量倒填旧证据。
 - `evidence` 为本次新生成的 EVD 对象数组，按 dev-val 输出契约提供实际观察、原始日志路径、有效期、run_ref、test_refs 和 expected_sources。可省略 sources 和 applies_to，工具合并来源、剔除空白行并绑定候选版本。保留原始日志。
+- `gate.rule_coverage` 逐行摘录已确认的规则与验收关系及测试设计，示例为 `[{"rule_ref":"RULE-017@v2","ac_ref":"AC-031@v2","test_ref":"TC-001@v1","target_ref":"VAL-001@v1"}]`。每个增量条目和增量 sources 中每个适用的版本化 AC 均须覆盖。每行的目标结果必须引用同一份同时包含该 AC（expected_sources）和 TC（test_refs）的有效 EVD。允许有依据地共用测试。工具不按条目数量猜测对应关系，缺失时返回设计或验证补证。
 - `gate` 按 dev-val 输出契约提供完整门禁草稿，须有实际结论、reason、risks、逐目标结果、执行统计和证据引用。工具从计划及增量写入 validation_targets、unverified_scope、rule_increment_ref、rule_entry_scope、candidate 和 base，并将依据与排除项追加到理由。不得虚构风险接受。
 - `impact` 按规则库契约提供 Prepared HOF 草稿，省略 inputs 和 sources，由工具按条目版本生成。必填 impact_assessment，含 status、非空 scope 和 basis。未知影响用 Unknown，禁止猜测无影响。列出 known_consumers 和 unknown_consumer_boundaries。顶层 downstream_refs 只列真实下游产物编号，省略 impact.invalidated 由工具生成。只有文字线索时用 Unknown，线索写入 unresolved 和未知边界。
 

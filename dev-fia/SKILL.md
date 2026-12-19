@@ -5,6 +5,8 @@ description: "将后端契约转化为场景化的前端接口对接指引。"
 
 # Dev FIA
 
+按[存量规则核对](../dev-orch/references/rule-reconciliation.md)比对消费场景中用户可见的资格、状态、错误和废止后的兼容行为。差异附契约版本、受影响客户端及证据，交 dev-ctx 核实事实或 dev-req 确认语义，不从页面表现推定后端规则。
+
 将后端 API、事件和数据契约翻译为前端能够直接用于开发、联调和版本协作的接口对接文档。最终产物是 `FIA`（Frontend Interface Alignment），OpenAPI、AsyncAPI、Proto、GraphQL SDL、JSON Schema 或实现证据只是输入和支撑制品。
 
 ## 接入 Dev 生命周期
