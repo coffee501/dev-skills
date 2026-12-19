@@ -279,6 +279,10 @@ class SuiteContractTests(unittest.TestCase):
         validation["design_refs"] = ["DVAL-002@v1"]
         errors = self.lifecycle_validator.validate_artifact(view)
         self.assertTrue(any("same DVAL" in error for error in errors))
+        probe["design_refs"] = ["DVAL-001@v1", "DEC-X"]
+        validation["design_refs"] = ["DVAL-001@v2", "DEC-X"]
+        errors = self.lifecycle_validator.validate_artifact(view)
+        self.assertTrue(any("same DVAL" in error for error in errors))
         validation["design_refs"] = ["DVAL-001@v1"]
 
         probe["design_refs"] = ["DVAL-001"]

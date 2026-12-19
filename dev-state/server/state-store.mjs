@@ -250,7 +250,8 @@ function validateLifecycleRoute(payload) {
       const matches = route.some((candidate) =>
         candidate.route_kind === "design-validation" && candidate.applicability === "Applicable"
         && ancestors(candidate.node_id).has(node.node_id)
-        && node.design_refs.some((ref) => candidate.design_refs.includes(ref)));
+        && node.design_refs.some((ref) =>
+          typeof ref === "string" && dvalRef.test(ref) && candidate.design_refs.includes(ref)));
       if (!matches) fail("design-probe must lead to matching G3 design-validation");
     }
     if (node.skill === "dev-impl" && node.route_kind !== "design-probe") {

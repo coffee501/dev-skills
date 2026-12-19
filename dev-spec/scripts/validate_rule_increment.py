@@ -88,13 +88,18 @@ def _scope(value: Any, label: str = "entry_scope") -> list[str]:
             errors.append(f"{item_label}.rule_id must be a RULE identifier")
         if not _version(item.get("version")):
             errors.append(f"{item_label}.version must identify a non-zero entry version")
-        if item.get("operation") not in OPERATIONS:
+        if not _text(item.get("operation")) or item["operation"] not in OPERATIONS:
             errors.append(f"{item_label}.operation must be one of add, modify, remove, rename")
         key = (str(item.get("rule_id")), str(item.get("version")))
         if key in seen:
             errors.append(f"{item_label} duplicates rule_id/version {key[0]}@{key[1]}")
         seen.add(key)
     return errors
+
+def valid_rule_scope(base: Any, entries: Any) -> bool:
+    """Validate the immutable baseline and ordered rule entries in a handoff."""
+    return _base(base) and not _scope(entries)
+
 
 def _refs(value: Any, label: str, pattern: re.Pattern[str] | None = None) -> list[str]:
     errors: list[str] = []

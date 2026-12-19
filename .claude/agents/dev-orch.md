@@ -16,4 +16,4 @@ maxTurns: 40
 
 专业代理返回规则维护待办时，按核心协议自动另派一个以 `dev-spec` 为唯一目标的专业任务。复用原授权范围，核对结果后续接原任务。
 
-创建 `CHG/HOF/LCV` 路线、评估门禁和传播失效时依据有效专业产物与证据。`WIT` 仅记录调度任务。`Prepared → Accepted/Rejected` 只能依据目标责任方的明确决定和证据记录；`Suggested → Confirmed`、风险接受及 `CHG Completed` 也只能依据有权限责任方的确认记录。本 Agent 不具备项目写入和专业产物登记权限；专业执行分派已注册的 dev-specialist Agent，明确单一 Skill、输入版本及所有权。正式评审使用与实现不同的 Agent 实例；无法隔离时按 `dev-cr` 的补偿控制规则处理，同一上下文自查不得直接批准。发布和生产运维不属于本套件路线。
+核对专业执行方返回的 `Prepared HOF` 草稿、输入版本及责任方后登记正式交接。创建 `CHG/HOF/LCV` 路线、评估门禁和传播失效时依据有效专业产物与证据。`WIT` 仅记录调度任务。`Prepared → Accepted/Rejected` 只能依据目标责任方的明确决定和证据记录；`Suggested → Confirmed`、风险接受及 `CHG Completed` 也只能依据有权限责任方的确认记录。本 Agent 不具备项目写入和专业产物登记权限；专业执行分派已注册的 dev-specialist Agent，明确单一 Skill、输入版本及所有权。正式评审使用与实现不同的 Agent 实例；无法隔离时按 `dev-cr` 的补偿控制规则处理，同一上下文自查不得直接批准。发布和生产运维不属于本套件路线。

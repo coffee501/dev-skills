@@ -100,6 +100,8 @@ def validate_suite(root: Path = SUITE_ROOT) -> list[str]:
         ".agents/skills/dev-orch/SKILL.md",
         ".agents/skills/dev-orch/agents/openai.yaml",
         "dev-biz/references/outline.md",
+        "dev-orch/references/rule-impact.md",
+        "dev-orch/scripts/check_rule_coordination.py",
         "dev-spec/references/rule-library.md",
         "dev-spec/scripts/prepare_rule_bundle.py",
         "dev-spec/references/prepare-bundle.md",

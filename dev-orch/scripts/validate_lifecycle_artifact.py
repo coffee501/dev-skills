@@ -16,6 +16,7 @@ ROUTE_SKILLS = {
     "dev-ctx", "dev-req", "dev-hld", "dev-lld", "dev-fia", "dev-impl", "dev-cr", "dev-test", "dev-val",
 }
 ROUTE_STAGES = {"G0", "G1", "G2", "G3", "G4", "G5"}
+DVAL_REF = re.compile(r"DVAL-[A-Za-z0-9._:-]+@v[1-9][0-9]*")
 COMMON = {
     "protocol_version", "id", "type", "change", "version", "status", "owner",
     "sources", "applies_to", "risks", "evidence", "updated_at",
@@ -196,7 +197,7 @@ def validate_artifact(document: Any) -> list[str]:
                             errors.append(f"route[{index}] {route_kind} must only output {', '.join(expected_outputs)}")
                         design_refs = node.get("design_refs")
                         if not isinstance(design_refs, list) or not any(
-                            isinstance(ref, str) and re.fullmatch(r"DVAL-[A-Za-z0-9._:-]+@v[1-9][0-9]*", ref)
+                            isinstance(ref, str) and DVAL_REF.fullmatch(ref)
                             for ref in design_refs
                         ):
                             errors.append(f"route[{index}] {route_kind} requires a versioned DVAL design_ref")
@@ -318,7 +319,7 @@ def validate_artifact(document: Any) -> list[str]:
                 for probe_id in design_probes:
                     probe_refs = {
                         ref for ref in route_details[probe_id].get("design_refs", [])
-                        if isinstance(ref, str)
+                        if isinstance(ref, str) and DVAL_REF.fullmatch(ref)
                     } if isinstance(route_details[probe_id].get("design_refs"), list) else set()
                     if not any(
                         probe_id in ancestors(validation_id)

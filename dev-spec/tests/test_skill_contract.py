@@ -15,6 +15,18 @@ class DevSpecContractTests(unittest.TestCase):
         cls.skill = (ROOT / "SKILL.md").read_text(encoding="utf-8")
         cls.library = (ROOT / "references" / "rule-library.md").read_text(encoding="utf-8")
 
+    def test_rule_preflight_is_scoped_to_merge_candidates(self) -> None:
+        guide = (ROOT / "references" / "prepare-bundle.md").read_text(encoding="utf-8")
+        self.assertIn("--run-context", guide)
+        self.assertIn("Changed", guide)
+        self.assertIn("ReadyForMerge", guide)
+        for name in ("dev-impl", "dev-val"):
+            text = (SUITE_ROOT / name / "SKILL.md").read_text(encoding="utf-8")
+            with self.subTest(skill=name):
+                self.assertNotIn("prepare_rule_bundle.py", text)
+                for term in ("rule-impact.md", "Changed", "Unchanged", "Unknown", "Disabled", "普通验证"):
+                    self.assertIn(term, text, term)
+
     def test_rule_documents_use_project_root_rules_directory(self) -> None:
         for document in (self.skill, self.library):
             self.assertIn(".rules/README.md", document)

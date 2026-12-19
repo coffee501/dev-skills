@@ -1,0 +1,39 @@
+# 开发变更的业务规则影响判定
+
+规则库默认启用。每次开发变更按业务范围在已有需求、实现摘要和 REV 中记录判定、依据及适用版本。按范围拆开处理，不能用一个已核实模块覆盖另一模块。无需新建阶段、状态对象或项目文件。业务查询、设计探针、存量补录和只读说明不强制走开发交付流程。
+
+| 判定 | 必要依据与动作 |
+| --- | --- |
+| Changed | 新增、修改、废止或适用范围变化。逐项对应规则、验收场景、实现位置及测试证据，检查遗漏和多实现。 |
+| Unchanged | 引用基线和比较依据，说明为何行为等价。任务标题、空检索、没有提案均不足以证明。 |
+| Unknown | 缺证、过期、范围不全或结论冲突。保留已知变化，技术事实交 dev-ctx，语义交 dev-req，补证后重判。 |
+| Disabled | 仅凭覆盖当前项目与范围的明确关闭政策跳过规则库维护，记录政策引用。需求、实现正确性和评审照常检查。 |
+
+## 交接与恢复
+
+1. dev-req 比较确认前后的业务行为。Changed 在确认后自动交 dev-spec 维护提案。单技能执行时由 dev-orch 单独分派并核对实际提案路径、版本和范围，再恢复依赖工作。无确认只预览。
+2. dev-impl 逐项检查候选与基准的实际差异。Changed 自动交 dev-spec 绑定精确增量。缺提案先补需求确认，不能按无变化处理。
+3. dev-cr 独立复核实际行为，包括原判 Unchanged 的代码。发现漏项时将差异交回 dev-req 确认或要求 dev-impl 撤销越界实现，重核候选并复审，仅仍有规则变化时重新绑定。候选、范围或基线变化后，旧结论及受影响证据需按[失效规则](invalidation-rules.md)重核。
+4. dev-val 分开报告普通验证、规则合入。缺口不阻塞已有授权的普通测试，不能把未绑定运行事后当作合入依据。Changed 在候选绑定、适用评审及有效验证满足后自动交 [dev-spec](../../dev-spec/SKILL.md) 联合校验与合入。dev-orch 承接影响通知并核实传播结果。取得发布依据后再核对发布映射，不等待未来发布才结束开发。
+5. 未解决的 Unknown、漏项、绑定或合入失败、未完成的影响传播均须列明责任方与恢复条件，不能宣称整体交付完成。只读或单阶段任务交付本阶段结果和缺口即可，不扩大授权。恢复时复用有效提案和归档，避免重复合入。
+
+## 跨阶段核对
+
+汇总完整开发交付且需求、实现和评审都适用时，可用 `python dev-orch/scripts/check_rule_coordination.py` 从标准输入核对已有证据摘要。按同一候选和范围回查各阶段依据后再传入，前期提案无需预知候选。示例为已核实无变化的场景。
+
+```json
+{"candidate":"git:a","scope":"orders","assessments":{
+  "dev-req":{"candidate":"git:a","scope":"orders","impact":"Unchanged","basis":"REQ-1@v2"},
+  "dev-impl":{"candidate":"git:a","scope":"orders","impact":"Unchanged","basis":"diff:a"},
+  "dev-cr":{"candidate":"git:a","scope":"orders","impact":"Unchanged","basis":"REV-1@v1"}
+}}
+```
+
+Changed 还需 proposal、binding、merge、propagation 四项，各含相同 candidate、scope 和已核验成功的 basis 引用。以下字段从各自证据独立摘录，不从同一记录复制补齐。
+
+- proposal、binding、merge 都提供相同的不可变 base（repository、完整 commit、rule_library_version）及顺序一致的 entry_scope（每项为 rule_id、version、operation）。提案 basis 指向提案版本，提案阶段不要求预先取得增量编号。
+- binding 和 merge 的 rule_increment_ref 与 basis 均使用同一精确增量引用，例如 `RULEINC-1@v1`。propagation 的 basis 指向已核实传播的通知，sources 从通知原文摘录并包含已合入的增量引用。仅有 Prepared 草稿不能作为传播完成依据。
+
+Disabled 单独输入，例如 `{"project":"shop","scope":"orders","disabled_by":{"project":"shop","scope":"orders","source":"AGENTS.md","version":"v2"}}`。顶层为目标项目和范围，内层为政策覆盖对象、来源和版本。先查证原文明确关闭且版本有效，再按已覆盖范围填写。旧版单字符串、占位值或混入普通阶段记录均不接受。
+
+退出码 1 指示待补项。空清单只能说明摘要通过检查，脚本不读取证据正文，不能证明规则语义完整、授权合入或确认门禁。阶段不适用时按路线记录依据，不能伪造引用。

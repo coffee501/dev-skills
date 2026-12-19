@@ -5,11 +5,9 @@ description: "依据已确认设计实施后端与集成变更，提供可追踪
 
 # Dev IMPL
 
-Git 候选就绪后、测试前，在业务仓库运行 dev-spec 的 `python <脚本目录>/prepare_rule_bundle.py --run-context increment.json context.json --path 模型文件 --path 测试文件`，逐一列出实际受测的已跟踪输入。按退出码判定，Git 警告留在 stderr，禁止将其合并进差异或提交号。核实实际环境后，直接复用 context.json 的 candidate、target、environment 作为 runs 中对应 RUN 的字段，文件路径另记 module。不要手填或改写 target。
+按[业务规则影响判定](../dev-orch/references/rule-impact.md)核对适用基准、已确认需求与提案。候选形成或变化后，重新检查实际差异及受影响行为，记录候选版本、判定依据和规则编号对应的实现位置。即使需求判为 Unchanged，也要检查过滤条件、默认值、权限、异常分支等是否改变业务结果。
 
-候选绑定时，在确认依据和适用范围已核实后，用 dev-spec 的 `python scripts/prepare_rule_bundle.py --ready 已确认草稿.json increment.json` 生成新版本。草稿按 RULEINC 契约写 Draft，保留真实 confirmed_at，工具最后生成 updated_at。confirmation.scope 只列已确认的稳定编号（如 RULE-001、PLAN-MES@v1），逐项覆盖 entry_scope 中的 rule_id；描述文字放在范围说明中。不要自行扩展确认范围或覆盖既有文件。
-
-项目未关闭规则库且涉及业务规则时，按 `dev-spec` 读取适用基准及本次已确认的待合入提案，记录规则编号与实现位置，交付候选时自动调用 dev-spec 执行候选绑定。区分目标行为与现行规则。缺少提案时引用已确认需求并报告缺口，冲突交回 dev-req。
+Changed 时自动调用 dev-spec 执行候选绑定，拟用于合入的 Git 测试在运行前由 dev-spec 核对输入并返回运行上下文，单技能受限时交 dev-orch 分派。发现遗漏或冲突交回 dev-req 确认，补齐提案后重新绑定。Unchanged 有依据才跳过增量，Disabled 需引用项目明确关闭政策。Unknown 交回补证。缺提案、影响不明或绑定失败时保留合入阻塞，已授权的普通验证可继续，不能宣称整体交付完成。
 
 将已确认的后端与系统集成设计转化为范围受控、可追踪、可评审、可验证和可恢复的实际实现。优先遵循目标仓库的 `AGENTS.md`、`CLAUDE.md`、工程约定和现有模式。
 

@@ -19,7 +19,7 @@ description: "根据代码和证据梳理现有后端与集成行为。"
 ## 接入 Dev 生命周期
 
 按 [产物协议](../dev-orch/references/artifact-contract.md) 输出 `CTX/CTXF/CTXP/CTXG`。发生正式责任转移、上下文缺口阻塞、
-仓外证据请求或失效通知时，按 [交接协议](../dev-orch/references/handoff-contract.md) 创建 `Prepared HOF`。代码、契约、配置、
+仓外证据请求或失效通知时，按 [交接协议](../dev-orch/references/handoff-contract.md) 起草 `Prepared HOF`。代码、契约、配置、
 数据模型、部署或运行证据变化时，按 [失效传播规则](../dev-orch/references/invalidation-rules.md) 重新评估上下文新鲜度。
 
 共享协议不可用时仍可完成定向理解、项目基线、增量刷新和上下文评审，使用本地临时标识并保留范围、版本、来源、
@@ -60,7 +60,7 @@ description: "根据代码和证据梳理现有后端与集成行为。"
 7. 对动态调用、反射、配置路由、消息、数据库耦合、生成代码和仓外依赖保留未知或潜在影响。
 8. 生成适合当前消费者的最小上下文视图；正式模式下创建独立版本化的 `CTXF/CTXP/CTXG` 并聚合到 `CTX`。
 9. 按统一资格规则判断是否为 `Eligible CTX`，记录覆盖范围、未覆盖范围、冲突、新鲜度、消费者和失效条件。
-10. 发生责任转移、阻塞缺口、仓外证据请求或失效通知时创建 `Prepared HOF`；不由本 Skill 接受下游决策或阶段门。
+10. 发生责任转移、阻塞缺口、仓外证据请求或失效通知时起草 `Prepared HOF`；不由本 Skill 接受下游决策或阶段门。
 
 ## 使用 GitNexus
 

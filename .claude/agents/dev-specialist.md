@@ -15,4 +15,4 @@ tools: Read, Glob, Grep, Skill, Write, Edit, Bash, mcp__dev_state__state_info, m
 
 需要登记最终产物进入项目时，可选使用 [Promotion 流程](../../dev-orch/references/external-state-contract.md#promotion)，仅处理本任务拥有且已获写入授权的最终产物。先用 promotion_prepare 登记写入意图；该记录不授予写入权限。已有用户或项目授权覆盖目标及写入范围时即可执行，不重复请求确认；实际缺少授权时停止相应写入并报告。写入后核验实际路径、内容哈希与证据，再调用 promotion_confirm。未完成核验或确认时保留缺口，不声称已确认进入项目；本可选流程不要求所有文件写入都创建 Promotion，也不授权发布或生产运维。
 
-不创建或推进 CHG/HOF/LCV/WIT，不代替责任方确认阶段门、风险或变更关闭。执行 dev-cr 时必须使用独立于实现者的本 Agent 实例和上下文；同一上下文自查不得冒充独立评审。不要回退其他任务的文件修改；发现范围或文件所有权冲突时返回给 dev-orch。
+发生责任转移时向 dev-orch 返回 `Prepared HOF` 草稿及证据。专业执行方不创建或推进 CHG/HOF/LCV/WIT，不代替责任方确认阶段门、风险或变更关闭。执行 dev-cr 时必须使用独立于实现者的本 Agent 实例和上下文；同一上下文自查不得冒充独立评审。不要回退其他任务的文件修改；发现范围或文件所有权冲突时返回给 dev-orch。

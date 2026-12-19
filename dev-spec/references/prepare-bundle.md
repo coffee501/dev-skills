@@ -4,7 +4,7 @@
 
 从 dev-spec 根目录定位脚本。使用绝对路径运行 `python scripts/prepare_rule_bundle.py increment.json draft.json 新输出目录`。传入已确认的 ReadyForMerge 规则变更和原始运行事实。仅用于准备合入，不用于存量补录、只读查询或把未通过的验证改成通过。
 
-Git 运行预检在业务项目根目录执行 `python <脚本目录>/prepare_rule_bundle.py --run-context increment.json context.json --path mes.py --path test_mes.py`，按实际输入重复 --path。对明确列出的已跟踪文件按退出码检查差异，保留 stderr 警告。不检查未列出的输入或未跟踪依赖。执行前核实环境与被测对象；若不一致停止。将输出对象直接放入 runs[运行引用]，额外路径写 module。非 Git 候选按实际运行记录核实。
+仅当规则影响为 Changed、已具备 ReadyForMerge 增量且本次 Git 测试用于规则合入时，在测试前执行 Git 运行预检。在业务项目根目录执行 `python <脚本目录>/prepare_rule_bundle.py --run-context increment.json context.json --path mes.py --path test_mes.py`，按实际输入重复 --path。对明确列出的已跟踪文件按退出码检查差异，保留 stderr 警告。不检查未列出的输入或未跟踪依赖。执行前核实环境与被测对象；若不一致停止规则绑定，普通验证可独立进行。不得手填或改写 candidate、target、environment。将输出对象直接放入 runs[运行引用]，额外路径写 module。非 Git 候选按实际运行记录核实。
 
 draft.json 包含以下五个必需键。可另传顶层 `downstream_refs`，例如 `["TC-001@v1"]`，由工具填入 impact.invalidated。仅允许 DEC、MOD、FLOW、DET、DDEC、DATA、MIG、API、EVT、JOB、CFG、IMP、BUILD、TSC、TC、AUT、EVD、GATE、VAL、DVAL、FIA 的稳定或版本化引用。NeedsReassessment 需要至少一个已定位对象。尚无法定位的影响写入 unresolved 和 unknown_consumer_boundaries，使用 Unknown 和空列表。不得丢弃已知失效对象。下列对象是格式示例，引用和版本应取自当前任务。
 
@@ -12,6 +12,6 @@ draft.json 包含以下五个必需键。可另传顶层 `downstream_refs`，例
 - `runs` 逐个摘录原始 RUN，按精确引用索引。例如 `{"RUN-001@v1":{"candidate":{"id":"build-001","version":"实际完整提交号"},"target":"mes.py","environment":"test"}}`。先核实运行时提交和文件，不可从待合入增量倒填旧证据。
 - `evidence` 为本次新生成的 EVD 对象数组，按 dev-val 输出契约提供实际观察、原始日志路径、有效期、run_ref、test_refs 和 expected_sources。可省略 sources 和 applies_to，工具合并来源、剔除空白行并绑定候选版本。保留原始日志。
 - `gate` 按 dev-val 输出契约提供完整门禁草稿，须有实际结论、reason、risks、逐目标结果、执行统计和证据引用。工具从计划及增量写入 validation_targets、unverified_scope、rule_increment_ref、rule_entry_scope、candidate 和 base，并将依据与排除项追加到理由。不得虚构风险接受。
-- `impact` 按规则库契约提供 Prepared HOF 草稿，省略 inputs 和 sources，由工具按条目版本生成。必填 impact_assessment，含 status、非空 scope 和 basis。未知影响用 Unknown，禁止猜测无影响。列出 known_consumers 和 unknown_consumer_boundaries。
+- `impact` 按规则库契约提供 Prepared HOF 草稿，省略 inputs 和 sources，由工具按条目版本生成。必填 impact_assessment，含 status、非空 scope 和 basis。未知影响用 Unknown，禁止猜测无影响。列出 known_consumers 和 unknown_consumer_boundaries。顶层 downstream_refs 只列真实下游产物编号，省略 impact.invalidated 由工具生成。只有文字线索时用 Unknown，线索写入 unresolved 和未知边界。
 
 仅使用退出码 0 的输出。以生成的 evidence-1.json 等全部证据、gate.json 和 impact.json 作为合入输入。按规则库契约用 validate_rule_merge.py 预检和复核，单独完成正文、索引、归档和发布映射。失败保留现场，禁止覆盖已有输出目录。

@@ -36,7 +36,8 @@
 允许以下转换：`Prepared → Acknowledged / Accepted / Rejected / Superseded`；
 `Acknowledged → Accepted / Rejected / Superseded`；`Accepted / Rejected → Superseded`。
 
-- 来源 Skill 只能创建 `Prepared`。
+- 来源 Skill 起草 `Prepared HOF`，提供输入版本、范围、证据和目标责任方。由 `dev-orch` 登记正式交接前核对这些内容，登记后仅依据目标责任方或其正式责任系统的决定记录接收或拒绝。
+- 独立调用、无登记权限或状态服务不可用时，保留临时编号和 `Prepared` 内容，注明未登记。恢复后先查重再登记，保留临时编号与正式编号的对应关系。
 - `Acknowledged` 是可选的收件留痕，不是接受前置门。若使用，8.0必须保留
   `acknowledgement.acknowledged_by/acknowledged_at`；知悉不等于接受。
 - 发现目标流程、输入版本或责任方不正确时标记 `Rejected` 并说明理由。

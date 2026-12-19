@@ -5,11 +5,9 @@ description: 按业务能力维护项目 Git 中的业务规则库，查询指�
 
 # Dev SPEC
 
-Git 候选就绪后、测试前，在业务仓库运行 dev-spec 的 `python <脚本目录>/prepare_rule_bundle.py --run-context increment.json context.json --path 模型文件 --path 测试文件`，逐一列出实际受测的已跟踪输入。按退出码判定，Git 警告留在 stderr，禁止将其合并进差异或提交号。核实实际环境后，直接复用 context.json 的 candidate、target、environment 作为 runs 中对应 RUN 的字段，文件路径另记 module。不要手填或改写 target。 影响通知仅将真实下游产物编号放入顶层 downstream_refs，省略 impact.invalidated 由工具生成。只有文字线索时用 Unknown，线索写入 unresolved 和未知边界，不编造编号。
+开发变更按[业务规则影响判定](../dev-orch/references/rule-impact.md)核对当前候选和判定依据。仅 Changed 进入增量维护。Unknown 或缺少必要依据时保留缺口，交回补证。候选绑定和用于合入的测试运行前先读[规则合入准备](references/prepare-bundle.md)，缺少提案或绑定失败不阻塞普通验证，不能据此认定合入或整体交付完成。
 
 发布映射（含模拟发布）必须通过 dev-spec 的 `python scripts/validate_release_mappings.py --repository <目标项目根目录> --write <release-id>` 写入。用标准输入传入 UTF-8 JSON（Python subprocess.run 可用 input=json.dumps(mapping).encode()），文件标识仅用字母数字和点、下划线、连字符，以字母数字开头，不带路径和扩展名。工具固定生成 `.rules/releases/<release-id>.json`，禁止在 changes 下暂存或复制映射。发布凭据和回查日志可留在变更目录。写入后不带文件参数执行 `python scripts/validate_release_mappings.py --repository <目标项目根目录>` 全库检查，从正式文件读取 rule_commit 回查；路径、冲突或回查失败不得报告完成。
-
-候选绑定时，在确认依据和适用范围已核实后，用 dev-spec 的 `python scripts/prepare_rule_bundle.py --ready 已确认草稿.json increment.json` 生成新版本。草稿按 RULEINC 契约写 Draft，保留真实 confirmed_at，工具最后生成 updated_at。confirmation.scope 只列已确认的稳定编号（如 RULE-001、PLAN-MES@v1），逐项覆盖 entry_scope 中的 rule_id；描述文字放在范围说明中。不要自行扩展确认范围或覆盖既有文件。
 
 ## 自动维护
 

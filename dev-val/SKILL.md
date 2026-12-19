@@ -5,11 +5,9 @@ description: "执行批准的后端与集成测试，治理证据、失败分类
 
 # Dev VAL
 
-Git 候选就绪后、测试前，在业务仓库运行 dev-spec 的 `python <脚本目录>/prepare_rule_bundle.py --run-context increment.json context.json --path 模型文件 --path 测试文件`，逐一列出实际受测的已跟踪输入。按退出码判定，Git 警告留在 stderr，禁止将其合并进差异或提交号。核实实际环境后，直接复用 context.json 的 candidate、target、environment 作为 runs 中对应 RUN 的字段，文件路径另记 module。不要手填或改写 target。 影响通知仅将真实下游产物编号放入顶层 downstream_refs，省略 impact.invalidated 由工具生成。只有文字线索时用 Unknown，线索写入 unresolved 和未知边界，不编造编号。
+直接调用也适用。按[业务规则影响判定](../dev-orch/references/rule-impact.md)核对当前候选、实际差异、判定依据与适用的 dev-cr 独立评审结论。Unchanged 需有无变化依据，Disabled 需有明确项目政策。缺少判定或结论冲突按 Unknown 补证，遗漏规则交回 dev-req。缺少必需评审或规则缺口未解决时阻塞合入，普通验证结果仍可交付，分别报告验证与规则维护状态，不得宣称整体交付完成。
 
-规则变更准备合入时，首次生成正式 EVD、GATE 和影响通知必须使用 dev-spec 的 `scripts/prepare_rule_bundle.py`，先读同一技能的 `references/prepare-bundle.md`。不要从测试模板直接写入正式文件。工具不通过时保留运行记录及失败原因，不得跳过校验、改变测试结果或缩小范围。非通过门禁仍按原验证流程记录。
-
-直接调用也适用。项目未关闭规则库且本次涉及规则变更时，出具门禁前自动调用 `dev-spec` 核对候选绑定，按输出契约生成含 rule_increment_ref、candidate、base、rule_entry_scope 的门禁。无法绑定时报告合入阻塞，普通验证结果仍可交付。当前有效的 Pass 后自动调用 dev-spec 执行验证后合入，传入精确门禁和全部证据，报告实际结果。只读任务只预览。
+Changed 时出具门禁前自动调用 dev-spec 核对候选绑定。拟用于合入的 Git 测试在运行前由 dev-spec 核对输入并返回运行上下文，单技能受限时交 dev-orch 分派。绑定失败只阻塞规则合入，不得事后补造运行依据。按输出契约核对 rule_increment_ref、candidate、base、rule_entry_scope，当前有效的 Pass 且前述条件满足后自动调用 dev-spec 执行验证后合入，传入精确门禁和全部证据，报告实际结果。只读任务只预览。
 
 在明确版本、环境和授权范围内执行已经批准的后端与系统集成测试，保留可复核证据，区分执行结果、证据有效性和验证结论。
 

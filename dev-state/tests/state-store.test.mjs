@@ -329,18 +329,22 @@ test("8.1 lifecycle write rejects invalid route topology before persistence", ()
       }),
       (error) => error instanceof DevStateError && error.code === "INVALID_ROUTE",
     );
-    const valid = fx.store.lifecyclePut({
-      ...base, payload: { protocol_version: "DEV-SUITE-8.1", route: [
-        node("probe", "G3", "dev-impl", [], {
-          route_kind: "design-probe", design_refs: ["DVAL-001@v1"],
-          expected_outputs: ["probe-evidence"],
-        }),
-        node("validate", "G3", "dev-val", ["probe"], {
-          route_kind: "design-validation", design_refs: ["DVAL-001@v1"],
-          expected_outputs: ["EVD", "RUN"],
-        }),
-      ] },
+    const route = [
+      node("probe", "G3", "dev-impl", [], {
+        route_kind: "design-probe", design_refs: ["DVAL-001@v1", "DEC-X"],
+        expected_outputs: ["probe-evidence"],
+      }),
+      node("validate", "G3", "dev-val", ["probe"], {
+        route_kind: "design-validation", design_refs: ["DVAL-001@v2", "DEC-X"],
+        expected_outputs: ["EVD", "RUN"],
+      }),
+    ];
+    const save = () => fx.store.lifecyclePut({
+      ...base, payload: { protocol_version: "DEV-SUITE-8.1", route },
     });
+    assert.throws(save, (error) => error instanceof DevStateError && error.code === "INVALID_ROUTE");
+    route[1].design_refs = ["DVAL-001@v1"];
+    const valid = save();
     assert.equal(valid.version, 1);
   } finally { fx.close(); }
 });

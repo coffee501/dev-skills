@@ -21,7 +21,7 @@
 类型为 `handoff`，ID使用 `HOF-*`。除共享 [交接协议](handoff-contract.md) 字段外，保留接收或拒绝记录。
 
 允许 `Prepared → Acknowledged / Accepted / Rejected / Superseded`、`Acknowledged → Accepted / Rejected / Superseded`、
-`Accepted / Rejected → Superseded`。来源只能创建 `Prepared`；`Acknowledged` 是可选收件留痕，8.0使用时要求
+`Accepted / Rejected → Superseded`。来源只起草 `Prepared`，由 dev-orch 核对并登记；`Acknowledged` 是可选收件留痕，8.0使用时要求
 `acknowledgement.acknowledged_by/acknowledged_at`。`Accepted` 要求 `acceptance.accepted_by/accepted_at`，`Rejected` 要求
 `rejection.reason/rejected_by/rejected_at`，8.0 `Superseded` 要求 `supersession.reason/superseded_by/superseded_at`。没有接收证据不得推断接受。
 
