@@ -22,6 +22,19 @@ class DocumentInfoTests(unittest.TestCase):
                 self.assertEqual((route.parent / link[1]).resolve(), INFO)
                 self.assertNotIn("正式产物先记录 `CHG`", body)
 
+    def test_combined_delivery(self):
+        body = (ORCH / "references/outline.md").read_text("utf8")
+        self.assertEqual(re.findall(r"^## [0-9]+[.] (.+)$", body, re.M),
+                         "交付结论 功能完成情况 交付产物清单 验证与质量情况 待确认及阻塞事项 剩余风险与后续行动".split())
+        self.assertIn("[待确认事项](pending-items.md)", body)
+        self.assertIn("去重", body)
+        self.assertIn("只展示适用阶段", body)
+        self.assertIn("未验证", body)
+        self.assertIn("无独立编号或批准权威", body)
+        header = next(line for line in body.splitlines() if line.startswith("| 功能"))
+        self.assertEqual([c.strip() for c in header.strip("|").split("|")],
+                         "功能 需求 设计 实现 评审 验证 当前结论".split())
+
     def test_public_table(self):
         body = INFO.read_text("utf8")
         table = body.split("## 文档信息\n", 1)[1].strip().split("\n\n")[0]
