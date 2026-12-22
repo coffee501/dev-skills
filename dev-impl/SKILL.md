@@ -5,6 +5,8 @@ description: "依据已确认设计实施后端与集成变更，提供可追踪
 
 # Dev IMPL
 
+实施前核对[待确认事项](../dev-orch/references/pending-items.md)，暂停受阻部分，继续独立工作。
+
 即使本次判为 Unchanged，仍按[存量规则核对](../dev-orch/references/rule-reconciliation.md)比对触及行为与适用规则。将历史偏差与本次新增差异分列，附修改前后证据，未获授权不顺带改变存量行为。废止需核对旁路和兼容路径。
 
 按[业务规则影响判定](../dev-orch/references/rule-impact.md)核对适用基准、已确认需求与提案。候选形成或变化后，重新检查实际差异及受影响行为，记录候选版本、判定依据和规则编号对应的实现位置。即使需求判为 Unchanged，也要检查过滤条件、默认值、权限、异常分支等是否改变业务结果。

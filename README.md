@@ -2,7 +2,7 @@
 
 面向跨业务领域后端服务与系统集成开发阶段的套件。`dev-orch` 智能体理解目标、选择并主动调用专业 Skill，管理阶段路线、进度和交接；专业 Skill 也可独立使用。套件止于验证门，不执行发布、生产迁移、流量操作或生产运维。
 
-当前插件版本由根目录 `VERSION` 定义，当前值为 `9.8.0`；正式产物协议最高版本为 `DEV-SUITE-8.1`。
+当前插件版本由根目录 `VERSION` 定义，当前值为 `9.9.0`；正式产物协议最高版本为 `DEV-SUITE-8.1`。
 
 ## 架构与规则入口
 
@@ -104,6 +104,8 @@ flowchart TD
 9.6.0 起，按[存量规则核对](dev-orch/references/rule-reconciliation.md)区分历史缺口和本次变化。完整交付的协调检查新增 reconciliation 摘要。多条开发增量需从已确认提案记录 RULEINC.rule_acceptance，旧增量缺失时创建新版本并重新绑定。开发规则合入需在 GATE 提供[逐条验收与证据关系](dev-spec/references/prepare-bundle.md)；在途旧门禁按原测试记录补证或重验，不能从规则条数推断覆盖。存量补录、普通测试和历史版本查询无需构造新门禁。
 
 开发变更按[业务规则影响判定](dev-orch/references/rule-impact.md)核对需求、实际差异与独立评审。规则维护受阻时可继续已授权的普通测试，分别报告验证和维护结果。只读、单阶段请求只返回当前范围的结论与缺口。
+
+9.9.0 在需求、概要设计和详细设计中统一展示[待确认事项](dev-orch/references/pending-items.md)，按影响范围继承和关闭。开发变更合入前核对每条规则的已确认版本化来源，见[规则库契约](dev-spec/references/rule-library.md)。
 
 9.8.0 统一正式交付文档的[文档信息](dev-orch/references/document-info.md)，默认隐藏内部协议和流程编号，保留完整追踪记录。
 

@@ -43,7 +43,8 @@ class RuleMergeTests(unittest.TestCase):
             "confirmation": {
                 "status": "Confirmed", "confirmed_by": "business-owner",
                 "confirmed_at": "2026-01-01T00:00:00+08:00",
-                "scope": ["RULE-017", "AC-031"], "basis": ["CONF-001@v1"],
+                "scope": ["RULE-017", "AC-031"],
+                "rule_sources": {"RULE-017@v2": ["REQ-001@v1"]}, "basis": ["CONF-001@v1"],
             },
             "archive_identity": {"id": "ARCH-001", "version": 1},
             "sources": ["REQ-001@v1", "RULE-017@v2", "AC-031@v2"],
@@ -164,6 +165,14 @@ class RuleMergeTests(unittest.TestCase):
         path.write_text(json.dumps(self.evidence()), encoding="utf-8")
         return path
 
+    def test_merge_rechecks_upstream_bindings(self):
+        path = self.evidence_path()
+        for index, wrong in [(0, "REQ-999@v9"), (1, "RULE-017@v3")]:
+            inc = self.increment()
+            inc["sources"][index] = wrong
+            errors = self.validator.validate_merge(inc, self.archive(), self.impact(), self.gate(), [path])
+            self.assertIn("sources", " ".join(errors))
+
     def test_file_target_and_mixed_rule_versions(self):
         inc, gate, archive = self.increment(), self.gate(), self.archive()
         evd, impact = self.evidence(), self.impact()
@@ -171,6 +180,8 @@ class RuleMergeTests(unittest.TestCase):
             item["applies_to"]["target"] = "mes.py"
         inc["entry_scope"].append({"rule_id": "RULE-018", "version": "1.3", "operation": "add"})
         inc["confirmation"]["scope"].append("RULE-018")
+        inc["confirmation"]["rule_sources"]["RULE-018@1.3"] = ["REQ-001@v1"]
+        inc["sources"].append("RULE-018@1.3")
         inc["rule_acceptance"] = {"RULE-017@v2": ["AC-031@v2"], "RULE-018@1.3": ["AC-031@v2"]}
         gate["rule_coverage"].append(dict(gate["rule_coverage"][0], rule_ref="RULE-018@1.3"))
         gate["rule_entry_scope"] = archive["entry_scope"] = inc["entry_scope"]

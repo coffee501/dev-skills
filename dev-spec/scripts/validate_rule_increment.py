@@ -212,8 +212,11 @@ def _increment_errors(document: Any) -> list[str]:
             errors.append("archive_identity.id must be a stable path-safe identity")
         if not _version(archive.get("version")):
             errors.append("archive_identity.version must be non-zero")
-    if not baseline and document.get("status") in ("ReadyForMerge", "Merged") and not _acceptance_pairs(document):
-        errors.append("rule_acceptance must cover each rule and all versioned AC sources")
+    if not baseline and document.get("status") in ("ReadyForMerge", "Merged"):
+        if not _acceptance_pairs(document):
+            errors.append("rule_acceptance must cover each rule and all versioned AC sources")
+        if isinstance(confirmation, dict):
+            errors.extend(_source_errors(document, confirmation.get("rule_sources")))
     entry_scope = document.get("entry_scope")
     confirmation_scope = confirmation.get("scope") if isinstance(confirmation, dict) else None
     if isinstance(entry_scope, list) and isinstance(confirmation_scope, list):
@@ -319,10 +322,43 @@ def _list(value):
     return value if isinstance(value, list) else []
 
 
+def _entry_refs(increment):
+    return {f"{item.get('rule_id')}@{_version_ref(item.get('version'))}"
+               for item in _list(increment.get("entry_scope")) if isinstance(item, dict)}
+
+
+def _source_errors(increment, mapping):
+    """Check independently confirmed origins without deriving approval from sources."""
+    entries = _entry_refs(increment)
+    sources = {ref for ref in _list(increment.get("sources")) if _text(ref)}
+    if {ref for ref in sources if ref.startswith("RULE-")} != entries:
+        return ["sources must match all versioned rules in entry_scope"]
+    if not isinstance(mapping, dict) or set(mapping) != entries:
+        return ["confirmation.rule_sources must bind every versioned rule"]
+    non_origins = {
+        "CHG", "HOF", "LCV", "WIT", "SWI", "CTX", "CTXF", "CTXP", "CTXG",
+        "RULE", "AC", "RULEINC", "DEC", "MOD", "FLOW", "VAL", "DET", "DDEC",
+        "DATA", "MIG", "API", "EVT", "JOB", "CFG", "DVAL", "FIA", "IMP", "BUILD",
+        "REV", "TSC", "TC", "TDP", "TD", "TENV", "TCOND", "AUT", "RUN", "EVD",
+        "DEFECT", "GATE", "ARCH", "CONF",
+    }
+    origins = set()
+    for rule, refs in mapping.items():
+        if _refs(refs, "origins", BASELINE_REF) or any(
+            ref.partition("-")[0].upper() in non_origins or ref not in sources
+            or (ref.startswith("REQ-") and not re.fullmatch(r"REQ-[A-Za-z0-9][A-Za-z0-9._-]*", ref.split("@")[0]))
+            for ref in refs
+        ) or len(set(refs)) != len(refs):
+            return [f"confirmation.rule_sources[{rule}] requires distinct versioned origins in sources"]
+        origins.update(refs)
+    if any(ref.startswith("REQ-") and ref not in origins for ref in sources):
+        return ["REQ sources must be bound in confirmation.rule_sources"]
+    return []
+
+
 def _acceptance_pairs(increment):
     """Resolve required pairs from the confirmed increment, independently of the gate."""
-    entries = {f"{item.get('rule_id')}@{_version_ref(item.get('version'))}"
-               for item in _list(increment.get("entry_scope")) if isinstance(item, dict)}
+    entries = _entry_refs(increment)
     criteria = {ref for ref in _list(increment.get("sources"))
                 if isinstance(ref, str) and ref.startswith("AC-") and BASELINE_REF.fullmatch(ref)}
     if len(entries) == 1 and "rule_acceptance" not in increment:

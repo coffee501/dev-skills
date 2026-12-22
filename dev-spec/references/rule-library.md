@@ -51,6 +51,8 @@
      confirmed_by: business-owner
      confirmed_at: 2026-01-01T00:00:00+08:00
      scope: [RULE-017, AC-031]
+     rule_sources:
+       "RULE-017@v2": [REQ-001@v1]
      basis: [CONF-001@v1]
    archive_identity:
      id: ARCH-2026-042
@@ -108,3 +110,9 @@ python dev-spec/scripts/validate_release_mappings.py .rules/releases/*.json --re
 ## 示例
 
 `.rules/capabilities/order/rules.md` 中的 `RULE-017` 适用于普通待支付订单。订单创建满 15 分钟仍未支付时进入已关闭状态（`AC-031`）。变更先形成 `RULEINC-001@v1`；`GATE-021@v1` 绑定同一 `candidate`、`base` 和 `entry_scope` 并引用了 `EVD-044@v1`。联合校验通过后，`.rules/changes/ARCH-2026-042.md` 记录从 30 分钟调整至 15 分钟，链接 `RULEINC-001@v1`、业务确认、基准 Git 提交和结果文件位置；随后 `Prepared HOF` 通知相关设计与测试复审。`.rules/releases/release-v1.json` 指向旧规则提交，记录渠道、启用范围和发布依据，因此即使旧标签没有规则文件，`release-v1` 仍可按映射查询为 30 分钟；未发布的开发候选按候选规则版本查询为 15 分钟。临时 `CHG-PENDING-001` 不直接充当文件名，而是记录为 `ARCH-2026-042` 的别名；平行会话产生相同临时编号时不会覆盖既有记录。预售规则已确认时引用对应条目 `RULE-023`；尚未确认时在索引标记缺口并保留候选来源。
+
+## 逐条确认需求来源
+
+开发变更进入 ReadyForMerge 或复核 Merged 时，按业务责任方确认的需求版本维护 confirmation.rule_sources。每个版本化规则对应至少一个版本化需求或项目外部权威需求引用，所有引用必须出现在 sources，所有 REQ 均须绑定，RULE 来源须与 entry_scope 完全一致。外部来源按实际权威系统核对，不能用测试、证据或流程编号替代。仅校验结构无法鉴别外部来源真伪。验收映射沿用 rule_acceptance。待确认的业务决定不得作为正式依据。
+
+旧档案保持只读，允许查阅并标明追溯缺口。旧候选缺少映射或需要重新合入时，从业务确认依据核实逐条关系，建立新版本并重核验收、门禁和影响通知，不从 sources 自动推定确认，不改写旧记录。存量补录仍按 baseline 的权威版本与证据契约执行。

@@ -43,7 +43,8 @@ class RuleIncrementBehaviorTests(unittest.TestCase):
             "confirmation": {
                 "status": "Confirmed", "confirmed_by": "business-owner",
                 "confirmed_at": "2026-01-01T00:00:00+08:00",
-                "scope": ["RULE-017", "AC-031"], "basis": ["CONF-001@v1"],
+                "scope": ["RULE-017", "AC-031"],
+                "rule_sources": {"RULE-017@v2": ["REQ-001@v1"]}, "basis": ["CONF-001@v1"],
             },
             "archive_identity": {"id": "ARCH-001", "version": 1},
             "sources": ["REQ-001@v1", "RULE-017@v2", "AC-031@v2"],
@@ -117,6 +118,29 @@ class RuleIncrementBehaviorTests(unittest.TestCase):
         errors = self.validator.validate(increment, gate)
         self.assertTrue(errors)
         self.assertTrue(any(token in error for error in errors), errors)
+
+    def test_confirmed_rule_sources(self):
+        for index, replacement in [(0, None), (0, "REQ-999@v1"), (0, "REQ-001@v2"),
+                                   (1, None), (1, "RULE-999@v1"), (1, "RULE-017@v3")]:
+            with self.subTest(index=index, replacement=replacement):
+                inc = self.increment()
+                if replacement:
+                    inc["sources"][index] = replacement
+                else:
+                    inc["sources"].pop(index)
+                self.assertIn("sources", " ".join(self.validator.validate_increment(inc)))
+        inc = self.increment()
+        inc["sources"][0] = "TICKET-23@v1"
+        inc["confirmation"]["rule_sources"]["RULE-017@v2"] = ["TICKET-23@v1"]
+        self.assertEqual(self.validator.validate_increment(inc), [])
+        for invalid in ["TICKET-23", "EVD-001@v1", "RUN-001@v1", "AC-031@v2", "REQ-@v1",
+                        "REV-001@v1", "DEC-001@v1", "CTXF-001@v1", "rev-001@v1"]:
+            inc["sources"][0] = invalid
+            inc["confirmation"]["rule_sources"]["RULE-017@v2"] = [invalid]
+            self.assertTrue(self.validator.validate_increment(inc), invalid)
+        inc = self.increment()
+        del inc["confirmation"]["rule_sources"]
+        self.assertTrue(self.validator.validate_increment(inc))
 
     def test_preview_accepts_valid_binding_without_evidence(self):
         self.assertEqual(self.validator.validate(self.increment(), self.gate(), preview=True), [])
@@ -202,6 +226,8 @@ class RuleIncrementBehaviorTests(unittest.TestCase):
         paths = self.write_evidence(self.temporary_directory(), ev)
         inc["entry_scope"].append(dict(rule_id="RULE-018", version=1, operation="remove"))
         inc["confirmation"]["scope"].append("RULE-018")
+        inc["confirmation"]["rule_sources"]["RULE-018@v1"] = ["REQ-001@v1"]
+        inc["sources"].append("RULE-018@v1")
         gate["rule_entry_scope"] = inc["entry_scope"]
         self.assertIn("rule_acceptance", " ".join(self.validator.validate_increment(inc)))
         row = dict(gate["rule_coverage"][0], rule_ref="RULE-018@v1")
@@ -222,6 +248,8 @@ class RuleIncrementBehaviorTests(unittest.TestCase):
         inc, gate, ev = self.increment(), self.gate(), self.evidence()
         inc["entry_scope"].append(dict(rule_id="RULE-018", version=1, operation="remove"))
         inc["confirmation"]["scope"].append("RULE-018")
+        inc["confirmation"]["rule_sources"]["RULE-018@v1"] = ["REQ-001@v1"]
+        inc["sources"].append("RULE-018@v1")
         inc["sources"].append("AC-032@v1")
         inc["rule_acceptance"] = {"RULE-017@v2": ["AC-031@v2"], "RULE-018@v1": ["AC-032@v1"]}
         gate["rule_entry_scope"] = inc["entry_scope"]

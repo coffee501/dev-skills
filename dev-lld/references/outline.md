@@ -1,6 +1,6 @@
 # 详细设计目录参考
 
-仅正式交付文档按[文档信息](../../dev-orch/references/document-info.md)统一表头和全文展示，内部追踪字段默认隐藏。
+仅正式交付文档按[文档信息](../../dev-orch/references/document-info.md)统一表头和全文展示，内部追踪字段默认隐藏。文档信息后、正文前固定放置[待确认事项](../../dev-orch/references/pending-items.md)，不随正文裁剪。
 
 ## 目录
 

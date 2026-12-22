@@ -1079,6 +1079,32 @@ function prepareHandoff(fx, handoffId = "HOF-001") {
   });
 }
 
+test("decision history survives scoped resolution and reopening across design handoffs", () => {
+  const fx = fixture();
+  try {
+    const question = { key: "query", source: "REQ-001@v1", priority: "P0", owner: "product",
+      impact: ["query", "export"], release: "business confirmation" };
+    function record(id, from, to, unresolved, decisions, invalidated = []) {
+      fx.store.handoffPrepare({
+        ...fx.common, handoff_id: id, from, to, reason: "query policy",
+        inputs: [question.source], unresolved, decisions, invalidated, expected_version: 0,
+      });
+      return fx.store.handoffGet({ ...fx.common, handoff_id: id }).payload;
+    }
+    const first = record("HOF-REQ", "dev-req", "dev-hld", [question], []);
+    const decision = { key: question.key, scope: "query", basis: "LOG-23@v2", owner: "product" };
+    const second = record("HOF-HLD", "dev-hld", "dev-lld",
+      [{ ...first.unresolved[0], impact: ["export"] }], [decision]);
+    assert.deepEqual(second.decisions, [decision]);
+    assert.deepEqual(second.unresolved[0].impact, ["export"]);
+    const reopen = record("HOF-RETURN", "dev-lld", "dev-req", [question], [], [decision.basis]);
+    assert.deepEqual(reopen.invalidated, [decision.basis]);
+    assert.deepEqual(reopen.unresolved, [question]);
+    assert.deepEqual(fx.store.handoffGet({ ...fx.common, handoff_id: "HOF-REQ" }).payload.unresolved,
+      [question]);
+  } finally { fx.close(); }
+});
+
 test("HOF acknowledgement and acceptance preserve distinct decision evidence", () => {
   const fx = fixture();
   try {

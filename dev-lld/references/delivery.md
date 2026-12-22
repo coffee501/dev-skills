@@ -1,5 +1,7 @@
 # 详细设计流程与交接
 
+存在未决问题或确认变化时按[待确认事项](../../dev-orch/references/pending-items.md)核对继承、阻塞范围与关闭依据。
+
 ## 生命周期协议
 
 复用当前 `CHG`；无权威编号时只用 `CHG-PENDING-001`。详细设计通过版本化信封关联 `REQ/AC/RULE/DEC/MOD/FLOW/VAL`，并保持 `DET/DDEC/DATA/MIG/API/EVT/JOB/CFG/DVAL` 编号稳定。
