@@ -18,6 +18,13 @@ def load_validator():
 
 
 class DevImplContractTests(unittest.TestCase):
+    def test_workflow_precedes_supporting_rules(self):
+        skill = (Path(__file__).resolve().parents[1] / "SKILL.md").read_text("utf8")
+        self.assertLess(skill.index("## 执行实现流程"), skill.index("## 检查实现进入条件"))
+        workflow = skill.split("## 执行", 1)[1].split("\n## ", 1)[0]
+        for term in ('执行安全', '最小修改点', '回归证据', '编辑工具', '复跑'):
+            self.assertIn(term, workflow)
+
     @classmethod
     def setUpClass(cls) -> None:
         cls.validator = load_validator()

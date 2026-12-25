@@ -35,6 +35,12 @@
 
 ## 追踪与状态
 
+优先复用现有编号；增量完善不得因章节顺序变化而重编号。废止或替代的编号保留并标记 `Deprecated` 或 `Superseded`。不要自行重编号上游 `REQ/RULE/AC/DEC/MOD/FLOW/VAL`。
+
+`VAL/DVAL` 使用 `Planned → Passed / Failed / Blocked`。详细设计只创建或维护 `Planned` 目标；非 `Planned` 状态必须由适用版本和环境中的有效执行证据支持，通常引用 `dev-val` 产生的 `EVD`，不得自行宣布验证通过。
+
+`DDEC` 只用于模块内部重要取舍。新 `DDEC` 从 `Proposed` 开始；只有授权范围内的局部技术选择或责任方明确决定具体机制后才能标记 `Accepted`。决定安全性、可实现性、数据可恢复性或回滚能力的关键 `DDEC`，在关联 `VAL/DVAL` 通过前不得标记为 `Validated`。
+
 稳定编号：`DET-001`、`DDEC-001`、`DATA-001`、`MIG-001`、`API-001`、`EVT-001`、`JOB-001`、`CFG-001`、`VAL-001`、`DVAL-001`。
 ## 输出与交接
 

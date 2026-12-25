@@ -21,6 +21,13 @@ def load_module(name: str, path: Path):
 
 
 class DevCrContractTests(unittest.TestCase):
+    def test_workflow_precedes_supporting_rules(self):
+        skill = (Path(__file__).resolve().parents[1] / "SKILL.md").read_text("utf8")
+        self.assertLess(skill.index("## 执行评审流程"), skill.index("## 建立可信输入"))
+        workflow = skill.split("## 执行", 1)[1].split("\n## ", 1)[0]
+        for term in ('实际差异', '最小反例', '可达缺陷', '静态推演'):
+            self.assertIn(term, workflow)
+
     @classmethod
     def setUpClass(cls) -> None:
         cls.skill = (ROOT / "SKILL.md").read_text(encoding="utf-8")

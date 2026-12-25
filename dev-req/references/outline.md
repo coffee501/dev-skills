@@ -1,6 +1,6 @@
 # 需求文档目录
 
-仅正式交付文档按[文档信息](../../dev-orch/references/document-info.md)统一表头和全文展示，内部追踪字段默认隐藏。文档信息后、正文前固定放置[待确认事项](../../dev-orch/references/pending-items.md)，不随正文裁剪。
+完整文档按[文档信息](../../dev-orch/references/document-info.md)排版。未决问题按[待确认事项](../../dev-orch/references/pending-items.md)汇总。
 
 内部记录变更关联，表头写明需求来源。按[需求分析框架](requirement-framework.md)检查完整性，正文按功能组织。小型变更可合并章节，单一功能可省独立清单。保留概述、适用规则、可验证结果及重要影响，不生成空章节。
 

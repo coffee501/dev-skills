@@ -14,10 +14,21 @@ QUESTION = dict(key="loan", question="是否续借？", proposal="待评估", im
 class DeliveryTests(unittest.TestCase):
     def test_compact_routes(self):
         root = Path(__file__).resolve().parents[2]
+        shared = root / "dev-orch/references"
         for skill in ("dev-req", "dev-hld", "dev-lld"):
-            entry = (root / skill / "SKILL.md").read_text("utf8")
-            for text in ("精简", "## 文档信息", "## 待确认事项", "document-info.md", "pending-items.md", "内部编号"):
-                self.assertIn(text, entry, skill)
+            with self.subTest(skill=skill):
+                base = root / skill
+                entry = (base / "SKILL.md").read_text("utf8")
+                for guide in ("document-info.md", "pending-items.md"):
+                    path = shared / guide
+                    self.assertIn(f"](../dev-orch/references/{guide})", entry)
+                    self.assertTrue(path.is_file())
+                for duplicate in ("## 文档信息", "## 待确认事项", "十行表", "只压缩正文"):
+                    self.assertNotIn(duplicate, entry)
+        guide = (shared / "document-info.md").read_text("utf8")
+        for term in ("精简", "## 文档信息", "## 待确认事项", "内部编号", "局部结果"):
+            self.assertIn(term, guide)
+        self.assertIn("](pending-items.md)", guide)
 
     def test_public_documents(self):
         for stage in QUESTION["stages"]:

@@ -6,6 +6,17 @@ OUTLINE = (Path(__file__).resolve().parents[1] / "references/outline.md").read_t
 
 
 class OutlineTests(unittest.TestCase):
+    def test_feature_design_leads_to_method_level_guidance(self):
+        root = Path(__file__).resolve().parents[1]
+        skill = (root / "SKILL.md").read_text("utf8")
+        self.assertLess(skill.index("implementation-unit.md"), skill.index("document-info.md"))
+        core = OUTLINE.split("## 4. ")[1].split("## 5. ")[0]
+        for term in ("按功能", "核心方法", "调用顺序", "读写条件", "失败结果"):
+            self.assertIn(term, core)
+        unit = (root / "references/implementation-unit.md").read_text("utf8")
+        self.assertNotIn("只写读写目的和时机", unit)
+        self.assertIn("逻辑签名", unit)
+
     def test_order_and_navigation(self):
         names = ("设计概述 实现变更清单 程序结构与依赖关系 详细实现设计 跨单元流程与状态设计 "
                  "数据库与持久化设计 接口、事件、任务与配置 事务、并发、安全与可靠性 "

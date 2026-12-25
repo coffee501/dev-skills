@@ -11,6 +11,12 @@ SUITE_ROOT = ROOT.parent
 
 
 class DevReqContractTests(unittest.TestCase):
+    def test_core_workflow_precedes_delivery_rules(self):
+        skill = (Path(__file__).resolve().parents[1] / "SKILL.md").read_text("utf8")
+        workflow = skill.split("# Dev ", 1)[1].split("../dev-orch/", 1)[0]
+        for term in ('业务目标', '反例', '验收标准'):
+            self.assertIn(term, workflow)
+
     def test_reader_structure(self):
         doc = (ROOT / "references/outline.md").read_text("utf8")
         headings = re.findall(r"^## [0-9]+[.] (.+)$", doc, re.M)

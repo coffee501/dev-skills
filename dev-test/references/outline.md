@@ -1,6 +1,6 @@
 # 后端与集成测试设计目录
 
-仅正式交付文档按[文档信息](../../dev-orch/references/document-info.md)统一表头和全文展示，内部追踪字段默认隐藏。
+完整文档按[文档信息](../../dev-orch/references/document-info.md)排版。
 
 ## 目录
 

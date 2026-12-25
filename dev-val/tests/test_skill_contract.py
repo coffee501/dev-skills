@@ -22,6 +22,13 @@ def load_module(name: str, path: Path):
 
 
 class SkillContractTests(unittest.TestCase):
+    def test_workflow_precedes_supporting_rules(self):
+        skill = (Path(__file__).resolve().parents[1] / "SKILL.md").read_text("utf8")
+        self.assertLess(skill.index("## 执行验证流程"), skill.index("## 保持职责边界"))
+        workflow = skill.split("## 执行", 1)[1].split("\n## ", 1)[0]
+        for term in ('执行安全', '最小有效测试', '未收集', '首个偏差', '清理'):
+            self.assertIn(term, workflow)
+
     @classmethod
     def setUpClass(cls) -> None:
         cls.skill = (SKILL_ROOT / "SKILL.md").read_text(encoding="utf-8")

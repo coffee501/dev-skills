@@ -1,8 +1,8 @@
 # FIA 对接文档目录
 
-仅正式交付文档按[文档信息](../../dev-orch/references/document-info.md)统一表头和全文展示，内部追踪字段默认隐藏。
+完整文档按[文档信息](../../dev-orch/references/document-info.md)排版。
 
-轻量和完整正式文档都在标题后套用统一文档信息表。存在待确认事项时按[待确认事项](../../dev-orch/references/pending-items.md)前置汇总一次，场景中只引用影响和解除条件。局部答复直接说明所问场景。只保留适用章节。机器契约通过稳定引用关联，不复制整份 Schema。
+存在待确认事项时按[待确认事项](../../dev-orch/references/pending-items.md)前置汇总一次，场景中只引用影响和解除条件。局部答复直接说明所问场景。只保留适用章节。机器契约通过稳定引用关联，不复制整份 Schema。
 
 ## 单场景轻量模板
 

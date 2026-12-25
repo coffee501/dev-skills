@@ -22,6 +22,12 @@ class DevTestContractTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.validator = load_validator()
 
+    def test_core_workflow_precedes_delivery_rules(self):
+        skill = (Path(__file__).resolve().parents[1] / "SKILL.md").read_text("utf8")
+        workflow = skill.split("# Dev ", 1)[1].split("../dev-orch/", 1)[0]
+        for term in ('缺陷', '边界值', '测试数据', '预期结果'):
+            self.assertIn(term, workflow)
+
     def test_skill_links_output_contract_and_validator(self) -> None:
         skill = (TEST_ROOT / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn("references/output-contracts.md", skill)

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import argparse
 import os
 import shutil
 import subprocess
@@ -40,7 +41,13 @@ def require_node_version(node: str) -> None:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--dead-letter-repo", type=Path,
+                        help="Replay pinned upload cases from a trusted local project")
+    args = parser.parse_args()
     python = sys.executable
+    if args.dead_letter_repo:
+        run([python, "scripts/eval_dead_letter.py", str(args.dead_letter_repo.resolve())])
     run([python, "dev-orch/scripts/validate_suite.py"])
     for skill in TEST_MODULES:
         tests = ROOT / skill / "tests"

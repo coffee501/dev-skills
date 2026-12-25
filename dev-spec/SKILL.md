@@ -7,7 +7,7 @@ description: 按业务能力维护项目 Git 中的业务规则库，查询指�
 
 区分用户陈述、实际读取、实际执行和推断。提到凭据不等于提供或核验；未见原件不得断言内容、数值或字段缺失。按版本、执行与证据逐跳双向核对，缺证或错配标明断点，不判通过。
 
-仅正式交付文档按[文档信息](../dev-orch/references/document-info.md)统一表头和全文展示，内部追踪字段默认隐藏。正式[规则变更说明](references/change-report.md)按需生成。
+完整文档按[文档信息](../dev-orch/references/document-info.md)排版。正式[规则变更说明](references/change-report.md)按需生成。
 
 在目标业务项目中维护可查询、可核对版本的业务规则库。业务责任方确认口径，`dev-req` 形成版本化 `REQ/RULE/AC` 或等效的已有权威条目，本 Skill 整理、索引、核对、合入和归档这些条目。`dev-biz` 发现存量规则，`dev-ctx` 提供实现或运行证据。证据冲突或业务含义需要改变时交回需求责任方。
 

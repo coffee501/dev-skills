@@ -10,6 +10,12 @@ SUITE_ROOT = ROOT.parent
 
 
 class DevHldContractTests(unittest.TestCase):
+    def test_core_workflow_precedes_delivery_rules(self):
+        skill = (Path(__file__).resolve().parents[1] / "SKILL.md").read_text("utf8")
+        workflow = skill.split("# Dev ", 1)[1].split("../dev-orch/", 1)[0]
+        for term in ('架构驱动', '候选方案', '数据归属', '失败路径'):
+            self.assertIn(term, workflow)
+
     def test_scoped_design_and_evidence_reuse(self):
         for name, detail in (("dev-hld","概要设计基线"), ("dev-lld","详细设计基线"),
                              ("dev-test","AUT Ready"), ("dev-fia","ConditionallyReady"),
