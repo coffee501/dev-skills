@@ -20,3 +20,4 @@ __pycache__/
 dev-spec/tests/.fixtures-evidence/
 .idea/json_assistant_history.xml
 .idea/workspace.xml
+.idea/
