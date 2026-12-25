@@ -435,7 +435,7 @@ def validate_suite(root: Path = SUITE_ROOT) -> list[str]:
     ):
         if token not in implementation_skill:
             errors.append(f"dev-impl missing implementation summary rule: {token}")
-    for token in ("实现概述", "功能实现清单", "详细变更说明", "实际运行的检查", "关键证据位置", "未验证范围", "无独立状态只读视图"):
+    for token in ("当前进度与范围", "需求、设计与实际修改", "本地检查与证据", "无独立状态只读视图"):
         if token not in implementation_outline:
             errors.append(f"dev-impl outline missing implementation summary rule: {token}")
     for token in ("## IMP 实现单元", "## BUILD 本地检查批次", "## 实现交接输入"):

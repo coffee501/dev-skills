@@ -70,8 +70,6 @@ description: "从需求和已有实现中定义后端或集成需求。不得用
 
 ## 规则核对与交付
 
-完整文档按[文档信息](../dev-orch/references/document-info.md)排版。继承并去重[待确认事项](../dev-orch/references/pending-items.md)，仅列需人工裁决的问题。证据缺口另列，不能推定政策确认人负责逐笔审批，未定政策不派生流程、角色、接口或默认结果。
-
 按[存量规则核对](../dev-orch/references/rule-reconciliation.md)区分历史遗漏、实现缺陷、文档错误和真实业务变更。仅已确认的历史遗漏交 dev-spec 存量补录，不混入新变更。废止时明确退出条件、历史数据、旧客户端、替代规则和仍适用的历史版本，将退出场景纳入验收。
 
 按[业务规则影响判定](../dev-orch/references/rule-impact.md)逐范围记录 Changed、Unchanged、Unknown 或 Disabled 和依据。实现或评审发现未登记规则时，复核原判定与确认范围，区分需求遗漏与越界实现。

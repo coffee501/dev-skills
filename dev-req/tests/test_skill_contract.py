@@ -17,16 +17,6 @@ class DevReqContractTests(unittest.TestCase):
         for term in ('业务目标', '反例', '验收标准'):
             self.assertIn(term, workflow)
 
-    def test_reader_structure(self):
-        doc = (ROOT / "references/outline.md").read_text("utf8")
-        headings = re.findall(r"^## [0-9]+[.] (.+)$", doc, re.M)
-        self.assertEqual(headings, "需求概述 业务概览 功能清单 功能需求 公共业务规则 非功能需求 集成与兼容要求 需求影响与风险".split())
-        unit = doc.split("## 4. 功能需求")[1].split("## 5.")[0]
-        for term in ("前置条件", "业务规则", "异常", "权限", "验收标准", "公共业务规则"):
-            self.assertIn(term, unit)
-        for term in ("不重复", "跨功能验收", "双向", "未解决的 P0"):
-            self.assertIn(term, doc)
-
     def test_routine_execution_and_reuse(self):
         skill = (Path(__file__).resolve().parents[1] / "SKILL.md").read_text(encoding="utf-8")
         for term in ['只更新受影响', '复用有效证据', 'Given / When / Then']:

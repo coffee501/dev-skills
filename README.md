@@ -112,16 +112,6 @@ flowchart TD
 
 9.13.0 新增 [dev-fix](dev-fix/SKILL.md)，支持缺陷复现、根因定位、修复交接和回归跟踪。诊断到复测共用一份[缺陷分析与修复报告](dev-fix/templates/fix-report.md)。
 
-9.12.0 将需求分析、架构与程序设计、编码、代码评审、测试设计和验证流程前置，集中维护[公共交付规范](dev-orch/references/document-info.md)。新增[业务行为回归评测](docs/behavior-evaluation.md)，支持从本地项目回放死信上报和异常清理场景，并独立评阅需求、评审及测试设计成果。
-
-9.11.0 将[需求](dev-req/references/outline.md)按功能组织，在[概要设计](dev-hld/references/outline.md)中说明模块职责与规则保障，在[详细设计](dev-lld/references/outline.md)中关联变更位置、实现机制和验证要点。其余技能按业务路径、对接场景、实际变更和验证目标组织交付。详见[综合交付报告](dev-orch/references/outline.md)。
-
-9.10.0 精简完整草案时保留固定表头，区分政策确认与业务审批、资料陈述与实证。可运行 `python dev-orch/scripts/check_delivery.py 文件路径` 检查需求、概要设计和详细设计文档。
-
-9.9.0 在需求、概要设计和详细设计中统一展示[待确认事项](dev-orch/references/pending-items.md)，按影响范围继承和关闭。开发变更合入前核对每条规则的已确认版本化来源，见[规则库契约](dev-spec/references/rule-library.md)。
-
-9.8.0 统一正式交付文档的[文档信息](dev-orch/references/document-info.md)，默认隐藏内部协议和流程编号，保留完整追踪记录。
-
 9.7.0 将局部执行与正式交付分开加载。有效证据按范围复用，独立评审、实际运行前预检和规则联合校验仍须执行。见[执行效率对比与复测](docs/efficiency.md)。
 
 ## 协议与验证
