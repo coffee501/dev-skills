@@ -18,3 +18,5 @@ __pycache__/
 .tmp-archive-tests/
 .tmp-release-mapping-tests/
 dev-spec/tests/.fixtures-evidence/
+.idea/json_assistant_history.xml
+.idea/workspace.xml
