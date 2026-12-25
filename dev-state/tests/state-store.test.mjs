@@ -405,7 +405,7 @@ test("current professional skills remain executable with simplified route bindin
 
 test("retired historical routes stay readable but cannot prepare claim or complete work", () => {
   for (const [skill, stage, dependency] of [
-    ["dev-lc", "G0", false], ["dev-rel", "G6", false], ["dev-ops", "G7", false],
+    ["dev-fix", "G4", false], ["dev-lc", "G0", false], ["dev-rel", "G6", false], ["dev-ops", "G7", false],
     ["dev-req", "G6", false], ["dev-test", "G1", true],
   ]) {
     const fx = fixture();
@@ -1504,4 +1504,24 @@ test("legacy route-bound WIT retains strict version checking", () => {
       ...fx.common, work_item_id: "WIT-LEGACY-BOUND", agent_id: "impl-agent", expected_version: 1,
     }), (error) => error instanceof DevStateError && error.code === "STALE_ROUTE");
   } finally { fx.close(); }
+});
+
+test("dev-fix formal diagnosis is restricted to G0 before persistence", () => {
+  for (const protocol_version of ["DEV-SUITE-8.0", "DEV-SUITE-8.1"]) {
+    const fx = fixture();
+    try {
+      const write = (stage) => fx.store.lifecyclePut({
+        ...fx.common, lifecycle_id: "LCV-FIX", expected_version: 0, status: "Current",
+        payload: { protocol_version, route: [{
+          node_id: "diagnosis", skill: "dev-fix", stage, applicability: "Applicable",
+          dependencies: [], entry_conditions: [], expected_outputs: [], stop_conditions: [],
+        }] },
+      });
+      for (const stage of ["G1", "G2", "G3", "G4", "G5"]) {
+        assert.throws(() => write(stage), { code: "INVALID_ROUTE" });
+      }
+      assert.equal(fx.store.auditList(fx.common).length, 0);
+      assert.equal(write("G0").version, 1);
+    } finally { fx.close(); }
+  }
 });

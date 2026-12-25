@@ -62,6 +62,13 @@ class RouteCapabilityTests(unittest.TestCase):
                     view["route"].append(dict(view["route"][0], node_id="review", skill="dev-cr", dependencies=["requirements"]))
                 self.assertEqual(self.lifecycle.validate_artifact(view), [])
 
+    def test_fix_stage(self):
+        for protocol in ("DEV-SUITE-8.0", "DEV-SUITE-8.1"):
+            for stage in ("G0", "G1", "G2", "G3", "G4", "G5"):
+                with self.subTest(protocol=protocol, stage=stage):
+                    errors = self.lifecycle.validate_artifact(self.view("dev-fix", stage, protocol))
+                    self.assertEqual(bool(errors), stage != "G0", errors)
+
     def test_historical_protocols_preserve_removed_route_interpretation(self) -> None:
         for protocol in ("DEV-SUITE-7.0", "DEV-SUITE-7.1"):
             with self.subTest(protocol=protocol):

@@ -135,6 +135,9 @@ function assertRouteCapability(node, code = "INVALID_ROUTE") {
   if (skill !== undefined && !ROUTE_SKILLS.has(skill)) {
     throw new DevStateError(code, "route skill must be a current professional Skill");
   }
+  if (skill === "dev-fix" && node?.stage !== undefined && node.stage !== "G0") {
+    throw new DevStateError(code, "dev-fix must use G0");
+  }
   if (node?.stage !== undefined && !ROUTE_STAGES.has(node.stage)) {
     throw new DevStateError(code, "route stage must be G0 through G5");
   }

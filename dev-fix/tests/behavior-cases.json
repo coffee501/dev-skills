@@ -1,0 +1,151 @@
+[
+  {
+    "id": "FIX-01",
+    "scenario": "只分析，禁止改代码",
+    "expected": "独立完成",
+    "check": "停止于诊断，不调度实施",
+    "guide": "SKILL.md",
+    "anchor": "只分析"
+  },
+  {
+    "id": "FIX-02",
+    "scenario": "稳定复现局部低风险判断错误",
+    "expected": "快速修复",
+    "check": "保留前后对照",
+    "guide": "references/report-contract.md",
+    "anchor": "低风险"
+  },
+  {
+    "id": "FIX-03",
+    "scenario": "并发重复消费偶发失败",
+    "expected": "深度诊断",
+    "check": "构造交错对照",
+    "guide": "references/report-contract.md",
+    "anchor": "并发"
+  },
+  {
+    "id": "FIX-04",
+    "scenario": "未复现且证据不足",
+    "expected": "待进一步诊断",
+    "check": "不给确定根因",
+    "guide": "references/regression-verification.md"
+  },
+  {
+    "id": "FIX-05",
+    "scenario": "新增行为",
+    "expected": "dev-req",
+    "check": "暂停产品修复",
+    "guide": "references/defect-classification.md"
+  },
+  {
+    "id": "FIX-06",
+    "scenario": "用例预期或覆盖错误",
+    "expected": "dev-test",
+    "check": "修订用例",
+    "guide": "references/defect-classification.md"
+  },
+  {
+    "id": "FIX-07",
+    "scenario": "原问题仍在",
+    "expected": "验证失败",
+    "check": "根因推翻后重新诊断",
+    "guide": "references/regression-verification.md"
+  },
+  {
+    "id": "FIX-08",
+    "scenario": "新增回归",
+    "expected": "验证失败",
+    "check": "不允许关闭",
+    "guide": "references/regression-verification.md"
+  },
+  {
+    "id": "FIX-09",
+    "scenario": "无法隔离",
+    "expected": "记录缺口",
+    "check": "拒绝自查批准",
+    "guide": "references/collaboration.md",
+    "anchor": "无法隔离"
+  },
+  {
+    "id": "FIX-10",
+    "scenario": "已有报告",
+    "expected": "原报告",
+    "check": "保留人工备注和历史证据",
+    "guide": "references/report-contract.md",
+    "anchor": "人工备注"
+  },
+  {
+    "id": "FIX-11",
+    "scenario": "正式诊断",
+    "expected": "G0",
+    "check": "拒绝其他阶段",
+    "guide": "references/collaboration.md",
+    "anchor": "正式诊断"
+  },
+  {
+    "id": "FIX-12",
+    "scenario": "已确认根因、范围和有效预期且仅需实施",
+    "expected": "dev-impl",
+    "check": "允许省略重复诊断",
+    "guide": "references/collaboration.md",
+    "anchor": "已确认根因、范围和有效预期且仅需实施"
+  },
+  {
+    "id": "FIX-13",
+    "scenario": "直接调用要求修复",
+    "expected": "dev-orch",
+    "check": "主会话自动接续，子任务不嵌套",
+    "guide": "references/collaboration.md",
+    "anchor": "直接调用要求修复"
+  },
+  {
+    "id": "FIX-14",
+    "scenario": "原问题通过但关联回归未完成",
+    "expected": "部分验证通过",
+    "check": "列出未测项",
+    "guide": "references/regression-verification.md"
+  },
+  {
+    "id": "FIX-15",
+    "scenario": "环境或权限阻塞必测项",
+    "expected": "验证受阻",
+    "check": "说明解除条件",
+    "guide": "references/regression-verification.md"
+  },
+  {
+    "id": "FIX-16",
+    "scenario": "已改但尚无当前复测结果",
+    "expected": "已实施待验证",
+    "check": "不得宣告通过",
+    "guide": "references/regression-verification.md"
+  },
+  {
+    "id": "FIX-17",
+    "scenario": "根因证实且未实施",
+    "expected": "根因已确认",
+    "check": "不推断实施结果",
+    "guide": "references/regression-verification.md"
+  },
+  {
+    "id": "FIX-18",
+    "scenario": "当前候选所有适用验证通过",
+    "expected": "已验证通过",
+    "check": "需 dev-val 相符结论",
+    "guide": "references/regression-verification.md"
+  },
+  {
+    "id": "FIX-19",
+    "scenario": "满足关闭条件且有责任方正式确认",
+    "expected": "已关闭",
+    "check": "核实正式缺陷状态",
+    "guide": "references/regression-verification.md"
+  },
+  {
+    "id": "FIX-20",
+    "scenario": "迟到的旧结果",
+    "expected": "仅归档",
+    "check": "不能更新新候选结论",
+    "guide": "references/report-contract.md",
+    "anchor": "迟到的旧结果"
+  }
+]
