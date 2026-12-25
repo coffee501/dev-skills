@@ -393,7 +393,7 @@ test("new lifecycle routes reject retired skills and removed stages before persi
 test("current professional skills remain executable with simplified route bindings", () => {
   const fx = fixture();
   try {
-    for (const skill of ["dev-ctx", "dev-req", "dev-hld", "dev-lld", "dev-fia", "dev-impl", "dev-cr", "dev-test", "dev-val"]) {
+    for (const skill of ["dev-ctx", "dev-fix", "dev-req", "dev-hld", "dev-lld", "dev-fia", "dev-impl", "dev-cr", "dev-test", "dev-val"]) {
       fx.common.change_id = `CHG-${skill}`;
       const binding = prepareRoute(fx, skill);
       const prepared = fx.store.workPrepare({ ...fx.common, ...binding, skill, work_item_id: `WIT-${skill}`, expected_version: 0 });

@@ -13,7 +13,7 @@ from pathlib import Path
 SUITE_ROOT = Path(__file__).resolve().parents[2]
 ORCH_ROOT = SUITE_ROOT / "dev-orch"
 EXPECTED_LIFECYCLE_SKILLS = {
-    "dev-ctx", "dev-req", "dev-hld", "dev-lld", "dev-impl", "dev-cr",
+    "dev-ctx", "dev-fix", "dev-req", "dev-hld", "dev-lld", "dev-impl", "dev-cr",
     "dev-fia", "dev-test", "dev-val",
 }
 EXPECTED_SKILLS = EXPECTED_LIFECYCLE_SKILLS | {"dev-biz", "dev-spec"}

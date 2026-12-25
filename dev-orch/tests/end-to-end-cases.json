@@ -9,7 +9,7 @@
     },
     {
       "id": "low-risk-defect-fix",
-      "route": ["dev-impl", "dev-cr", "dev-val"],
+      "route": ["dev-fix", "dev-impl", "dev-cr", "dev-val"],
       "required_artifacts": ["IMP", "BUILD", "REV", "RUN", "EVD"],
       "invariants": ["valid existing requirements and design may be reused", "local BUILD is not formal EVD"]
     },

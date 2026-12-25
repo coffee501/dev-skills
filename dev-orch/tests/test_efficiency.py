@@ -29,7 +29,7 @@ class EfficiencyTests(unittest.TestCase):
 
     def test_entry_budget(self):
         paths = list(ROOT.glob("dev-*/SKILL.md")) + [ROOT / "dev-orch/AGENT.md"]
-        self.assertEqual(len(paths), 12)
+        self.assertEqual(len(paths), 13)
         self.assertLessEqual(sum(len(read(p)) for p in paths), 40500)
 
     def test_handoff_and_reuse_limits(self):

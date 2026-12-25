@@ -204,6 +204,12 @@ flowchart LR
 
 权威来源：[dev-fia](../dev-fia/SKILL.md)、[FIA 产物契约](../dev-fia/references/output-contract.md)。
 
+### dev-fix：诊断缺陷与跟踪修复
+
+用 `$dev-orch 只分析订单偶发重复，不修改代码` 获取诊断报告。用 `$dev-fix 修复分页末页遗漏并回归` 启动修复。正式路线将诊断放在 G0，已确认的根因可以复用。实施、独立评审和验证继续遵循 G4、G5 的适用条件。
+
+[技能说明](../dev-fix/SKILL.md)与[报告模板](../dev-fix/templates/fix-report.md)覆盖快速修复、标准修复和深度诊断。
+
 ### dev-impl：实施并形成可评审候选
 
 输入为已基线高风险设计，或适用低风险最小实现输入；自动化实现还需要稳定 `TC/AUT`。

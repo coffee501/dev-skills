@@ -2,7 +2,7 @@
 
 面向跨业务领域后端服务与系统集成开发阶段的套件。`dev-orch` 智能体理解目标、选择并主动调用专业 Skill，管理阶段路线、进度和交接；专业 Skill 也可独立使用。套件止于验证门，不执行发布、生产迁移、流量操作或生产运维。
 
-当前插件版本由根目录 `VERSION` 定义，当前值为 `9.12.0`；正式产物协议最高版本为 `DEV-SUITE-8.1`。
+当前插件版本由根目录 `VERSION` 定义，当前值为 `9.13.0`；正式产物协议最高版本为 `DEV-SUITE-8.1`。
 
 ## 架构与规则入口
 
@@ -52,6 +52,7 @@ SQLite 状态库；项目中只写入用户已要求或已授权的最终文档�
 | `dev-hld` | 系统边界和概要设计 | `DEC/MOD/FLOW/VAL` |
 | `dev-lld` | 实现级详细设计 | `DET/DDEC/DATA/MIG/API/EVT/JOB/CFG/DVAL` |
 | `dev-fia` | 将后端契约转为前端场景化对接文档，不生成前端代码 | `FIA` |
+| `dev-fix` | 缺陷复现、根因诊断、修复协调与回归跟踪 | [缺陷分析与修复报告](dev-fix/templates/fix-report.md) |
 | `dev-impl` | 代码、配置、迁移和自动化实现 | `IMP/BUILD`；可读实现进度或交付摘要 |
 | `dev-cr` | 独立实现审查、结论与整改复审 | `REV`；可读评审报告 |
 | `dev-test` | 测试场景、用例、数据和自动化规格 | `TSC/TC/TDP/TD/TENV/TCOND/AUT` |
@@ -104,6 +105,8 @@ flowchart TD
 9.6.0 起，按[存量规则核对](dev-orch/references/rule-reconciliation.md)区分历史缺口和本次变化。完整交付的协调检查新增 reconciliation 摘要。多条开发增量需从已确认提案记录 RULEINC.rule_acceptance，旧增量缺失时创建新版本并重新绑定。开发规则合入需在 GATE 提供[逐条验收与证据关系](dev-spec/references/prepare-bundle.md)；在途旧门禁按原测试记录补证或重验，不能从规则条数推断覆盖。存量补录、普通测试和历史版本查询无需构造新门禁。
 
 开发变更按[业务规则影响判定](dev-orch/references/rule-impact.md)核对需求、实际差异与独立评审。规则维护受阻时可继续已授权的普通测试，分别报告验证和维护结果。只读、单阶段请求只返回当前范围的结论与缺口。
+
+9.13.0 新增 [dev-fix](dev-fix/SKILL.md)，支持缺陷复现、根因定位、修复交接和回归跟踪。诊断到复测共用一份[缺陷分析与修复报告](dev-fix/templates/fix-report.md)。
 
 9.12.0 将需求分析、架构与程序设计、编码、代码评审、测试设计和验证流程前置，集中维护[公共交付规范](dev-orch/references/document-info.md)。新增[业务行为回归评测](docs/behavior-evaluation.md)，支持从本地项目回放死信上报和异常清理场景，并独立评阅需求、评审及测试设计成果。
 

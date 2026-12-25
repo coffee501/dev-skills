@@ -52,7 +52,7 @@ class RouteCapabilityTests(unittest.TestCase):
 
     def test_all_current_professionals_and_development_stages_remain_valid(self) -> None:
         stages = {
-            "dev-ctx": "G0", "dev-req": "G1", "dev-hld": "G2", "dev-lld": "G3", "dev-fia": "G3",
+            "dev-ctx": "G0", "dev-fix": "G0", "dev-req": "G1", "dev-hld": "G2", "dev-lld": "G3", "dev-fia": "G3",
             "dev-test": "G1", "dev-impl": "G4", "dev-cr": "G4", "dev-val": "G5",
         }
         for skill, stage in stages.items():

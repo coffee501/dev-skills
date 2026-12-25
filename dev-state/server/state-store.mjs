@@ -24,7 +24,7 @@ const ARTIFACT_INVALIDATION_STATUSES = new Set([
   "PotentiallyAffected", "PotentiallyStale", "Stale", "NeedsReview", "Expired", "Revoked", "Superseded", "Blocked",
 ]);
 const ROUTE_SKILLS = new Set([
-  "dev-ctx", "dev-req", "dev-hld", "dev-lld", "dev-fia", "dev-impl", "dev-cr", "dev-test", "dev-val",
+  "dev-ctx", "dev-fix", "dev-req", "dev-hld", "dev-lld", "dev-fia", "dev-impl", "dev-cr", "dev-test", "dev-val",
 ]);
 const ROUTE_STAGES = new Set(["G0", "G1", "G2", "G3", "G4", "G5"]);
 

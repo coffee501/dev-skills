@@ -13,7 +13,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOLS = {"DEV-SUITE-7.0", "DEV-SUITE-7.1", "DEV-SUITE-8.0", "DEV-SUITE-8.1"}
 ROUTE_SKILLS = {
-    "dev-ctx", "dev-req", "dev-hld", "dev-lld", "dev-fia", "dev-impl", "dev-cr", "dev-test", "dev-val",
+    "dev-ctx", "dev-fix", "dev-req", "dev-hld", "dev-lld", "dev-fia", "dev-impl", "dev-cr", "dev-test", "dev-val",
 }
 ROUTE_STAGES = {"G0", "G1", "G2", "G3", "G4", "G5"}
 DVAL_REF = re.compile(r"DVAL-[A-Za-z0-9._:-]+@v[1-9][0-9]*")
