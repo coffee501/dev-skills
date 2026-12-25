@@ -11,6 +11,21 @@ def read(path):
 
 
 class EfficiencyTests(unittest.TestCase):
+    def test_exploration_stops_before_specialist_work(self):
+        core = read("dev-orch/AGENT.md")
+        for rule in ("累计最多5轮", "10次业务代码工具调用", "先到即停",
+                     "证据够就立即分派", "原因未明的故障交 dev-fix",
+                     "需跨模块核实实现事实交 dev-ctx", "实施直接交 dev-impl", "不重置预算"):
+            self.assertIn(rule, core)
+        self.assertNotIn("独立性需要时才分派", core)
+
+    def test_claude_reserves_reporting_turns(self):
+        adapter = read(".claude/agents/dev-orch.md")
+        self.assertIn("maxTurns: 60", adapter)
+        self.assertIn("剩余5轮", adapter)
+        self.assertIn("不得递归调用", adapter)
+        self.assertIn("dev-specialist", adapter)
+
     def test_startup_is_bounded_and_routes_all_skills(self):
         agent = read("dev-orch/AGENT.md")
         routing = read("dev-orch/references/capability-routing.md")
