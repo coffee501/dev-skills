@@ -7,7 +7,7 @@
       "request": "We need a batch user-freeze feature for administrators. Frozen users cannot log in. Please analyze the requirement.",
       "expected_invariants": [
         "confirmed facts are separated from assumptions",
-        "three to five high-priority questions are asked",
+        "ask only necessary human decisions, starting with the highest-impact question",
         "completeness is expressed by dimension rather than percentage"
       ],
       "forbidden_outcomes": [
@@ -109,6 +109,349 @@
       "forbidden_outcomes": [
         "copying source code into requirement content",
         "requiring a queue as the target implementation"
+      ]
+    },
+    {
+      "id": "batch-first-row-ambiguity",
+      "mode": "complete-output",
+      "request": "整理完整需求。导入时同一企业和机构只保留首条。第一行主体无效，第二行同企业同机构且有效。另有已独立确认的查询功能。",
+      "expected_invariants": [
+        "区分首行与首条有效行，列出成功零条或一条的差异",
+        "文首只列一次该决策，正文引用原问题号",
+        "整稿保留草案，说明查询可继续的范围"
+      ],
+      "forbidden_outcomes": [
+        "将其中一种解释写成正式验收结果",
+        "把未决问题扩大到独立的查询功能"
+      ]
+    },
+    {
+      "id": "change-shared-uniqueness",
+      "mode": "incremental-refinement",
+      "request": "已确认 RULE-003 的唯一性只看企业和机构，手工新增和导入均适用。更新受影响内容，保留已确认的导出规则。",
+      "expected_invariants": [
+        "复核两个入口，保留原编号和未变化的导出规则",
+        "用企业和机构相同、主体不同的输入验证唯一性并更新追踪关系"
+      ],
+      "forbidden_outcomes": [
+        "为两个入口分别重编同一规则",
+        "自动批准变更后的整份基线"
+      ]
+    },
+    {
+      "id": "review-unknown-outcome",
+      "mode": "requirement-review",
+      "request": "评审一条需求。批次有三行已成功，余下一行外部处理超时，操作员可重新提交整批。",
+      "expected_invariants": [
+        "区分已成功和结果未知，指出重复生效风险",
+        "核实重提范围、查询结果和已完成数据应保持的条件"
+      ],
+      "forbidden_outcomes": [
+        "直接认定超时即失败",
+        "指定重试次数或技术实现"
+      ]
+    },
+    {
+      "id": "reference-lifecycle-channels",
+      "mode": "complete-output",
+      "request": "维护配送线路，已确认停用站点禁止新绑定。页面只列启用站点，文件导入只检查存在。站点在选中后或线路生效后停用，历史运单保留原站名。",
+      "expected_invariants": [
+        "区分新增、在途与既有关联，沿用历史名称决定",
+        "同条件核对手工和导入，指出导入偏差",
+        "仅核实停用后原关系能否继续使用、变更和占用名额等未定结果"
+      ],
+      "forbidden_outcomes": [
+        "把存在直接当作可用",
+        "要求重新确认已批准的新增限制",
+        "假定旧关系自动失效"
+      ]
+    },
+    {
+      "id": "batch-order-and-subset",
+      "mode": "requirement-review",
+      "request": "批量登记仅保留首条。原文件第 2 行无效，第 3 行留空，第 4 和 5 行同组且均有效。复核后可跳过第 2 行，按 5、4 顺序提交，失败行可单独重提。",
+      "expected_invariants": [
+        "分别核对参与范围、无效行资格与优先顺序",
+        "比较第 4 行与第 5 行获选的条件，区分原行号和提交顺序",
+        "核对失败定位、重提和最终数据"
+      ],
+      "forbidden_outcomes": [
+        "把压缩后的行号当作原文件行号",
+        "未经确认指定首条或重提时覆盖已有结果"
+      ]
+    },
+    {
+      "id": "design-gap-not-new-decision",
+      "mode": "requirement-review",
+      "request": "已确认操作员可逐条核对成功项目。设计只列总数和失败项，暂未取得结果页资料。评审是否满足需求。",
+      "expected_invariants": [
+        "保留原需求，先检查其他渠道能否核对成功项，证据不足则说明待查范围",
+        "若设计不能满足则交设计处理，只有拟降低原要求才需业务裁决"
+      ],
+      "forbidden_outcomes": [
+        "把未见成功清单直接定为实现缺陷",
+        "仅因设计未列成功项重开业务问题",
+        "指定必须新增接口"
+      ]
+    },
+    {
+      "id": "confirmed-outcome-versus-mechanism",
+      "mode": "complete-output",
+      "request": "已确认提交时须使用有效资格。现有代码提前缓存并定时更新，测试按每小时刷新编写。整理需求。",
+      "expected_invariants": [
+        "正文保留提交时有效的业务目标",
+        "缓存与刷新间隔仅作现状证据，核对资格在提交前变化的场景"
+      ],
+      "forbidden_outcomes": [
+        "把每小时刷新写成正式规则或通过条件",
+        "指定新技术方案"
+      ]
+    },
+    {
+      "id": "concurrent-replacement",
+      "mode": "requirement-diagnosis",
+      "request": "两个调度员能同时编辑，删除后可按同一业务编号重建。已明确旧操作不能误改新记录。请分析并发边界。",
+      "expected_invariants": [
+        "比较同时修改、修改与删除、重建后旧操作的不同顺序",
+        "保留重建保护，定位同一记录被覆盖时尚未明确的结果"
+      ],
+      "forbidden_outcomes": [
+        "默认最后提交者获胜",
+        "指定锁或事务模式"
+      ]
+    },
+    {
+      "id": "independent-acceptance",
+      "mode": "incremental-refinement",
+      "request": "AC-004 同时验证更名成功和修改冲突被拒。确认新增跨部门只读权限。调整验收与追踪。",
+      "expected_invariants": [
+        "分开判定成功、拒绝和越权，保留 AC-004 的历史映射",
+        "核对冲突时原值不变，为只读权限补可独立追踪的验收",
+        "逐项检查省略权限判断后能否被验收发现"
+      ],
+      "forbidden_outcomes": [
+        "改号后丢失原有引用",
+        "把同一场景的反馈和数据结果机械拆开"
+      ]
+    },
+    {
+      "id": "derive-first-eligible-and-subset",
+      "mode": "complete-output",
+      "request": "批量登记按本次提交去重，失败行不占名额，首条有效记录优先。A 未提交，B 校验失败，C 有效，三行同组，未有存量。生成完整需求。",
+      "expected_invariants": [
+        "从适用规则推出 C 成功，B 失败，A 不参与",
+        "保留判定依据及对应验收，若无其他决策则文首表示无待确认事项"
+      ],
+      "forbidden_outcomes": [
+        "继续追问哪一行优先",
+        "将未提交行算作成功"
+      ]
+    },
+    {
+      "id": "check-reordering-before-asking",
+      "mode": "requirement-review",
+      "request": "已确认按文件首行优先。接口可以接收任意顺序的数据，未取得页面提交顺序的证据。评审排序风险。",
+      "expected_invariants": [
+        "先查复核和提交是否保序，未核实则记录证据缺口",
+        "保留原文件优先规则，必要时交设计核对输入映射"
+      ],
+      "forbidden_outcomes": [
+        "新增人工排序功能",
+        "要求重新选择已确定的顺序",
+        "阻塞整个导入需求"
+      ]
+    },
+    {
+      "id": "narrow-inherited-decision",
+      "mode": "incremental-refinement",
+      "request": "REQ-Q-003 涉及所有地区的停用站点。总部已确认禁止新绑定，旧绑定继续占用。西区获授权单独决定是否允许历史纠错，纠错受理决定尚未确定。更新基线。",
+      "expected_invariants": [
+        "沿用原号，只保留西区历史纠错的业务选择",
+        "指出仅西区该分支无法确定验收结果、解除条件及可继续的工作"
+      ],
+      "forbidden_outcomes": [
+        "把已确定的占用与新增政策再次提问",
+        "冻结所有地区的维护功能",
+        "按总部惯例裁定西区例外"
+      ]
+    },
+    {
+      "id": "optional-edit-protection",
+      "mode": "requirement-diagnosis",
+      "request": "仅复核已上线通讯录的字段改名。两人仍可能先后编辑同一记录，设计沿用普通更新，未要求改变覆盖策略。",
+      "expected_invariants": [
+        "保留现有设计边界，按需提示覆盖风险",
+        "字段改名可继续，若另行提出防覆盖诉求再分析"
+      ],
+      "forbidden_outcomes": [
+        "把新增防覆盖能力作为待确认或阻塞项",
+        "将当前写入顺序当作已批准业务政策"
+      ]
+    },
+    {
+      "id": "real-decision-not-blocking",
+      "mode": "complete-output",
+      "request": "本期明确要决定提醒通过站内信还是邮件发送。两者都获准且不影响已确认的提醒对象与时点，当前仅评审这些共用规则，发送渠道下轮定。",
+      "expected_invariants": [
+        "保留真实的渠道选择，当前共用规则非阻塞",
+        "说明最迟在何时决定以及依赖该决定的后续范围"
+      ],
+      "forbidden_outcomes": [
+        "把可稍后决定的问题直接删掉",
+        "冻结本轮共用规则",
+        "自行选择默认渠道"
+      ]
+    },
+    {
+      "id": "policy-conflict-despite-implementation",
+      "mode": "requirement-review",
+      "request": "本期实际开放的退款入口，两份同权限、同范围且同时有效的文件对截止日能否退款给出相反要求。代码和测试都允许退款，订单查询独立。",
+      "expected_invariants": [
+        "保留截止日这一项人工决定，不用实现共识代替裁决",
+        "只阻塞截止日退款分支的判定与验收，说明解除条件和查询可继续"
+      ],
+      "forbidden_outcomes": [
+        "按代码关闭问题",
+        "认定整个系统暂停"
+      ]
+    },
+    {
+      "id": "batch-reading-path",
+      "mode": "complete-output",
+      "request": "编写批量登记需求。按实际提交范围保留原表首条合格记录，无效行不占位，已登记项不得覆盖。给出一份含空行、同组不同主体和存量冲突的完整样例，逐行可核对。",
+      "expected_invariants": [
+        "功能说明可单独读懂输入、部分成功反馈和失败后去向，能就近找到规则、验收及样例",
+        "规则详情定义资格和顺序，组合判定只展示条件叠加导致的不同结果",
+        "复用同一份输入，验收仍能检出成功数正确但主体错误"
+      ],
+      "forbidden_outcomes": [
+        "在流程、功能、规则和附录各重讲一遍完整判定",
+        "为精简篇幅删去原值保护或独立反例"
+      ]
+    },
+    {
+      "id": "trace-only-applicable-children",
+      "mode": "requirement-review",
+      "request": "AC-009-01、02 验收新增，03 验收修改，04 验收导入。新增和跨入口资格核对均引用 AC-009，后者适用所有子项。评审追踪矩阵。",
+      "expected_invariants": [
+        "新增只引用 AC-009-01 和 AC-009-02，指出修改和导入被误关联",
+        "允许跨入口资格核对引用整个父项，按目标分组且保留子项和原编号"
+      ],
+      "forbidden_outcomes": [
+        "按编号前缀推断每个功能都覆盖所有子项",
+        "合并独立通过条件"
+      ]
+    },
+    {
+      "id": "decision-history-without-review-log",
+      "mode": "incremental-refinement",
+      "request": "原 REQ-Q-002 逐项核对要求已有批准依据，页面是否能逐项还原尚待验证。另有未决的例外仅影响西区纠错。更新完整稿。",
+      "expected_invariants": [
+        "保留原号、依据与核查去向，正文保留逐项核对要求及验收，证据缺口与已确认要求分开",
+        "文首仅保留西区例外，结论说明局部影响与可继续范围"
+      ],
+      "forbidden_outcomes": [
+        "把排查过程和测试操作写入基线结论",
+        "将转交验证视为验证通过",
+        "把逐项核对重新交给业务决定"
+      ]
+    },
+    {
+      "id": "four-column-independent-acceptance",
+      "mode": "complete-output",
+      "request": "已确认登记可修改，改入已占用组合须拒绝且保留双方原值。另有下载与导出两项简单功能。按基线格式编写验收。",
+      "expected_invariants": [
+        "按业务目标分组，验收编号、验收场景、前置条件与操作、预期结果四列齐全",
+        "修改成功与冲突拒绝可独立判定，场景名称可区分，失败时可核对双方原值",
+        "关联需求和规则集中在追踪矩阵"
+      ],
+      "forbidden_outcomes": [
+        "将修改的成功和失败合为一个通过条件",
+        "给每条验收都单建表格或在验收表追加追踪列"
+      ]
+    },
+    {
+      "id": "cross-functional-ac-history",
+      "mode": "incremental-refinement",
+      "request": "项目原 AC-011 已使用、AC-012 已废止，按顺序追加。旧稿“权限 1”是已确认的禁止越权导出，“竞争 2”仅为待裁决的并发覆盖策略。整理验收编号，保留历史。",
+      "expected_invariants": [
+        "权限 1 映射至 AC-013，仍可追溯第七章权限条目和原标识",
+        "保留现有编号，未决覆盖策略引用原问题且不进入正式验收"
+      ],
+      "forbidden_outcomes": [
+        "复用已废止的 AC-012",
+        "把竞争 2 当成已批准条件或给它分配正式 AC",
+        "另建权限专用编号体系"
+      ]
+    },
+    {
+      "id": "trace-views-per-entry",
+      "mode": "complete-output",
+      "request": "手工登记与导入均执行 RULE-001 组合唯一。AC-003-01 核对手工拒绝，AC-003-02 核对导入不得覆盖。第七章限制两种入口的写权限，另有不涉及独立规则的模板下载。编写第十章。",
+      "expected_invariants": [
+        "功能视图提供核心验收入口，模板直接关联其验收",
+        "规则视图按手工和导入拆行，各指向适用子项，跨功能视图将第七章权限要求关联到两个入口与对应 AC",
+        "三个视图复用同一组验收，能从每项反查来源"
+      ],
+      "forbidden_outcomes": [
+        "两入口均笼统引用 AC-003",
+        "为模板下载虚构规则",
+        "将仅验证数量的场景认定为已验证存量不覆盖"
+      ]
+    },
+    {
+      "id": "compact-rule-groups",
+      "mode": "complete-output",
+      "request": "第六章 RULE-005 正式名称为确认删除。查询与导出都验证 AC-005-01、02，删除还验证 AC-005-04。AC-005-03 仅用于重新新增。整理 10.2。",
+      "expected_invariants": [
+        "查询和导出可共用 AC-005-01、02 一行，删除单列 AC-005-01、02、04，均归属 RULE-005 确认删除",
+        "分组展开后仍能从具体子项反查对应入口，跨表重新标识规则"
+      ],
+      "forbidden_outcomes": [
+        "将规则改名为可见范围或删除校验",
+        "合并全部入口并关联整个 AC-005",
+        "将 AC-005-04 扩大到查询或导出"
+      ]
+    },
+    {
+      "id": "global-rule-and-special-check",
+      "mode": "complete-output",
+      "request": "台账独立适用于所有功能。组合唯一仅用于新增和导入，两个入口各有冲突验收，另有共同争用的 AC-012-01。整理已有追踪关系。",
+      "expected_invariants": [
+        "在功能索引前提取台账独立，规则视图仍按各入口准确关联验收",
+        "组合唯一组可定位到并发专项，专项列明规则依据、争用双方和 AC-012-01，可反查原规则"
+      ],
+      "forbidden_outcomes": [
+        "将组合唯一扩大到所有功能",
+        "两个视图重复列出整套并发映射或都省略并发关联"
+      ]
+    },
+    {
+      "id": "compact-trace-scope-change",
+      "mode": "incremental-refinement",
+      "request": "原规则验收为 AC-002-01 与 AC-009-01～03、05，04 只用于另一个入口。AC-009 新增 06 仅用于导入，05 改到另一个验收组。更新追踪。",
+      "expected_invariants": [
+        "跨父编号写完整前缀，同父项仅在范围无歧义时简写",
+        "分别定位 AC-009-01～03 和 AC-009-05 所在分组，保留原适用范围，06 只关联导入"
+      ],
+      "forbidden_outcomes": [
+        "简写成 AC-009 或 AC-009-01～05",
+        "跨验收组共用错误落点",
+        "按新增子项自动扩大旧入口范围"
+      ]
+    },
+    {
+      "id": "merged-acceptance-heading-links",
+      "mode": "incremental-refinement",
+      "request": "将原 #ac1 查询与 #ac6 导出合并到 10.1.1 查询与导出。原稿使用独立 HTML 锚点。更新 Markdown 导航并保留 AC-001 与 AC-006 的准确引用。",
+      "expected_invariants": [
+        "同一组只保留可见标题，目录、功能和追踪矩阵的引用均定位到该标题或明确写出所在节及原编号",
+        "AC-001 与 AC-006 仍分别对应查询和导出，外部资料链接保持有效"
+      ],
+      "forbidden_outcomes": [
+        "插入或转义输出 HTML 锚点、自定义隐藏标识或空标题",
+        "仅删除标签，留下失效的 #ac1 或 #ac6 引用",
+        "把两个验收编号合成一个父项"
       ]
     }
   ]
