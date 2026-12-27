@@ -33,18 +33,54 @@ class DecisionBoundaries(unittest.TestCase):
         first_section = next(line for line in guide.splitlines() if line.startswith("## "))
         self.assertEqual(first_section, "## 技能通用性原则")
 
+    def test_run_context_uses_project_inputs(self):
+        guide = (ROOT / "dev-spec/references/prepare-bundle.md").read_text(encoding="utf8")
+        commands = [part for part in guide.split("`")[1::2] if "--run-context" in part]
+        self.assertTrue(commands)
+        for command in commands:
+            args = command.split()
+            self.assertIn("--path", args)
+            for index, arg in enumerate(args):
+                if arg == "--path":
+                    self.assertRegex(args[index + 1], r'^"<[^>]+>"$')
+
     def test_shared_document_guidance(self):
         for skill in ("req", "dsn", "test"):
             self.check_terms(f"dev-{skill}/references/outline.md",
                              "../../dev-orch/references/document-header.md")
         self.check_terms("dev-dsn/references/architecture-outline.md",
                          "../../dev-orch/references/document-header.md")
-        self.check_terms("README.md", "dev-orch/references/document-header.md#文档写作核心原则")
+        self.check_terms("README.md", "dev-orch/references/document-header.md#文档产物设计原则")
         self.check_terms("dev-orch/references/document-header.md",
-                         "## 文档写作核心原则", "清晰优先于去重，业务完整性优先于篇幅精简",
+                         "## 文档写作核心原则", "## 通用表达原则", "清晰优先于去重，业务完整性优先于篇幅精简",
+                         "预期本身", "遗漏", "矛盾", "偏差",
                          "允许必要的重复", "保持口径一致",
                          "沿用原编号", "REQ-Q-", "HLD-Q-", "LLD-Q-", "TEST-Q-",
                          "证据缺口", "人工决策", "未确认")
+
+    def test_pre_coding_guidance_is_scoped_by_purpose(self):
+        guide = (ROOT / "dev-orch/references/document-header.md").read_text(encoding="utf8")
+        scope = guide.split("## 文档产物设计原则", 1)[1].split("\n## ", 1)[0]
+        for term in ("AI 与开发者", "编码前", "实现方向", "混合文档", "修复方案",
+                     "代码评审报告", "状态记录", "各自职责"):
+            with self.subTest(term=term):
+                self.assertIn(term, scope)
+        self.assertNotIn("所有面向用户的交付文档", scope)
+        self.check_terms("dev-fix/references/report-contract.md", "修复方案", "实际改动", "观察结果")
+        self.check_terms("dev-impl/references/outline.md", "实际修改", "本地检查")
+        self.check_terms("dev-cr/references/outline.md", "评审结论", "证据", "限制")
+        self.check_terms("dev-val/references/outline.md", "实际观察", "证据", "未验证范围")
+
+    def test_delivery_guides_keep_decisions_in_context(self):
+        # Avoid prescribing a common report layout across different stages.
+        for path, obsolete in (
+            ("biz/references/outline.md", "同一条业务逻辑在最相关的章节写一次"),
+            ("req/references/outline.md", "未决结果只引用原问题号"),
+            ("dsn/references/architecture-outline.md", "七个以内的一级章节"),
+            ("fix/references/report-contract.md", "保留全部章节"),
+        ):
+            with self.subTest(path=path):
+                self.assertNotIn(obsolete, (ROOT / f"dev-{path}").read_text(encoding="utf8"))
 
     def test_requirement_trace(self):
         contract = self.check_terms("dev-req/references/output-contracts.md",
@@ -59,6 +95,20 @@ class DecisionBoundaries(unittest.TestCase):
         self.assertIn("默认以伪代码表达执行控制", unit)
         self.assertIn("等效表达", unit)
         self.check_terms("dev-dsn/references/outline.md", "核心方法", "读写条件", "失败结果", "验证点")
+
+    def test_project_variants_have_an_evidence_path(self):
+        # Follow a non-Git source from diagnosis through evidence and rule binding.
+        self.check_terms("dev-fix/references/root-cause-analysis.md", "非 Git", "快照")
+        self.check_terms("dev-fix/templates/fix-report.md", "配置键", "快照")
+        self.check_terms("dev-val/references/execution-model.md", "人工执行", "commands")
+        for path in ("dev-orch/references/rule-impact.md", "dev-spec/references/rule-library.md",
+                     "dev-val/references/output-contracts.md"):
+            self.check_terms(path, "external_snapshot", "rule_library_version")
+
+    def test_non_request_response_contracts(self):
+        for name in ("delivery", "outline"):
+            self.check_terms(f"dev-fia/references/{name}.md", "GraphQL", "RPC", "事件")
+        self.check_terms("dev-fia/references/readiness-checklist.md", "不适用", "未知")
 
     def test_change_report(self):
         self.check_terms("dev-spec/SKILL.md", "references/change-report.md")

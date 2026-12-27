@@ -83,18 +83,22 @@ class DevReqContractTests(unittest.TestCase):
                 self.assertIn(topic, contract)
         self.assertNotIn("缺少依据时列为待确认", (ROOT / "references/requirement-framework.md").read_text("utf8"))
 
-    def test_historical_baseline_sections(self):
+    def test_baseline_topics_and_chapter_references(self):
         outline = (ROOT / "references/outline.md").read_text("utf8")
-        self.assertEqual(re.findall(r"^## (.+)$", outline, re.M), [
+        headings = re.findall(r"^## (.+)$", outline, re.M)
+        for topic in (
             "0. 产物信息", "1. 背景、目标与范围", "2. 角色、场景与业务对象",
             "3. 业务流程、状态与异常结果", "4. 功能需求（REQ）",
             "5. 业务规则与数据要求（RULE）", "6. 权限与数据范围",
             "7. 集成、质量与兼容约束", "8. 验收标准（AC）",
             "9. 冲突、待确认项与基线结论",
-        ])
+        ):
+            self.assertIn(topic, headings)
+        numbers = [heading.split(".", 1)[0] for heading in headings if re.match(r"\d+\.", heading)]
+        self.assertEqual(len(set(numbers)), len(numbers))
         for path in ("SKILL.md", "references/output-contracts.md", "references/outline.md"):
-            self.assertNotRegex((ROOT / path).read_text("utf8"),
-                                r"十一章|第十章|第\s*1[01]\s*章|\b1[01]\.[12]\b")
+            for number in re.findall(r"第\s*(\d+)\s*章", (ROOT / path).read_text("utf8")):
+                self.assertIn(number, numbers, path)
 
     def test_change_history_is_fixed_in_chapter_zero(self):
         outline = (ROOT / "references/outline.md").read_text("utf8")
@@ -128,14 +132,16 @@ class DevReqContractTests(unittest.TestCase):
         self.assertIn("不点击链接", contract)
         self.assertIn("无关路径", contract)
 
-    def test_object_paths_cover_changes_in_five_columns(self):
+    def test_object_paths_example_covers_decisions_and_results(self):
         outline = (ROOT / "references/outline.md").read_text("utf8")
         section = outline.split("### 3.2 ", 1)[1].split("### 3.3 ", 1)[0]
-        header = "| 业务操作 | 操作入口 | 输入对象与前置条件 | 处理规则 | 生成与变更结果 |"
-        self.assertIn(header, section)
-        table = section.split(header, 1)[1].strip().split("\n\n", 1)[0]
-        for row in table.splitlines():
-            self.assertEqual(len(row.strip("|").split("|")), 5, row)
+        table = section.split("\n|", 1)[1].split("\n\n", 1)[0].splitlines()
+        columns = [cell.strip() for cell in table[0].strip("|").split("|")]
+        for topic in ("业务操作", "操作入口", "输入对象与前置条件", "处理规则", "生成与变更结果"):
+            self.assertIn(topic, columns)
+        self.assertTrue(table[2:])
+        for row in table[1:]:
+            self.assertEqual(len(row.strip("|").split("|")), len(columns), row)
         for term in ("历史", "保持不变", "不固定分组数量和表格行数", "关联", "恢复"):
             self.assertIn(term, section)
         contract = (ROOT / "references/output-contracts.md").read_text("utf8")
@@ -175,7 +181,6 @@ class DevReqContractTests(unittest.TestCase):
         section = outline.split("### 3.2 ", 1)[1].split("### 3.3 ", 1)[0]
         example = section.split("**数量变化示例", 1)[1]
         # This example carries the last remainder into the next stage.
-        # The five-column contract applies to the action table, not this worked example.
         stages = [row for row in example.splitlines() if row.startswith("|")][2:]
         self.assertTrue(stages)
         previous = None
@@ -191,7 +196,8 @@ class DevReqContractTests(unittest.TestCase):
 
     def test_reading_path_and_trace_scope(self):
         outline = (ROOT / "references/outline.md").read_text("utf8")
-        chapters = re.split(r"(?m)^## \d+\. ", outline)[1:]
+        chapters = {int(number): body for number, body in
+                    re.findall(r"^## (\d+)\. (.*?)(?=^## |\Z)", outline, re.M | re.S)}
         for chapter, terms in (
             (0, ("公共头部", "待确认事项")),
             (2, ("场景矩阵", "数量关系")),
@@ -209,8 +215,8 @@ class DevReqContractTests(unittest.TestCase):
         outline = (ROOT / "references/outline.md").read_text("utf8")
         self.assertIn("| 编号 | 需求 | 触发/规则 | 可观察结果 |", outline)
         chapter = outline.split("## 8. ", 1)[1].split("## 9. ", 1)[0]
-        self.assertEqual(re.findall(r"^### (.+)$", chapter, re.M),
-                         ["8.1 正常/拒绝/边界覆盖说明", "8.2 追踪表（AC → REQ/RULE）"])
+        for topic in ("8.1 正常/拒绝/边界覆盖说明", "8.2 追踪表（AC → REQ/RULE）"):
+            self.assertIn(topic, re.findall(r"^### (.+)$", chapter, re.M))
         self.assertIn("| 验收编号 | 验收场景 | 前置条件与操作 | 预期结果 |", chapter)
         self.assertIn("| AC | 追踪 |", chapter)
 

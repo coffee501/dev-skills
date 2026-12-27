@@ -103,6 +103,8 @@ JSON形式的正式产物可以先使用 `../scripts/validate_artifact_envelope.
 | `dev-test` | `TSC`、`TC`、`TDP`、`TD`、`TENV`、`TCOND`、`AUT` 规格 |
 | `dev-val` | `RUN`、`EVD`、`DEFECT`、闭环验证结论 `GATE`，以及自动化门禁状态确认 |
 
+各类产物按自身职责说明结论及依据。[文档产物设计原则](document-header.md#文档产物设计原则)仅适用于帮助双方在编码前核对需求理解和实现方向的内容。下列字段和状态约束用于交换和追踪，不规定正文的阅读顺序。
+
 模块可以引用其他模块的编号，但不得重编号、改变其含义或冒充其责任方接受状态。正式协调流程启用外置状态时，专业 Skill 将自己拥有的版本化产物通过 `artifact_put` 登记，`dev-orch` 只用 `artifact_list/artifact_get` 读取和核对；登记工具不替代专业校验或责任方确认。直接模式只需按任务范围保留可读结果与必要证据，不为低风险局部工作虚构正式控制对象。`AUT` 的测试目标和规格归
 `dev-test`，对应代码以 `IMP(kind=test-automation)` 记录，是否进入验证门禁由 `dev-val` 或项目质量责任方确认。
 

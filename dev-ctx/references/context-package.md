@@ -40,13 +40,13 @@ purpose: []
 scope: []
 out_of_scope: []
 revision:
-  repositories: []            # URL或根目录、commit、branch、dirty状态
+  repositories: []            # 位置与版本或快照摘要。使用 Git 时补 commit、branch 和本地改动
   contracts: []               # 名称、版本或摘要
   configurations: []          # 配置集、版本或摘要，不记录密钥值
   generated_sources: []       # 生成源和生成版本
   deployments: []             # 部署清单或运行单元版本
   runtime_observations: []    # 环境、时间窗口和版本
-  indexes: []                 # 工具、仓库、目标commit和索引时间
+  indexes: []                 # 工具、仓库、目标版本或摘要和索引时间
 facts: []                     # { id: CTXF-001, version: 1 }
 paths: []                     # { id: CTXP-001, version: 1 }
 gaps: []                      # { id: CTXG-001, version: 1 }

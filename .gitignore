@@ -8,7 +8,6 @@
 !.claude/agents/**
 CLAUDE.md
 docs/.archive
-AGENTS.md
 .vscode
 
 # Local interpreter caches
