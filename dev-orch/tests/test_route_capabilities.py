@@ -95,6 +95,20 @@ class RouteCapabilityTests(unittest.TestCase):
                             node["dependencies"].pop()
                             self.assertTrue(any("G1 dev-test" in error and "dev-dsn" in error for error in errors), errors)
 
+    def test_direct_detail_can_share_a_contract_without_architecture(self):
+        view = self.view()
+        req = view["route"][0]
+        common = dict(req, node_id="common", skill="dev-dsn", stage="G3",
+                      dependencies=["requirements"], expected_outputs=["API"])
+        reader = dict(common, node_id="reader", dependencies=["common"], expected_outputs=["DET"])
+        writer = dict(reader, node_id="writer")
+        independent = dict(reader, node_id="local", dependencies=["requirements"])
+        view["route"].extend([common, reader, writer, independent])
+        self.assertEqual(self.lifecycle.validate_artifact(view), [])
+        common["dependencies"] = ["writer"]
+        errors = self.lifecycle.validate_artifact(view)
+        self.assertTrue(any("acyclic" in error for error in errors), errors)
+
     def test_design_books_share_architecture_but_have_distinct_dependencies(self):
         view = self.view()
         req = view["route"][0]

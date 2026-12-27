@@ -14,9 +14,18 @@ class DecisionBoundaries(unittest.TestCase):
         return text
 
     def test_direct_decisions(self):
-        for skill in ("req", "dsn"):
-            self.check_terms(f"dev-{skill}/SKILL.md", "继承", "去重", "人工裁决",
-                             "证据缺口", "逐笔审批", "默认结果", "解除条件")
+        self.check_terms("dev-req/SKILL.md", "继承", "去重", "人工裁决",
+                         "证据缺口", "逐笔审批", "默认结果", "解除条件")
+
+    def test_scoped_design_and_evidence_reuse(self):
+        for name, detail in (("dev-test", "AUT Ready"), ("dev-fia", "ConditionallyReady"),
+                             ("dev-biz", None)):
+            with self.subTest(name=name):
+                skill = self.check_terms(f"{name}/SKILL.md", "仅补", "版本")
+                if detail:
+                    self.assertIn("references/delivery.md", skill)
+                    self.check_terms(f"{name}/references/delivery.md", detail)
+                    self.assertLess(len(skill), 2800)
 
     def test_evidence_boundaries(self):
         for skill in ("spec", "val"):
@@ -76,7 +85,6 @@ class DecisionBoundaries(unittest.TestCase):
         for path, obsolete in (
             ("biz/references/outline.md", "同一条业务逻辑在最相关的章节写一次"),
             ("req/references/outline.md", "未决结果只引用原问题号"),
-            ("dsn/references/architecture-outline.md", "七个以内的一级章节"),
             ("fix/references/report-contract.md", "保留全部章节"),
         ):
             with self.subTest(path=path):
@@ -87,14 +95,6 @@ class DecisionBoundaries(unittest.TestCase):
                                     "每条核心规则至少关联一条验收标准", "未解决 P0", "outline.md")
         self.assertNotIn("默认隐藏", contract)
         self.check_terms("dev-req/references/outline.md", "CHG", "权限", "异常", "验收标准", "待确认")
-
-    def test_method_design(self):
-        self.check_terms("dev-dsn/SKILL.md", "implementation-unit.md", "调用链", "读写", "回滚")
-        unit = self.check_terms("dev-dsn/references/implementation-unit.md",
-                                "逻辑签名", "执行顺序", "失败结果", "通过编号引用")
-        self.assertIn("默认以伪代码表达执行控制", unit)
-        self.assertIn("等效表达", unit)
-        self.check_terms("dev-dsn/references/outline.md", "核心方法", "读写条件", "失败结果", "验证点")
 
     def test_project_variants_have_an_evidence_path(self):
         # Follow a non-Git source from diagnosis through evidence and rule binding.

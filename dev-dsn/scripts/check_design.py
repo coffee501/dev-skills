@@ -1,4 +1,4 @@
-"""Replay literal evidence from an independent checklist inside named Markdown sections."""
+"""Check scoped evidence, condition/result pairs, typed contracts and diagrams."""
 import argparse
 from collections import Counter
 import json
@@ -56,6 +56,19 @@ def diagrams(body, diagram):
             yield content
 
 
+def table_cells(line):
+    parts = re.split(r"(?<!\\)\|", line.removeprefix("|"))
+    if not parts[-1]:
+        parts.pop()
+    if len(parts) < 2:
+        return ()
+    return tuple(s.strip().replace(r"\|", "|") for s in parts)
+
+
+def is_separator(cells):
+    return bool(cells) and all(re.fullmatch(r":?-{3,}:?", c) for c in cells)
+
+
 def table_rows(body):
     """Read pipe-delimited data rows only, after a header and alignment rule."""
     width = 0
@@ -70,20 +83,132 @@ def table_rows(body):
         marker = re.match(r"`{3,}|~{3,}", line)
         if marker:
             fence = marker[0]
-        parts = re.split(r"(?<!\\)\|", line.removeprefix("|"))
-        if not parts[-1]:
-            parts.pop()
-        if len(parts) < 2:
-            previous, width = [], 0
-            continue
-        cells = tuple(s.strip().replace(r"\|", "|") for s in parts)
-        if len(cells) == len(previous) and all(re.fullmatch(r":?-{3,}:?", c) for c in cells):
+        cells = table_cells(line)
+        if len(cells) == len(previous) and is_separator(cells):
             width = len(cells)
-        elif width == len(cells):
+        elif width and width == len(cells):
             yield cells
         else:
             width = 0
         previous = cells
+
+
+def valid_relation(rule):
+    return (isinstance(rule, dict) and {"when", "expect"} <= rule.keys() <= {"when", "expect", "reject"}
+            and all(isinstance(choices, list) and choices
+                    and all(isinstance(s, str) and normalize_fact(s) for s in choices)
+                    for choices in rule.values()))
+
+
+def normalize_fact(text):
+    # A bare asterisk can be a multiplication operator in a quantity rule.
+    text = re.sub(r"\*\*([^*\n]+)\*\*", r"\1", text)
+    return re.sub(r"[\s`]+", "", text)
+
+
+def evidence_units(body):
+    """Keep independent list items, table rows and pseudocode lines separate."""
+    paragraph = []
+    width = 0
+    quote_depth = 0
+    fence = None
+    visible = re.sub(r"<!--.*?(?:-->|\Z)", "", body, flags=re.S)
+    for line in visible.splitlines():
+        line = line.strip()
+        depth = 0
+        # Inside a fence, any extra '>' belongs to the code itself.
+        while line.startswith(">") and (not fence or depth < quote_depth):
+            depth += 1
+            line = line[1:].lstrip()
+        if depth != quote_depth:
+            if paragraph:
+                yield normalize_fact("".join(paragraph))
+                paragraph.clear()
+            width = 0
+            quote_depth = depth
+            fence = None
+        if fence:
+            if line.startswith(fence) and not line.strip(fence[0]):
+                fence = None
+            elif line and not skip:
+                yield normalize_fact(line)
+            continue
+        marker = re.match(r"`{3,}|~{3,}", line)
+        heading = re.match(r"#{1,6}\s", line)
+        cells = table_cells(line) if "|" in line and not (marker or heading) else ()
+        # Keep a possible header in the paragraph until its separator confirms it.
+        if paragraph and is_separator(cells) and len(table_cells(paragraph[-1])) == len(cells):
+            paragraph.pop()
+            if paragraph:
+                yield normalize_fact("".join(paragraph))
+                paragraph.clear()
+            width = len(cells)
+            continue
+        if width and len(cells) == width:
+            yield normalize_fact("|".join(cells))
+            continue
+        width = 0
+        # Even without a header, separately framed rows cannot share evidence.
+        framed = any(s.startswith("|") and s.endswith("|") for s in (line, *paragraph[-1:]))
+        if not line or marker or heading or framed or re.match(r"(?:[-+*]|\d+[.)])\s+|\d+、", line):
+            if paragraph:
+                yield normalize_fact("".join(paragraph))
+                paragraph.clear()
+        if marker:
+            fence = marker[0]
+            skip = line[len(fence):].strip() == "mermaid"
+        elif line and not heading:
+            paragraph.append(line)
+    if paragraph:
+        yield normalize_fact("".join(paragraph))
+
+
+def check_relations(body, rules, label):
+    units = list(evidence_units(body))
+    for rule in rules:
+        terms = {k: [normalize_fact(t) for t in values] for k, values in rule.items()}
+        scoped = [unit for unit in units if any(t in unit for t in terms["when"])]
+        if any(t in unit for unit in scoped for t in terms.get("reject", [])):
+            yield f"{label} 条件 {rule['when']} 命中排除项 {rule['reject']}"
+        if not any(t in unit for unit in scoped for t in terms["expect"]):
+            yield f"{label} 未在同一处找到条件 {rule['when']} 与结果 {rule['expect']}"
+
+
+IDENTIFIER = r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*"
+FIELD = re.compile(rf"(?<![\w.])({IDENTIFIER})\s*[:：]\s*"
+                   rf"({IDENTIFIER}(?:\[\])?\??)(?![\w.?\[\]<>])", re.ASCII)
+
+
+def valid_contract(spec):
+    if not isinstance(spec, dict) or spec.keys() != {"entry", "column", "fields"}:
+        return False
+    entry, column, fields = spec["entry"], spec["column"], spec["fields"]
+    if (not isinstance(entry, str) or not entry.strip() or entry.strip() != entry
+            or type(column) is not int or column < 2 or not isinstance(fields, list) or not fields):
+        return False
+    pairs = [FIELD.fullmatch(f) for f in fields if isinstance(f, str)]
+    return len({m[1] for m in pairs if m}) == len(fields)
+
+
+def check_contracts(body, specs, label):
+    rows = list(table_rows(body))
+    for spec in specs:
+        entry, column = spec["entry"], spec["column"]
+        key = re.compile(re.escape(entry) + r"(?=$|[\s（(，,])")
+        matches = [row for row in rows if key.match(row[0].replace("`", "").replace("**", ""))]
+        where = f"{label} / {entry} 第 {column} 列"
+        if len(matches) != 1 or len(matches[0]) < column:
+            yield f"{where} 需要唯一且含该列的契约行，实际匹配 {len(matches)} 行"
+            continue
+        cell = matches[0][column - 1].replace("`", "").replace("**", "")
+        # A space before a suffix must not let an array match a scalar field.
+        cell = re.sub(r"\s*\[\s*\]", "[]", cell)
+        actual = FIELD.findall(re.sub(r"\s+\?", "?", cell))
+        for field in spec["fields"]:
+            name, expected = FIELD.fullmatch(field).groups()
+            types = [kind for key_name, kind in actual if key_name == name]
+            if types != [expected]:
+                yield f"{where} 应唯一定义 {field}，实际类型 {types}"
 
 
 def check(base, rules):
@@ -92,7 +217,9 @@ def check(base, rules):
     errors = []
     books = {}
     for i, rule in enumerate(rules, 1):
-        if not isinstance(rule, dict) or rule.keys() - {"file", "section", "requires", "ordered", "diagram", "rows"}:
+        if not isinstance(rule, dict) or rule.keys() - {
+            "file", "section", "requires", "ordered", "diagram", "rows", "lines", "relations", "contracts"
+        }:
             errors.append(f"第 {i} 项格式错误或出现未知字段")
             continue
         name, section = rule.get("file"), rule.get("section")
@@ -102,6 +229,22 @@ def check(base, rules):
             errors.append(f"第 {i} 项 diagram 应为 Mermaid 图类型")
             continue
         required, ordered = rule.get("requires", []), rule.get("ordered", [])
+        contracts = rule.get("contracts", [])
+        if "contracts" in rule and (diagram or not isinstance(contracts, list) or not contracts
+                                    or not all(valid_contract(c) for c in contracts)):
+            errors.append(f"第 {i} 项 contracts 需要入口 entry、列号 column 和具名类型 fields，不能与 diagram 混用")
+            continue
+        relations = rule.get("relations", [])
+        if "relations" in rule and (diagram or not isinstance(relations, list) or not relations
+                                    or not all(valid_relation(r) for r in relations)):
+            errors.append(f"第 {i} 项 relations 需要非空的 when、expect 和可选 reject 词组数组，不能与 diagram 混用")
+            continue
+        lines = rule.get("lines", [])
+        if "lines" in rule and (not isinstance(lines, list) or not lines or
+                any(not isinstance(x, str) or not x.strip() or x.strip() != x
+                    or len(x.splitlines()) != 1 for x in lines) or len(set(lines)) != len(lines)):
+            errors.append(f"第 {i} 项 lines 应为互异、无首尾空白的非空单行文本数组")
+            continue
         rows = rule.get("rows", [])
         if "rows" in rule and (diagram or not isinstance(rows, list) or not rows or
                 any(not isinstance(row, list) or len(row) < 2 or
@@ -110,7 +253,7 @@ def check(base, rules):
             continue
         if (not titles or not all(isinstance(x, str) and x.strip() for x in [name, *titles])
                 or not all(isinstance(x, list) for x in (required, ordered))
-                or not (required or ordered or rows)
+                or not (required or ordered or rows or lines or relations or contracts)
                 or not all(isinstance(x, str) and x.strip() for x in required + ordered)):
             errors.append(f"第 {i} 项缺少有效的文档、章节或预期")
             continue
@@ -127,6 +270,10 @@ def check(base, rules):
             errors.append(f"{label} 应唯一，实际 {len(parts)} 处{hint}")
             continue
         body = parts[0]
+        if contracts:
+            errors.extend(check_contracts(body, contracts, label))
+        if relations:
+            errors.extend(check_relations(body, relations, label))
         if rows:
             counts = Counter(table_rows(body))
             for row in rows:
@@ -139,6 +286,12 @@ def check(base, rules):
                 errors.append(f"{label} 需要唯一的 {diagram} 图，实际 {len(matches)} 处")
                 continue
             body = matches[0]
+        if lines:
+            # A negated guard can still contain the original substring.
+            visible = re.sub(r"<!--.*?(?:-->|\Z)", "", body, flags=re.S)
+            actual = [line.strip() for line in visible.splitlines() if line.strip() in lines]
+            if actual != lines:
+                errors.append(f"{label} 关键行应唯一且按序出现，预期 {lines}，实际 {actual}")
         for fact in required:
             if fact not in body:
                 errors.append(f"{label} 缺少 {fact}")
@@ -164,7 +317,7 @@ def main():
     if errors:
         print("\n".join(errors))
         return 1
-    print(f"已核对 {len(rules)} 组指定文本及顺序，仍需评审设计语义。")
+    print(f"已核对 {len(rules)} 组局部证据，仍需评审设计语义。")
     return 0
 
 

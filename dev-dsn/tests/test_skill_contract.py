@@ -1,81 +1,105 @@
+"""Check entry points, protocol references and navigation.
+
+Review design decisions against tests/design-review-cases.md. Word order and
+example names cannot establish whether a decision is correct.
+"""
 from __future__ import annotations
 
 import re
+import sys
 import unittest
 from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
 SUITE_ROOT = ROOT.parent
+REFS = ROOT / "references"
+SHARED = SUITE_ROOT / "dev-orch/references"
+sys.path.insert(0, str(ROOT / "scripts"))
+from check_design import markdown_blocks, sections, table_rows
+
+
+def guide_text(text):
+    """Exclude comments and example blocks, retaining inline protocol identifiers."""
+    lines = []
+    fence = None
+    comment = False
+    for line in text.splitlines():
+        content = re.sub(r"^(?: {0,3}>[ \t]?)*", "", line).rstrip()
+        if fence:
+            closing = content.lstrip()
+            if closing.startswith(fence) and not closing.strip(fence[0]):
+                fence = None
+            continue
+        if not comment:
+            if content.startswith(("    ", "\t")):
+                continue
+            if marker := re.match(r" {0,3}(`{3,}|~{3,})", content):
+                fence = marker[1]
+                continue
+        if comment:
+            _, end, line = line.partition("-->")
+            if not end:
+                continue
+        line = re.sub(r"<!--.*?-->", "", line)
+        line, start, _ = line.partition("<!--")
+        comment = bool(start)
+        lines.append(line)
+    return "\n".join(lines)
+
+
+def link_targets(text):
+    # Keep labels containing inline code, but ignore links shown as literal code.
+    prose = re.sub(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)", "code", text, flags=re.S)
+    return re.findall(r"(?<!!)\[[^\]]+\]\(([^)]+)\)", prose)
+
+
+def local_links(path):
+    text = guide_text(path.read_text(encoding="utf-8"))
+    for link in link_targets(text):
+        if not re.match(r"^[a-z][a-z0-9+.-]*:", link, re.I):
+            name, _, fragment = link.partition("#")
+            target = (path.parent / name).resolve() if name else path
+            yield target, fragment
+
+
+def heading_ids(text):
+    for kind, value, _, _ in markdown_blocks(text):
+        if kind == "heading":
+            yield re.sub(r"[^\w -]", "", value[1].lower()).replace(" ", "-")
+
+
+def numbered_navigation(text):
+    text = guide_text(text)
+    toc, = sections(text)["目录"]
+    links = [link[1:] for link in link_targets(toc) if re.match(r"^#\d+-", link)]
+    headings = [key for key in heading_ids(text) if re.match(r"^\d+-", key)]
+    return links, headings
+
+
+def invalid_references(body, registered):
+    """Only inspect code spans in the guides' protocol declarations."""
+    errors = set()
+    for span in re.findall(r"`([^`\n]+)`", body):
+        tokens = re.split(r"\s*(?:/|→)\s*", span)
+        # Ordinary technology pairs such as HTTP/JSON are not ID groups.
+        if not any(token in registered or "-" in token or "@" in token for token in tokens):
+            continue
+        for token in tokens:
+            key, separator, version = token.partition("@")
+            prefix, dash, identifier = key.partition("-")
+            if not re.fullmatch(r"[A-Z]+", prefix) or (len(tokens) == 1 and not dash and not separator):
+                continue
+            if prefix not in registered:
+                errors.add(token)
+            elif dash and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", identifier):
+                errors.add(token)
+            elif separator and (not dash or not re.fullmatch(r"v[1-9][0-9]*", version)):
+                errors.add(token)
+    return errors
 
 
 class DevDesignContractTests(unittest.TestCase):
-    def test_detail_defines_implementation_inputs_without_claiming_execution(self) -> None:
-        skill = (ROOT / "SKILL.md").read_text(encoding="utf-8")
-        for token in ("DET", "DDEC", "DATA", "MIG", "API", "EVT", "JOB", "CFG", "DVAL"):
-            self.assertIn(token, skill)
-        self.assertIn("不得自行宣布验证通过", skill)
-        self.assertIn("完整测试用例由 `dev-test` 设计", skill)
-        self.assertIn("复杂度与拆分治理", skill)
-
-    def test_scoped_design_and_evidence_reuse(self):
-        for name, detail in (("dev-dsn","详细设计基线"),
-                             ("dev-test","AUT Ready"), ("dev-fia","ConditionallyReady"),
-                             ("dev-biz",None)):
-            with self.subTest(name=name):
-                root = SUITE_ROOT / name
-                skill = (root / "SKILL.md").read_text(encoding="utf-8")
-                self.assertIn("仅补", skill)
-                self.assertIn("版本", skill)
-                if detail:
-                    self.assertIn("references/delivery.md", skill)
-                    self.assertIn(detail, (root / "references/delivery.md").read_text(encoding="utf-8"))
-                    self.assertLess(len(skill), 2800)
-
-    def test_fia_can_use_existing_sources_without_design(self) -> None:
-        delivery = (ROOT / "references/delivery.md").read_text(encoding="utf-8")
-        handoff = next((line for line in delivery.splitlines() if "dev-fia" in line), "")
-        for term in ("前端或交互消费方", "可引用版本", "`API/EVT` 或机器契约", "存量契约或代码", "无需先做"):
-            self.assertIn(term, handoff)
-
-    def test_architecture_keeps_its_own_scope(self) -> None:
-        skill = (ROOT / "references/architecture.md").read_text(encoding="utf-8")
-        for token in ("DEC", "MOD", "FLOW", "VAL", "系统边界", "模块职责", "详细设计", "dev-test"):
-            self.assertIn(token, skill)
-        for boundary in ("字段级", "类级", "完整测试步骤", "自动化脚本"):
-            self.assertIn(boundary, skill)
-        self.assertIn("复杂度与拆分治理", skill)
-
-    def test_design_depth_and_artifact_boundaries(self):
-        skill = (ROOT / "SKILL.md").read_text(encoding="utf-8")
-        routing = skill.split("## 详细设计", 1)[0]
-        for term in ("直接详细设计", "局部决策随 G3", "G2 → G3", "只做概要设计",
-                     "只做详细设计", "references/architecture.md", "不自行确认"):
-            self.assertIn(term, routing)
-        for term in ("技术设计说明书", "直接追踪到 `DET`", "不生成空章节"):
-            self.assertIn(term, skill)
-        guide = (ROOT / "references/architecture.md").read_text(encoding="utf-8")
-        for term in ("架构驱动", "候选方案", "数据归属", "失败路径"):
-            self.assertIn(term, guide)
-        delivery = (ROOT / "references/architecture-delivery.md").read_text(encoding="utf-8")
-        self.assertIn("概要设计基线", delivery)
-
-    def test_design_depth_is_independent_of_packaging(self):
-        checks = {
-            "SKILL.md": ("直接 G3", "分册", "逐个", "技术设计说明书", "清单"),
-            "references/architecture-delivery.md": ("按模块拆分", "验证目标", "变更日志"),
-            "references/architecture-outline.md": ("端到端", "跨对象状态联动", "ER 图"),
-            "references/implementation-unit.md": ("不变量", "伪代码", "原始输入", "提交点"),
-            "references/delivery.md": ("历史编号", "逐个", "变更日志", "check_design.py"),
-            "references/review-checklist.md": ("清单", "正文", "替代", "交接"),
-        }
-        for relative, terms in checks.items():
-            text = (ROOT / relative).read_text(encoding="utf-8")
-            for term in terms:
-                with self.subTest(relative=relative, term=term):
-                    self.assertIn(term, text)
-        self.assertNotIn("默认一份", (ROOT / "SKILL.md").read_text(encoding="utf-8"))
-
     def test_one_entry_per_host(self):
         core = (ROOT / "SKILL.md").read_text(encoding="utf-8")
         description = core.split('description: "', 1)[1].split('"', 1)[0]
@@ -84,85 +108,94 @@ class DevDesignContractTests(unittest.TestCase):
             adapter = (folder / "dev-dsn/SKILL.md").read_text(encoding="utf-8")
             self.assertIn("name: dev-dsn", adapter)
             self.assertIn(description, adapter)
-            self.assertIn("../../../dev-dsn/SKILL.md", adapter)
+            if host == ".claude":
+                self.assertIn("${CLAUDE_SKILL_DIR}/../../../dev-dsn/SKILL.md", guide_text(adapter))
+            else:
+                self.assertIn("../../../dev-dsn/SKILL.md", link_targets(guide_text(adapter)))
             for old in ("dev-hld", "dev-lld"):
                 self.assertFalse((folder / old / "SKILL.md").exists())
 
-    def test_full_architecture_stands_alone_before_detail(self):
-        skill = (ROOT / "SKILL.md").read_text(encoding="utf-8").split("## 详细设计", 1)[0]
-        self.assertIn("独立评审", skill)
-        guide = (ROOT / "references/architecture.md").read_text(encoding="utf-8")
-        delivery = (ROOT / "references/architecture-delivery.md").read_text(encoding="utf-8")
-        review = (ROOT / "references/architecture-review-checklist.md").read_text(encoding="utf-8")
-        for term in ("历史概要", "完整设计", "增量", "独立评审"):
-            self.assertIn(term, guide)
-        for term in ("check_design.py", "diagram", "触发条件", "历史概要"):
-            self.assertIn(term, delivery)
-        for term in ("端到端", "跨对象状态联动", "撤销", "聚合", "仅凭概要"):
-            self.assertIn(term, review)
+    def test_reference_guides_reachable_from_skill(self):
+        pending = [ROOT / "SKILL.md"]
+        visited = set()
+        while pending:
+            page = pending.pop()
+            if page in visited:
+                continue
+            visited.add(page)
+            pending.extend(target for target, _ in local_links(page)
+                           if target.is_relative_to(REFS) and target.suffix == ".md")
+        self.assertEqual(set(REFS.glob("*.md")) - visited, set())
 
-    def test_architecture_is_reviewable_by_feature_before_detail(self):
-        for path, terms in {
-            "SKILL.md": ("开发者", "逐功能", "程序对象"),
-            "references/architecture.md": ("逐项", "复用说明", "标准设计", "深度设计", "跨系统", "只读"),
-            "references/architecture-outline.md": (
-                "功能开发清单", "功能实现方案", "核心程序对象", "总体技术架构图",
-                "模块依赖图", "只读", "开发顺序", "完成条件"),
-            "references/architecture-delivery.md": ("逐功能", "开发顺序", "反向"),
-            "references/architecture-review-checklist.md": (
-                "程序对象", "逐功能", "只读", "业务结果", "开发依赖"),
-        }.items():
-            body = (ROOT / path).read_text(encoding="utf-8")
-            for term in terms:
-                with self.subTest(path=path, term=term):
-                    self.assertIn(term, body, f"{path} 缺少 {term}")
-            for stale in ("没有输出字段、索引、完整接口参数、类、函数、算法或代码",
-                          "只回答“系统如何拆分"):
-                self.assertNotIn(stale, body)
+    def test_delivery_guides_link_shared_protocols(self):
+        for guide in ("architecture-delivery.md", "delivery.md"):
+            targets = {path for path, _ in local_links(REFS / guide)}
+            for protocol in ("artifact-contract.md", "handoff-contract.md", "invalidation-rules.md"):
+                with self.subTest(guide=guide, protocol=protocol):
+                    self.assertIn(SHARED / protocol, targets)
 
-    def test_overview_depth_tracks_risk_and_allows_non_service_projects(self):
-        refs = ROOT / "references"
-        guide = (refs / "architecture.md").read_text(encoding="utf-8")
-        depth = guide.split("### 按设计项选择深度", 1)[1].split("## 按需读取", 1)[0]
-        self.assertRegex(depth, r"大系统.*只读筛选.*可直接 G3")
-        self.assertRegex(depth, r"小工具.*部分成功.*先做 G2")
-        self.assertIn("无服务端的本地工具", depth)
-        self.assertIn("本地提交、对方受理和最终完成", depth)
-        outline = (refs / "architecture-outline.md").read_text(encoding="utf-8")
-        for term in ("目录可以合并、重排", "纯技术需求", "没有持久化时", "不存在外部依赖时"):
-            self.assertIn(term, outline)
-        delivery = (refs / "architecture-delivery.md").read_text(encoding="utf-8")
-        self.assertRegex(delivery, r"逐功能方案缺失.*保持草案")
+    def test_delivery_references_use_shared_protocol(self):
+        contract = (SHARED / "artifact-contract.md").read_text(encoding="utf-8")
+        # A design can also cite upstream requirements and downstream evidence.
+        registered = {prefix for row in table_rows(contract)
+                      if len(row) == 2 and row[0].startswith("`dev-")
+                      for prefix in re.findall(r"`([A-Z]+)`", row[1])}
+        self.assertTrue(registered)
+        for guide, titles in (("delivery.md", ("生命周期协议", "追踪与状态")),
+                              ("architecture-delivery.md", ("生命周期接入",))):
+            parts = sections(guide_text((REFS / guide).read_text(encoding="utf-8")))
+            for title in titles:
+                with self.subTest(guide=guide, title=title):
+                    body, = parts[title]
+                    declarations = re.split(r"^###\s", body, maxsplit=1, flags=re.M)[0]
+                    self.assertEqual(invalid_references(declarations, registered), set())
 
-    def test_overview_reference_links_match_reordered_sections(self):
-        outline = (ROOT / "references/architecture-outline.md").read_text(encoding="utf-8")
-        links = re.findall(r"^([0-9]+)\. \[(.+?)\]\(#(.+?)\)$", outline, re.M)
-        headings = re.findall(r"^## ([0-9]+)\. (.+)$", outline, re.M)
-        self.assertTrue(headings)
-        self.assertEqual(links, [(number, title, f"{number}-{title}") for number, title in headings])
-        self.assertEqual([int(number) for number, _ in headings], list(range(1, len(headings) + 1)))
+    def test_outline_navigation_follows_numbered_sections(self):
+        for name in ("outline.md", "architecture-outline.md"):
+            with self.subTest(outline=name):
+                links, headings = numbered_navigation((REFS / name).read_text(encoding="utf-8"))
+                self.assertEqual(links, headings)
 
-    def test_full_detail_keeps_implementation_depth(self):
-        for path, terms in {
-            "SKILL.md": ("完整重编", "字段", "实现反馈"),
-            "references/delivery.md": ("完整重编", "增量", "历史详设", "rows"),
-            "references/outline.md": ("状态转换图", "主流程图", "错误码", "实施顺序"),
-            "references/implementation-unit.md": ("历史实现反馈", "边界输入", "提交后"),
-            "references/review-checklist.md": ("脱离旧稿", "索引", "字段类型", "接口权限"),
-        }.items():
-            body = (ROOT / path).read_text(encoding="utf-8")
-            for term in terms:
-                with self.subTest(path=path, term=term):
-                    self.assertIn(term, body)
+    def test_markdown_links_resolve_inside_suite(self):
+        for source in ROOT.rglob("*.md"):
+            for target, fragment in local_links(source):
+                with self.subTest(source=source, target=target, fragment=fragment):
+                    self.assertTrue(target.is_relative_to(SUITE_ROOT))
+                    self.assertTrue(target.is_file())
+                    if fragment and target.suffix == ".md":
+                        text = guide_text(target.read_text(encoding="utf-8"))
+                        self.assertIn(fragment, set(heading_ids(text)))
 
-    def test_markdown_links_resolve_inside_suite(self) -> None:
-        for path in ROOT.rglob("*.md"):
-            for target in re.findall(r"\[[^\]]+\]\(([^)#]+)(?:#[^)]+)?\)", path.read_text(encoding="utf-8")):
-                if re.match(r"^[a-z][a-z0-9+.-]*:", target):
-                    continue
-                resolved = (path.parent / target).resolve()
-                self.assertTrue(resolved.is_relative_to(SUITE_ROOT.resolve()), f"link escapes suite: {path} -> {target}")
-                self.assertTrue(resolved.exists(), f"broken link: {path} -> {target}")
+
+class GuideParsingTests(unittest.TestCase):
+    def test_only_visible_links_provide_navigation(self):
+        link = "[交接](handoff.md)"
+        for hidden in (f"<!--\n{link}\n-->", f"`{link}`", f"``{link}``",
+                       f"```md\n{link}\n```", f"~~~\n{link}\n~~~", f"!{link}",
+                       f"    {link}", f"> ~~~\n> {link}\n> ~~~",
+                       f"```md\n<!--\n{link}\n```"):
+            with self.subTest(hidden=hidden):
+                text = guide_text(hidden + "\n[查看 `API`](api.md)")
+                self.assertEqual(link_targets(text), ["api.md"])
+
+    def test_navigation_ignores_body_links_and_list_style(self):
+        for marker in ("-", "*", "+", "1.", "1)"):
+            text = (f"## 目录\n{marker} [入口](#1-入口)\n"
+                    "## 1. 入口\n- [回到入口](#1-入口)")
+            with self.subTest(marker=marker):
+                self.assertEqual(numbered_navigation(text), (["1-入口"], ["1-入口"]))
+        links, headings = numbered_navigation(text + "\n## 2. 返回")
+        self.assertNotEqual(links, headings)
+
+    def test_protocol_groups_and_versions(self):
+        registered = {"REQ", "AC", "DET", "API"}
+        valid = "`REQ → AC → DET`、`DET/API`、`API-001`、`DET-read.2@v12`、`HTTP/JSON`"
+        self.assertEqual(invalid_references(valid, registered), set())
+        for span, bad in (("DET/BAD/API", "BAD"), ("REQ → BAD", "BAD"),
+                          ("BAD-001", "BAD-001"), ("BAD-001@v1", "BAD-001@v1"),
+                          ("DET-x@v0", "DET-x@v0"), ("DET-x@v2@v3", "DET-x@v2@v3")):
+            with self.subTest(span=span):
+                self.assertEqual(invalid_references(f"`{span}`", registered), {bad})
 
 
 if __name__ == "__main__":
