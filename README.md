@@ -16,6 +16,8 @@
 | 路线、依赖、阶段门和执行任务如何分开 | [路线与执行投影契约](dev-orch/references/orchestration-interface.md)与[生命周期状态模型](dev-orch/references/lifecycle-state-model.md) |
 | 责任转移时传什么、谁接收 | [交接协议](dev-orch/references/handoff-contract.md) |
 | 输入变化后哪些结果需要复审 | [失效传播规则](dev-orch/references/invalidation-rules.md) |
+| 如何区分通用方法与项目业务规则 | [技能通用性原则](dev-orch/references/document-header.md#技能通用性原则) |
+| 面向用户的文档如何取舍内容 | [清晰优先于去重，业务完整性优先于篇幅精简](dev-orch/references/document-header.md#文档写作核心原则) |
 | 专业产物的身份、版本和共同字段 | [产物协议](dev-orch/references/artifact-contract.md)与各专业 Skill 的增量规则 |
 | 宿主工具不同或状态服务不可用时如何执行 | [平台映射](dev-orch/references/platform-mapping.md)与[外置状态契约](dev-orch/references/external-state-contract.md) |
 

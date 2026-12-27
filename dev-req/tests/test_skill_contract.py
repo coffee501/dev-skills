@@ -44,7 +44,7 @@ class DevReqContractTests(unittest.TestCase):
 
     def test_rule_analysis_distinguishes_lifecycle_entry_and_batch_order(self):
         framework = (ROOT / "references/requirement-framework.md").read_text("utf8")
-        for topic in ("关联对象", "停用", "既有关联", "部分提交", "原文件顺序", "提交顺序", "并发修改"):
+        for topic in ("关联对象", "既有关联", "生效时点", "实际入口", "生效单位", "提交范围", "优先顺序", "并发修改"):
             with self.subTest(topic=topic):
                 self.assertIn(topic, framework)
 
@@ -70,44 +70,136 @@ class DevReqContractTests(unittest.TestCase):
                 self.assertIn(topic, contract)
         self.assertNotIn("缺少依据时列为待确认", (ROOT / "references/requirement-framework.md").read_text("utf8"))
 
-    def test_acceptance_preserves_independent_results_and_trace(self):
+    def test_historical_baseline_sections(self):
         outline = (ROOT / "references/outline.md").read_text("utf8")
-        acceptance = outline.split("### 10.1 ", 1)[1].split("## 11.", 1)[0]
-        for topic in ("独立通过或失败", "原编号", "映射", "跨功能"):
+        self.assertEqual(re.findall(r"^## (.+)$", outline, re.M), [
+            "0. 产物信息", "1. 背景、目标与范围", "2. 角色、场景与业务对象",
+            "3. 业务流程、状态与异常结果", "4. 功能需求（REQ）",
+            "5. 业务规则与数据要求（RULE）", "6. 权限与数据范围",
+            "7. 集成、质量与兼容约束", "8. 验收标准（AC）",
+            "9. 冲突、待确认项与基线结论",
+        ])
+        for path in ("SKILL.md", "references/output-contracts.md", "references/outline.md"):
+            self.assertNotRegex((ROOT / path).read_text("utf8"),
+                                r"十一章|第十章|第\s*1[01]\s*章|\b1[01]\.[12]\b")
+
+    def test_change_history_is_fixed_in_chapter_zero(self):
+        outline = (ROOT / "references/outline.md").read_text("utf8")
+        front = outline.split("## 0. 产物信息", 1)[1].split("## 1. ", 1)[0]
+        self.assertEqual(re.findall(r"^### 更改记录$", front, re.M), ["### 更改记录"])
+        self.assertIn("文档基本信息 → 待确认事项 → 更改记录 → 目录", front)
+        self.assertIn("| 文档版本 | 更改日期 | 更改范围 | 更改内容 | 更改依据 |", front)
+        for term in ("首版", "保留历史", "不重复追加", "不补造"):
+            self.assertIn(term, front)
+        self.assertIn("更改记录", (ROOT / "SKILL.md").read_text("utf8"))
+
+    def test_main_flow_can_be_read_on_its_own(self):
+        outline = (ROOT / "references/outline.md").read_text("utf8")
+        flow = outline.split("### 3.1 主流程", 1)[1].split("### 3.2 ", 1)[0]
+        for term in ("独立阅读", "不固定步骤数量", "必要的业务信息", "生成时点",
+                     "剩余量", "跳过", "完成条件", "未决"):
+            with self.subTest(term=term):
+                self.assertIn(term, flow)
+        contract = (ROOT / "references/output-contracts.md").read_text("utf8")
+        self.assertIn("只读 3.1", contract)
+        self.assertNotIn("其他位置只写本节新增的信息", contract)
+        self.assertNotIn("每项事实只在一处完整定义，其他位置引用", outline)
+
+    def test_main_flow_reading_order(self):
+        outline = (ROOT / "references/outline.md").read_text("utf8")
+        flow = outline.split("### 3.1 主流程", 1)[1].split("### 3.2 ", 1)[0]
+        for term in ("连续", "独立路径", "并行", "汇合", "阅读顺序"):
+            with self.subTest(term=term):
+                self.assertIn(term, flow)
+        contract = (ROOT / "references/output-contracts.md").read_text("utf8")
+        self.assertIn("不点击链接", contract)
+        self.assertIn("无关路径", contract)
+
+    def test_object_paths_cover_changes_in_five_columns(self):
+        outline = (ROOT / "references/outline.md").read_text("utf8")
+        section = outline.split("### 3.2 ", 1)[1].split("### 3.3 ", 1)[0]
+        header = "| 业务操作 | 操作入口 | 输入对象与前置条件 | 处理规则 | 生成与变更结果 |"
+        self.assertIn(header, section)
+        table = section.split(header, 1)[1].strip().split("\n\n", 1)[0]
+        for row in table.splitlines():
+            self.assertEqual(len(row.strip("|").split("|")), 5, row)
+        for term in ("历史", "保持不变", "不固定分组数量和表格行数", "关联", "恢复"):
+            self.assertIn(term, section)
+        contract = (ROOT / "references/output-contracts.md").read_text("utf8")
+        self.assertIn("只读 3.2", contract)
+
+    def test_object_paths_follow_the_current_scope(self):
+        outline = (ROOT / "references/outline.md").read_text("utf8")
+        section = outline.split("### 3.2 ", 1)[1].split("### 3.3 ", 1)[0]
+        for term in ("当前需求", "只读查询", "数量变化示例", "不预设"):
+            self.assertIn(term, section)
+
+    def test_feature_selection_is_scoped_to_the_request(self):
+        framework = (ROOT / "references/requirement-framework.md").read_text("utf8")
+        for name in ("SKILL.md", "references/output-contracts.md", "references/outline.md"):
+            text = (ROOT / name).read_text("utf8")
+            self.assertIn("需求特征", text, name)
+        for topic in ("可组合", "不适用", "依据不足", "计算", "补跑", "乱序", "迁移", "统计口径"):
             with self.subTest(topic=topic):
-                self.assertIn(topic, acceptance)
+                self.assertIn(topic, framework)
+
+    def test_behavior_cases_have_distinct_ids_and_cover_different_scopes(self):
+        cases = json.loads((ROOT / "tests/behavior-cases.json").read_text("utf8"))["cases"]
+        self.assertEqual(len({case["id"] for case in cases}), len(cases))
+        tagged = [case for case in cases if case.get("features")]
+        for case in tagged:
+            with self.subTest(case=case["id"]):
+                self.assertTrue(case["request"].strip())
+                self.assertTrue(case["expected_invariants"])
+                self.assertTrue(case["forbidden_outcomes"])
+        scopes = {tag for case in tagged for tag in case["features"]}
+        self.assertTrue(any({"schedule", "event"} <= set(case["features"]) for case in tagged))
+        self.assertTrue({"read-only", "state", "association", "history", "batch", "quantity",
+                         "calculation", "schedule", "event", "migration"} <= scopes)
+
+    def test_quantity_example_reconciles_each_stage(self):
+        outline = (ROOT / "references/outline.md").read_text("utf8")
+        section = outline.split("### 3.2 ", 1)[1].split("### 3.3 ", 1)[0]
+        example = section.split("**数量变化示例", 1)[1]
+        # This example carries the last remainder into the next stage.
+        # The five-column contract applies to the action table, not this worked example.
+        stages = [row for row in example.splitlines() if row.startswith("|")][2:]
+        self.assertTrue(stages)
+        previous = None
+        for row in stages:
+            equation = re.search(r"`(\d+)\s*=\s*(\d+)\s*\+\s*(\d+)`", row)
+            self.assertIsNotNone(equation, row)
+            initial, completed, remaining = map(int, equation.groups())
+            if previous is not None:
+                self.assertEqual(initial, previous, row)
+            self.assertEqual(initial, completed + remaining, row)
+            self.assertTrue(row.strip("|").split("|")[-1].strip(), row)
+            previous = remaining
 
     def test_reading_path_and_trace_scope(self):
         outline = (ROOT / "references/outline.md").read_text("utf8")
-        chapters = re.split(r"(?m)^## (?:\d+\.|附录 [ABC] )", outline)
-        self.assertEqual(len(chapters), 1 + 11 + 3)
+        chapters = re.split(r"(?m)^## \d+\. ", outline)[1:]
         for chapter, terms in (
-            (5, ("就近链接", "规则", "验收")),
-            (6, ("单条规则", "组合")),
-            (10, ("验收目标", "全部子项", "具体子项")),
-            (11, ("原问题号", "去向")),
+            (0, ("公共头部", "待确认事项")),
+            (2, ("场景矩阵", "数量关系")),
+            (3, ("生成与变更路径", "逆向流程", "结果未知")),
+            (4, ("按业务模块", "就近链接", "规则", "验收")),
+            (5, ("来源", "组合")),
+            (8, ("独立通过或失败", "原编号", "历史映射", "跨功能")),
+            (9, ("原问题号", "去向", "解除条件")),
         ):
             with self.subTest(chapter=chapter):
                 for term in terms:
                     self.assertIn(term, chapters[chapter])
 
-    def test_acceptance_and_trace_table_layouts(self):
+    def test_module_and_acceptance_table_layouts(self):
         outline = (ROOT / "references/outline.md").read_text("utf8")
-        chapter = outline.split("## 10. ", 1)[1].split("## 11. ", 1)[0]
+        self.assertIn("| 编号 | 需求 | 触发/规则 | 可观察结果 |", outline)
+        chapter = outline.split("## 8. ", 1)[1].split("## 9. ", 1)[0]
         self.assertEqual(re.findall(r"^### (.+)$", chapter, re.M),
-                         ["10.1 验收标准", "10.2 需求追踪矩阵"])
-        acceptance, trace = chapter.split("### 10.2 ", 1)
-        self.assertIn("| 验收编号 | 验收场景 | 前置条件与操作 | 预期结果 |", acceptance)
-        views = re.split(r"^#### 10\.2\.\d+ ", trace, flags=re.M)[1:]
-        self.assertEqual(len(views), 3)
-        for section, (name, header) in zip(views, (
-            ("功能需求追踪", "| 需求编号 | 功能名称 | 关联业务规则 | 核心验收 | 待确认事项 |"),
-            ("业务规则与验收覆盖", "| 业务规则 | 适用功能 | 关联验收标准 |"),
-            ("跨功能约束与验收", "| 约束及依据 | 影响功能或业务场景 | 关联验收标准 |"),
-        )):
-            with self.subTest(view=name):
-                self.assertTrue(section.startswith(name))
-                self.assertIn(header, section)
+                         ["8.1 正常/拒绝/边界覆盖说明", "8.2 追踪表（AC → REQ/RULE）"])
+        self.assertIn("| 验收编号 | 验收场景 | 前置条件与操作 | 预期结果 |", chapter)
+        self.assertIn("| AC | 追踪 |", chapter)
 
     def test_markdown_navigation_uses_visible_headings(self):
         outline = (ROOT / "references/outline.md").read_text("utf8")
@@ -116,34 +208,42 @@ class DevReqContractTests(unittest.TestCase):
             self.assertIn(term, navigation)
         self.assertNotRegex(outline, r"(?i)<a\s+(?:id|name)\s*=")
 
-    def test_grouped_trace_examples_preserve_entry_pairs(self):
+    def test_compact_trace_example_preserves_entry_pairs(self):
         outline = (ROOT / "references/outline.md").read_text("utf8")
-        chapter = outline.split("### 10.1 ", 1)[1].split("## 11. ", 1)[0]
-        acceptance, trace = chapter.split("### 10.2 ", 1)
-        expected = {
-            "10.2.2": {"新增关联": "AC-003-01", "批量导入": "AC-003-02"},
-            "10.2.3": {"新增关联": "AC-011-01", "批量导入": "AC-011-02"},
-        }
-        for view, pairs in expected.items():
-            with self.subTest(view=view):
-                example = trace.split("#### " + view, 1)[1].split("\n#### ", 1)[0]
-                rows = [line.strip("|").split("|") for line in example.splitlines()
-                        if line.startswith("|") and "AC-" in line]
-                self.assertEqual(len(rows), len(pairs))
-                self.assertTrue(rows[0][0].strip())
-                self.assertFalse(rows[1][0].strip())
-                actual = {entry.strip(): ac.strip() for _, entry, ac in rows}
-                self.assertEqual(actual, pairs)
-                for ac in actual.values():
-                    self.assertIn(f"| {ac} |", acceptance)
+        chapter = outline.split("## 8. ", 1)[1].split("## 9. ", 1)[0]
+        acceptance, trace = chapter.split("### 8.2 ", 1)
+        # In the worked example, scenario names identify the action and its constraint.
+        # Infer the intended links from their definitions, independently of the trace rows.
+        def table_rows(text, prefix):
+            return re.findall(rf"^\| ({prefix}-[\d-]+) \| ([^|]+?) \|", text, re.M)
+
+        requirements = table_rows(outline.split("## 4. ", 1)[1].split("## 5. ", 1)[0], "REQ")
+        rules = table_rows(outline.split("## 5. ", 1)[1].split("## 6. ", 1)[0], "RULE")
+        references = [(key, value.split("。", 1)[0]) for key, value in rules]
+        references += [("§" + title, title.split(" ", 1)[1])
+                       for title in re.findall(r"^### (6\.\d+ .+)$", outline, re.M)]
+        scenarios = table_rows(acceptance, "AC")
+        rows = table_rows(trace, "AC")
+        self.assertTrue(requirements and rules and scenarios)
+        self.assertCountEqual([key for key, _ in scenarios], [key for key, _ in rows])
+        self.assertEqual(len(dict(rows)), len(rows))
+        links = dict(rows)
+        for key, scenario in scenarios:
+            with self.subTest(ac=key):
+                entries = [ref for ref, name in requirements if name in scenario]
+                constraints = [ref for ref, name in references if name in scenario]
+                self.assertTrue(entries and constraints, scenario)
+                self.assertCountEqual(links[key].split("、"), entries + constraints)
+        for ref, _ in requirements + rules:
+            self.assertTrue(any(ref in row.split("、") for row in links.values()), ref)
 
     def test_ac_numbering_and_coverage_boundaries(self):
         outline = (ROOT / "references/outline.md").read_text("utf8")
-        acceptance, trace = outline.split("### 10.1 ", 1)[1].split("### 10.2 ", 1)
+        acceptance, trace = outline.split("## 8. ", 1)[1].split("### 8.2 ", 1)
         for term in ("统一使用 AC", "旧标识", "已废止", "未决"):
             self.assertIn(term, acceptance)
         for term in ("按入口拆行", "反查", "全部子项", "具体子项"):
-            self.assertIn(term, trace.split("## 11. ", 1)[0])
+            self.assertIn(term, trace.split("## 9. ", 1)[0])
 
     def test_negative_activation_boundary_is_semantic_not_phrase_dependent(self) -> None:
         skill = (ROOT / "SKILL.md").read_text(encoding="utf-8")
