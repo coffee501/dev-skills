@@ -88,6 +88,73 @@ class DevDesignContractTests(unittest.TestCase):
             for old in ("dev-hld", "dev-lld"):
                 self.assertFalse((folder / old / "SKILL.md").exists())
 
+    def test_full_architecture_stands_alone_before_detail(self):
+        skill = (ROOT / "SKILL.md").read_text(encoding="utf-8").split("## 详细设计", 1)[0]
+        self.assertIn("独立评审", skill)
+        guide = (ROOT / "references/architecture.md").read_text(encoding="utf-8")
+        delivery = (ROOT / "references/architecture-delivery.md").read_text(encoding="utf-8")
+        review = (ROOT / "references/architecture-review-checklist.md").read_text(encoding="utf-8")
+        for term in ("历史概要", "完整设计", "增量", "独立评审"):
+            self.assertIn(term, guide)
+        for term in ("check_design.py", "diagram", "触发条件", "历史概要"):
+            self.assertIn(term, delivery)
+        for term in ("端到端", "跨对象状态联动", "撤销", "聚合", "仅凭概要"):
+            self.assertIn(term, review)
+
+    def test_architecture_is_reviewable_by_feature_before_detail(self):
+        for path, terms in {
+            "SKILL.md": ("开发者", "逐功能", "程序对象"),
+            "references/architecture.md": ("逐项", "复用说明", "标准设计", "深度设计", "跨系统", "只读"),
+            "references/architecture-outline.md": (
+                "功能开发清单", "功能实现方案", "核心程序对象", "总体技术架构图",
+                "模块依赖图", "只读", "开发顺序", "完成条件"),
+            "references/architecture-delivery.md": ("逐功能", "开发顺序", "反向"),
+            "references/architecture-review-checklist.md": (
+                "程序对象", "逐功能", "只读", "业务结果", "开发依赖"),
+        }.items():
+            body = (ROOT / path).read_text(encoding="utf-8")
+            for term in terms:
+                with self.subTest(path=path, term=term):
+                    self.assertIn(term, body, f"{path} 缺少 {term}")
+            for stale in ("没有输出字段、索引、完整接口参数、类、函数、算法或代码",
+                          "只回答“系统如何拆分"):
+                self.assertNotIn(stale, body)
+
+    def test_overview_depth_tracks_risk_and_allows_non_service_projects(self):
+        refs = ROOT / "references"
+        guide = (refs / "architecture.md").read_text(encoding="utf-8")
+        depth = guide.split("### 按设计项选择深度", 1)[1].split("## 按需读取", 1)[0]
+        self.assertRegex(depth, r"大系统.*只读筛选.*可直接 G3")
+        self.assertRegex(depth, r"小工具.*部分成功.*先做 G2")
+        self.assertIn("无服务端的本地工具", depth)
+        self.assertIn("本地提交、对方受理和最终完成", depth)
+        outline = (refs / "architecture-outline.md").read_text(encoding="utf-8")
+        for term in ("目录可以合并、重排", "纯技术需求", "没有持久化时", "不存在外部依赖时"):
+            self.assertIn(term, outline)
+        delivery = (refs / "architecture-delivery.md").read_text(encoding="utf-8")
+        self.assertRegex(delivery, r"逐功能方案缺失.*保持草案")
+
+    def test_overview_reference_links_match_reordered_sections(self):
+        outline = (ROOT / "references/architecture-outline.md").read_text(encoding="utf-8")
+        links = re.findall(r"^([0-9]+)\. \[(.+?)\]\(#(.+?)\)$", outline, re.M)
+        headings = re.findall(r"^## ([0-9]+)\. (.+)$", outline, re.M)
+        self.assertTrue(headings)
+        self.assertEqual(links, [(number, title, f"{number}-{title}") for number, title in headings])
+        self.assertEqual([int(number) for number, _ in headings], list(range(1, len(headings) + 1)))
+
+    def test_full_detail_keeps_implementation_depth(self):
+        for path, terms in {
+            "SKILL.md": ("完整重编", "字段", "实现反馈"),
+            "references/delivery.md": ("完整重编", "增量", "历史详设", "rows"),
+            "references/outline.md": ("状态转换图", "主流程图", "错误码", "实施顺序"),
+            "references/implementation-unit.md": ("历史实现反馈", "边界输入", "提交后"),
+            "references/review-checklist.md": ("脱离旧稿", "索引", "字段类型", "接口权限"),
+        }.items():
+            body = (ROOT / path).read_text(encoding="utf-8")
+            for term in terms:
+                with self.subTest(path=path, term=term):
+                    self.assertIn(term, body)
+
     def test_markdown_links_resolve_inside_suite(self) -> None:
         for path in ROOT.rglob("*.md"):
             for target in re.findall(r"\[[^\]]+\]\(([^)#]+)(?:#[^)]+)?\)", path.read_text(encoding="utf-8")):
