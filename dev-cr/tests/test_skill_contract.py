@@ -39,6 +39,19 @@ class DevCrContractTests(unittest.TestCase):
         for term in ['独立核实', '一份验证交接', '局部建议直接']:
             self.assertIn(term, skill)
 
+    def test_incremental_review_checks_design_and_carries_open_findings(self) -> None:
+        checklist = (ROOT / "references/review-checklist.md").read_text("utf8")
+        self.assertRegex(checklist, r"概要设计.*详细设计.*版本.*模块约束.*DET.*正文.*实际差异")
+        self.assertRegex(checklist, r"版本不一致.*缺口.*依赖.*范围")
+        review = (ROOT / "references/re-review.md").read_text("utf8")
+        self.assertRegex(review, r"原号.*未决问题.*契约证据.*新候选")
+        self.assertRegex(review, r"共享契约.*消费者.*回归")
+
+    def test_review_is_independent_of_fia_recheck(self) -> None:
+        handoff = next((line for line in self.skill.splitlines() if "dev-fia" in line), "")
+        for term in ("并行", "实际差异", "新候选", "复审", "重核", "不替代"):
+            self.assertIn(term, handoff)
+
     def test_frontmatter_and_policy(self) -> None:
         match = re.match(r"\A---\n(?P<body>.*?)\n---\n", self.skill, re.DOTALL)
         self.assertIsNotNone(match)

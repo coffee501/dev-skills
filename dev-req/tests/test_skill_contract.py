@@ -22,6 +22,19 @@ class DevReqContractTests(unittest.TestCase):
         for term in ['只更新受影响', '复用有效证据', 'Given / When / Then']:
             self.assertIn(term, skill)
 
+    def test_incremental_handoff_keeps_both_branches_on_the_same_inputs(self) -> None:
+        contract = (ROOT / "references/output-contracts.md").read_text("utf8")
+        handoff = contract.split("## 下游交接", 1)[1]
+        self.assertRegex(handoff, r"G1.*同时.*同一版本.*REQ/RULE/AC.*互不依赖")
+        self.assertRegex(handoff, r"按模块.*变化.*保持项.*契约证据")
+        self.assertRegex(handoff, r"未决问题.*原号.*依赖.*解除条件.*已解决.*确认依据")
+
+    def test_fia_can_reference_confirmed_business_semantics(self) -> None:
+        contract = (ROOT / "references/output-contracts.md").read_text(encoding="utf-8")
+        handoff = next((line for line in contract.splitlines() if "dev-fia" in line), "")
+        for term in ("按需", "已确认", "REQ/RULE/AC", "版本", "用户可见", "不能替代业务确认"):
+            self.assertIn(term, handoff)
+
     def test_analysis_covers_six_questions_without_a_question_quota(self):
         framework = (ROOT / "references/requirement-framework.md").read_text("utf8")
         for topic in ("需求主体", "场景与上下文", "问题与动机", "目标与期望结果", "功能、行为与边界", "约束与验收"):

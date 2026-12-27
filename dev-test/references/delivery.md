@@ -2,7 +2,16 @@
 
 ## 生命周期接入
 
-复用输入中的正式 `CHG`；没有权威编号时使用 `CHG-PENDING-001`。测试设计从G1开始：用 `REQ/RULE/AC` 建立 `TSC/TC Draft`，在 G2/G3 吸收 `DEC/MOD/FLOW/DET/DDEC/DATA/API/EVT/JOB/CFG/VAL/DVAL` 后细化为 `Ready TC/AUT`。
+复用输入中的正式 `CHG`，没有权威编号时使用 `CHG-PENDING-001`。测试设计从G1开始，用 `REQ/RULE/AC` 建立 `TSC/TC Draft`。
+
+与 `dev-dsn` 并行启动，先按 G1 起草正常、异常、权限和边界场景。测试设计不等待技术设计选定深度。以下路径仅说明技术设计分支可提供的增量输入。
+
+- `G1 → G3` 沿用现有架构或只补局部决策，核对适用的 `DEC/DDEC` 和验证点，无需补建 G2 产物。
+- `G1 → G2 → G3` 涉及系统性架构变化，G2 的 `DEC/MOD/FLOW` 和 `VAL` 可用于补充跨模块及恢复场景。
+
+按模块复用适用的概要设计和详细设计版本，从模块约束和 `DET` 正文提取分支、失败与恢复路径，清单只用于定位。结合 `DDEC/DATA/MIG/API/EVT/JOB/CFG/VAL/DVAL` 和契约证据细化相关用例，满足就绪条件后再标记 `Ready TC/AUT`。
+
+沿用未决问题原号，复核对预期和断言的影响。引用版本不一致或适用设计有缺口，只影响依赖该输入的用例，其他场景继续设计和判定就绪。
 
 统一追踪读取 [产物协议](../../dev-orch/references/artifact-contract.md)；正式交接读取 [交接协议](../../dev-orch/references/handoff-contract.md)；来源、设计、实现、数据、环境或预期变化读取 [失效传播规则](../../dev-orch/references/invalidation-rules.md)；阶段门和治理状态遵循 [状态与阶段门](../../dev-orch/references/lifecycle-state-model.md)。共享协议不可用时可独立输出测试诊断、设计、评审、回归选择和执行准备，但不得宣称全局编号、G5、自动化门禁或标准 `HOF` 已确认。
 

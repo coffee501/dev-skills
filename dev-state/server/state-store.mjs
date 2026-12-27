@@ -24,9 +24,12 @@ const ARTIFACT_INVALIDATION_STATUSES = new Set([
   "PotentiallyAffected", "PotentiallyStale", "Stale", "NeedsReview", "Expired", "Revoked", "Superseded", "Blocked",
 ]);
 const ROUTE_SKILLS = new Set([
-  "dev-ctx", "dev-fix", "dev-req", "dev-hld", "dev-lld", "dev-fia", "dev-impl", "dev-cr", "dev-test", "dev-val",
+  "dev-ctx", "dev-fix", "dev-req", "dev-dsn", "dev-fia", "dev-impl", "dev-cr", "dev-test", "dev-val",
 ]);
 const ROUTE_STAGES = new Set(["G0", "G1", "G2", "G3", "G4", "G5"]);
+const FIA_REF = /^(?<id>FIA-[A-Za-z0-9][A-Za-z0-9._-]*)@v(?<version>[1-9][0-9]*)$/;
+const IMP_REF = /^IMP-[A-Za-z0-9][A-Za-z0-9._-]*@v[1-9][0-9]*$/;
+const DESIGN_ID = /^(DEC|MOD|FLOW|VAL|DET|DDEC|DATA|MIG|API|EVT|JOB|CFG|DVAL)(?:-[A-Za-z0-9][A-Za-z0-9._-]*)?$/;
 
 export class DevStateError extends Error {
   constructor(code, message, details = undefined) {
@@ -121,7 +124,29 @@ function objectOrEmpty(value, label) {
   return value;
 }
 
+function assertCurrentResponsibility(value, field) {
+  if (typeof value === "string" && ["dev-hld", "dev-lld"].includes(value.trim())) {
+    throw new DevStateError("INVALID_ARGUMENT", field + " references a retired design Skill. Use dev-dsn.");
+  }
+}
+
+function assertHandoffResponsibilities({ from, to }) {
+  assertCurrentResponsibility(from, "from");
+  assertCurrentResponsibility(to, "to");
+}
+
+function routeEntries(route) {
+  if (route === undefined) return [];
+  return Array.isArray(route) ? route : [route];
+}
+
 function validateChangePayload(payload) {
+  assertCurrentResponsibility(payload.owner, "owner");
+  // Older CHG summaries may also list stage names instead of route nodes.
+  for (const node of routeEntries(payload.route)) {
+    const skill = typeof node === "string" ? node : node?.skill;
+    if (typeof skill === "string" && skill.trim().startsWith("dev-")) assertRouteCapability(node, "INVALID_ARGUMENT");
+  }
   if (payload.protocol_version !== "DEV-SUITE-8.1") return;
   for (const field of ["route", "gates", "lifecycle_route_ref"]) {
     if (Object.hasOwn(payload, field)) {
@@ -130,10 +155,20 @@ function validateChangePayload(payload) {
   }
 }
 
-function assertRouteCapability(node, code = "INVALID_ROUTE") {
-  const skill = typeof node === "string" ? node : node?.skill;
+function assertRouteSkill(skill, code) {
   if (skill !== undefined && !ROUTE_SKILLS.has(skill)) {
     throw new DevStateError(code, "route skill must be a current professional Skill");
+  }
+}
+
+function assertRouteCapability(node, code = "INVALID_ROUTE") {
+  const skill = typeof node === "string" ? node : node?.skill;
+  assertRouteSkill(skill, code);
+  if (skill === "dev-dsn" && !["G2", "G3"].includes(node.stage)) {
+    throw new DevStateError(code, "dev-dsn must use G2 or G3");
+  }
+  if (skill === "dev-fia" && node?.stage !== undefined && !["G3", "G4"].includes(node.stage)) {
+    throw new DevStateError(code, "dev-fia must use G3 or G4");
   }
   if (skill === "dev-fix" && node?.stage !== undefined && node.stage !== "G0") {
     throw new DevStateError(code, "dev-fix must use G0");
@@ -143,12 +178,82 @@ function assertRouteCapability(node, code = "INVALID_ROUTE") {
   }
 }
 
-function validateLifecycleRoute(payload) {
-  if (Array.isArray(payload.route)) {
-    for (const node of payload.route) assertRouteCapability(node);
+function designOutputs(node, outputs, code) {
+  const refs = new Map();
+  const types = new Set();
+  const invalid = (ref) => {
+    throw new DevStateError(code, `dev-dsn ${node.node_id} requires a unique versioned output for ${ref}`);
+  };
+  for (const ref of outputs) {
+    if (typeof ref !== "string") continue;
+    const [key, version, ...rest] = ref.split("@");
+    const match = DESIGN_ID.exec(key);
+    if (!match || key === match[1]) continue;
+    if (rest.length || !/^v[1-9][0-9]*$/.test(version) || refs.has(key)) invalid(key);
+    refs.set(key, ref);
+    types.add(match[1]);
   }
-  if (payload.protocol_version === undefined && Array.isArray(payload.route)
-      && payload.route.some((node) => node && typeof node === "object"
+  for (const expected of node.expected_outputs ?? []) {
+    if (typeof expected !== "string") continue;
+    const [key, version] = expected.split("@");
+    if (!DESIGN_ID.test(key)) continue;
+    if (version !== undefined ? refs.get(key) !== expected : !types.has(key) && !refs.has(key)) invalid(expected);
+  }
+  return refs;
+}
+
+function isProductImplementation(node) {
+  if (node.skill !== "dev-impl" || node.stage !== "G4" || !Array.isArray(node.expected_outputs)) return false;
+  const outputs = node.expected_outputs.filter((item) => typeof item === "string" && item.startsWith("IMP"));
+  return !outputs.length || outputs.some((item) => item !== "IMP(kind=test-automation)");
+}
+
+function fiaSources(route, node, code) {
+  const ids = new Set(Array.isArray(node.dependencies) ? node.dependencies : []);
+  const inputs = route.filter((item) => item?.applicability === "Applicable" && ids.has(item.node_id));
+  const drafts = inputs.filter((item) => item.skill === "dev-fia" && item.stage === "G3");
+  const products = inputs.filter(isProductImplementation);
+  if (drafts.length !== 1 || !products.length) {
+    throw new DevStateError(code, `G4 dev-fia ${node.node_id} requires one G3 dev-fia and its G4 dev-impl inputs`);
+  }
+  return { draft: drafts[0], products };
+}
+
+function validateFiaRoute(route, ancestors, fail) {
+  const active = route.filter((node) => node.applicability === "Applicable");
+  const drafts = active.filter((node) => node.skill === "dev-fia" && node.stage === "G3");
+  const covered = new Set();
+  for (const node of active) {
+    if (node.skill !== "dev-fia" || node.stage !== "G4") continue;
+    const { draft, products } = fiaSources(active, node, "INVALID_ROUTE");
+    const id = draft.node_id;
+    covered.add(id);
+    const upstream = ancestors(id);
+    if (products.some((impl) => upstream.has(impl.node_id) || ancestors(impl.node_id).has(id))) {
+      fail(`G3 dev-fia ${id} and its dev-impl inputs must be independent`);
+    }
+  }
+  if (active.some(isProductImplementation) && drafts.some((node) => !covered.has(node.node_id))) {
+    fail("missing G4 dev-fia reconciliation for a G3 draft");
+  }
+}
+
+function assertFiaResult(input, prior) {
+  const refs = arrayOrEmpty(input.outputs, "outputs").filter((ref) => typeof ref === "string" && FIA_REF.test(ref));
+  const next = refs.length === 1 && FIA_REF.exec(refs[0]).groups;
+  if (!next || next.id !== prior.id || BigInt(next.version) < BigInt(prior.version)
+      || !arrayOrEmpty(input.evidence, "evidence").some((ref) => typeof ref === "string" && ref.trim())) {
+    throw new DevStateError("INVALID_ARGUMENT", "G4 dev-fia requires the checked FIA version and comparison evidence");
+  }
+}
+
+function validateLifecycleRoute(payload) {
+  assertCurrentResponsibility(payload.owner, "owner");
+  assertCurrentResponsibility(payload.next_responsibility, "next_responsibility");
+  const entries = routeEntries(payload.route);
+  for (const node of entries) assertRouteCapability(node);
+  if (payload.protocol_version === undefined
+      && entries.some((node) => node && typeof node === "object"
         && (Object.hasOwn(node, "stage") || Object.hasOwn(node, "route_kind")))) {
     throw new DevStateError("INVALID_ROUTE", "formal LCV route requires protocol_version");
   }
@@ -243,6 +348,15 @@ function validateLifecycleRoute(payload) {
     }
     return result;
   };
+  // A later test refinement can consume contracts, but the G1 draft starts alongside design.
+  const designBranches = route.filter((node) => node.applicability === "Applicable"
+    && (node.skill === "dev-dsn" || (node.skill === "dev-test" && node.stage === "G1")));
+  for (const node of designBranches) {
+    const dependencies = ancestors(node.node_id);
+    const other = designBranches.find((branch) => branch.skill !== node.skill && dependencies.has(branch.node_id));
+    if (other) fail(`G1 dev-test and dev-dsn must be independent: ${node.node_id} depends on ${other.node_id}`);
+  }
+  validateFiaRoute(route, ancestors, fail);
   const reviews = route.filter((node) => node.skill === "dev-cr");
   for (const node of reviews) {
     if (node.stage !== "G4") fail("dev-cr must use G4");
@@ -571,6 +685,7 @@ export class StateStore {
     const expectedVersion = requireVersion(input.expected_version);
     const status = requireString(input.status, "status");
     const actor = requireString(input.actor, "actor");
+    assertCurrentResponsibility(actor, "actor");
     const source = requireString(input.source, "source");
     const payload = objectOrEmpty(input.payload, "payload");
     const workspace = this.db.prepare("SELECT workspace_id FROM workspaces WHERE workspace_id = ?").get(workspaceId);
@@ -718,6 +833,7 @@ export class StateStore {
 
   artifactPut(input) {
     const artifactType = requireId(input.artifact_type, "artifact_type").toUpperCase();
+    assertCurrentResponsibility(input.payload?.owner, "owner");
     return this.putObject({
       ...input, object_type: "ARTIFACT", object_id: requireId(input.artifact_id, "artifact_id"),
       payload: { ...objectOrEmpty(input.payload, "payload"), artifact_type: artifactType },
@@ -749,9 +865,11 @@ export class StateStore {
   workPrepare(input) {
     return this.#transaction(() => {
       const inputVersions = arrayOrEmpty(input.input_versions, "input_versions");
-      const lifecycleBinding = this.#lifecycleRouteBinding(input);
+      const skill = requireString(input.skill, "skill");
+      const lifecycleBinding = this.#lifecycleRouteBinding({ ...input, skill });
+      assertRouteSkill(skill, "INVALID_ARGUMENT");
       const payload = {
-        skill: requireStatus(input.skill, ROUTE_SKILLS, "skill"),
+        skill,
         ...lifecycleBinding,
         input_versions: inputVersions,
         input_fingerprint: digest(canonicalJson(inputVersions)),
@@ -833,7 +951,10 @@ export class StateStore {
       }
       const status = requireString(input.status, "status");
       if (!WORK_TERMINAL.has(status)) throw new DevStateError("INVALID_TRANSITION", "unsupported terminal status " + status);
-      if (status === "Completed") this.#assertCurrentRouteBinding(input, current);
+      if (status === "Completed") {
+        const priorFia = this.#assertCurrentRouteBinding(input, current, true);
+        if (priorFia) assertFiaResult(input, priorFia);
+      }
       const runs = this.#agentRunsForWork(input, input.work_item_id, agentId, "Running")
         .filter((run) => run.payload.input_fingerprint === fingerprint);
       if (status === "Completed" && runs.some((run) => run.payload.claim_version !== current.version)) {
@@ -937,8 +1058,8 @@ export class StateStore {
     };
   }
 
-  #assertCurrentRouteBinding(input, workItem) {
-    assertRouteCapability({ skill: workItem.payload.skill }, "STALE_ROUTE");
+  #assertCurrentRouteBinding(input, workItem, completing = false) {
+    assertRouteSkill(workItem.payload.skill, "STALE_ROUTE");
     const binding = {
       lifecycle_route_ref: workItem.payload.lifecycle_route_ref,
       route_version: workItem.payload.route_version,
@@ -954,12 +1075,94 @@ export class StateStore {
     if (workItem.payload.route_fingerprint === undefined) {
       // Existing work items retain their strict version binding until replanned.
       this.#assertRouteMatchesCurrent({ ...input, skill: workItem.payload.skill }, current, binding);
-      return;
+    } else {
+      const fingerprint = requireString(workItem.payload.route_fingerprint, "route_fingerprint");
+      if (fingerprint !== this.#routeFingerprint(current, binding.node_id, workItem.payload.skill)) {
+        throw new DevStateError("STALE_ROUTE", "work item route node or its dependencies changed; replan it under the Current lifecycle view");
+      }
     }
-    const fingerprint = requireString(workItem.payload.route_fingerprint, "route_fingerprint");
-    if (fingerprint !== this.#routeFingerprint(current, binding.node_id, workItem.payload.skill)) {
-      throw new DevStateError("STALE_ROUTE", "work item route node or its dependencies changed; replan it under the Current lifecycle view");
+    if (workItem.payload.skill === "dev-dsn") {
+      const node = current.payload.route.find((item) => item?.node_id === binding.node_id);
+      if (node.stage === "G3") this.#checkDesignInputs(current, node, workItem.payload);
+      if (completing) designOutputs(node, arrayOrEmpty(input.outputs, "outputs"), "INVALID_ARGUMENT");
     }
+    if (workItem.payload.skill === "dev-fia") {
+      const node = current.payload.route.find((item) => item?.node_id === binding.node_id);
+      if (node.stage === "G4") return this.#checkFiaInputs(current, node, workItem.payload);
+    }
+  }
+
+  #checkDesignInputs(current, node, work) {
+    const { workspace_id, change_id } = current;
+    const sources = new Map(current.payload.route
+      .filter((item) => item?.skill === "dev-dsn" && item.applicability === "Applicable")
+      .map((item) => [item.node_id, item]));
+    const checked = new Map();
+    // Read the newest completion before checking its scope. Filtering by fingerprint
+    // first could resurrect a superseded version when a route changes back.
+    const latest = this.db.prepare(`
+      SELECT snapshot_json FROM audit_events
+      WHERE workspace_id = ? AND change_id = ? AND object_type = 'WIT'
+        AND json_extract(snapshot_json, '$.status') = 'Completed'
+        AND json_extract(snapshot_json, '$.payload.skill') = 'dev-dsn'
+        AND json_extract(snapshot_json, '$.payload.node_id') = ?
+      ORDER BY sequence DESC LIMIT 1
+    `);
+    const check = (target, inputs) => {
+      for (const id of target.dependencies ?? []) {
+        const source = sources.get(id);
+        if (!source) continue;
+        const stale = () => {
+          throw new DevStateError("STALE_INPUT", `dev-dsn ${target.node_id} requires current design outputs of ${id}`);
+        };
+        if (!checked.has(id)) {
+          const row = latest.get(workspace_id, change_id, id);
+          const prior = row && JSON.parse(row.snapshot_json).payload;
+          if (!prior || prior.route_fingerprint !== this.#routeFingerprint(current, id, source.skill)) stale();
+          check(source, prior.input_versions);
+          const refs = designOutputs(source, prior.outputs ?? [], "STALE_INPUT");
+          for (const [key, ref] of refs) {
+            const registered = this.artifactGet({ workspace_id, change_id, artifact_id: key });
+            if (registered && (registered.payload.artifact_type !== key.split("-")[0]
+                || key + "@v" + registered.version !== ref || ARTIFACT_INVALIDATION_STATUSES.has(registered.status))) stale();
+          }
+          checked.set(id, refs);
+        }
+        for (const [key, ref] of checked.get(id)) {
+          const provided = inputs.filter((item) => typeof item === "string" && item.split("@")[0] === key);
+          if (provided.length !== 1 || provided[0] !== ref) stale();
+        }
+      }
+    };
+    check(node, work.input_versions);
+  }
+
+  #checkFiaInputs(current, node, work) {
+    // Audit order distinguishes successive candidates even when timestamps coincide.
+    const latest = this.db.prepare(`
+      SELECT json_extract(snapshot_json, '$.payload.outputs') AS outputs FROM audit_events
+      WHERE workspace_id = ? AND change_id = ? AND object_type = 'WIT'
+        AND json_extract(snapshot_json, '$.status') = 'Completed'
+        AND json_extract(snapshot_json, '$.payload.route_fingerprint') IN (?, ?)
+      ORDER BY sequence DESC LIMIT 1
+    `);
+    const inputs = new Set(Array.isArray(work.input_versions) ? work.input_versions : []);
+    const { draft, products } = fiaSources(current.payload.route, node, "STALE_ROUTE");
+    const requireOutputs = (source, pattern) => {
+      const fingerprint = this.#routeFingerprint(current, source.node_id, source.skill);
+      // On recheck, the preceding reconciliation may have superseded the original draft.
+      const previous = source === draft ? work.route_fingerprint ?? null : null;
+      const row = latest.get(current.workspace_id, current.change_id, fingerprint, previous);
+      const outputs = JSON.parse(row?.outputs ?? "[]");
+      const refs = outputs.filter((ref) => typeof ref === "string" && pattern.test(ref));
+      if (!refs.length || (source === draft && refs.length !== 1) || refs.some((ref) => !inputs.has(ref))) {
+        throw new DevStateError("STALE_INPUT", `G4 dev-fia requires the latest completed outputs of ${source.node_id}`);
+      }
+      return refs;
+    };
+    const [reference] = requireOutputs(draft, FIA_REF);
+    for (const impl of products) requireOutputs(impl, IMP_REF);
+    return FIA_REF.exec(reference).groups;
   }
 
   #routeFingerprint(current, nodeId, skill) {
@@ -979,6 +1182,9 @@ export class StateStore {
       const node = nodes.get(id);
       if (!node) throw new DevStateError("STALE_ROUTE", "route dependency " + id + " is missing");
       assertRouteCapability(node, "STALE_ROUTE");
+      if (node.skill === "dev-fia" && node.stage === "G4" && node.applicability !== "NotApplicable") {
+        fiaSources(route, node, "STALE_ROUTE");
+      }
       visiting.add(id);
       const dependencies = Array.isArray(node.dependencies) ? node.dependencies : [];
       for (const dependency of dependencies) visit(dependency);
@@ -991,7 +1197,9 @@ export class StateStore {
     if (node.applicability === "NotApplicable") {
       throw new DevStateError("STALE_ROUTE", "target route node " + nodeId + " is NotApplicable");
     }
-    if (skill !== undefined && node.skill !== undefined && node.skill !== skill) {
+    // A legacy node without a Skill cannot establish a dev-dsn binding.
+    const needsSkill = node.skill !== undefined || skill === "dev-dsn";
+    if (skill !== undefined && needsSkill && node.skill !== skill) {
       throw new DevStateError("STALE_ROUTE", "route node " + nodeId + " changed skill");
     }
     return digest(canonicalJson(closure.sort((a, b) => a.node_id.localeCompare(b.node_id))));
@@ -1038,6 +1246,7 @@ export class StateStore {
   handoffPrepare(input) {
     const from = requireId(input.from, "from");
     const to = requireId(input.to, "to");
+    assertHandoffResponsibilities({ from, to });
     if (from === to) throw new DevStateError("INVALID_ARGUMENT", "handoff from and to must differ");
     const protocolVersion = requireStatus(
       input.protocol_version === undefined ? "DEV-SUITE-8.1" : input.protocol_version,
@@ -1081,6 +1290,7 @@ export class StateStore {
     if (current.status !== "Prepared") {
       throw new DevStateError("INVALID_TRANSITION", `cannot acknowledge handoff in ${current.status}`);
     }
+    assertHandoffResponsibilities(current.payload);
     return this.putObject({
       ...input, object_type: "HOF", object_id: input.handoff_id, status: "Acknowledged",
       payload: {
@@ -1100,6 +1310,7 @@ export class StateStore {
     if (!new Set(["Prepared", "Acknowledged"]).has(current.status)) {
       throw new DevStateError("INVALID_TRANSITION", `cannot ${status.toLowerCase()} handoff in ${current.status}`);
     }
+    if (status === "Accepted") assertHandoffResponsibilities(current.payload);
     const decisionEvidence = {
       reason: requireString(input.reason, "reason"),
       evidence: arrayOrEmpty(input.evidence, "evidence"),

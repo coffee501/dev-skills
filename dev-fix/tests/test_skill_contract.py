@@ -21,7 +21,7 @@ class FixContract(unittest.TestCase):
     def test_decisions(self):
         cases = json.loads(read(ROOT / "tests/behavior-cases.json"))
         self.assertEqual(len(cases), len({case["id"] for case in cases}))
-        self.assertTrue({f"FIX-{i:02}" for i in range(1, 21)} <= {c["id"] for c in cases})
+        self.assertTrue({f"FIX-{i:02}" for i in range(1, 23)} <= {c["id"] for c in cases})
         for case in cases:
             with self.subTest(case=case["id"]):
                 key, expected = case["scenario"], case["expected"]

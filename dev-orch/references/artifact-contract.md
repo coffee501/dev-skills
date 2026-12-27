@@ -14,8 +14,7 @@
 | --- | --- | --- |
 | `dev-ctx` | Development Context | `project-understanding` |
 | `dev-req` | Requirements | `dev-requirements` |
-| `dev-hld` | High-Level Design | `dev-overview` |
-| `dev-lld` | Low-Level Design | `dev-details` |
+| `dev-dsn` | Design（技术设计） | 合并原 `dev-hld`（早期 `dev-overview`）和 `dev-lld`（早期 `dev-details`） |
 | `dev-fia` | Frontend Interface Alignment | 新增 |
 | `dev-impl` | Implementation | `dev-implementation` |
 | `dev-cr` | Code Review / Implementation Review | 新增 |
@@ -24,6 +23,8 @@
 | `dev-orch` | Lifecycle Governance and Orchestration | 合并原 `dev-lifecycle` 与跨平台调度入口 |
 
 `DEV-SUITE-2.0` 起只在新产物、交接和提示中使用当前名称。历史资料中的原名称按本表解释，不批量改写已有外部证据。
+
+技术设计合并后，原名仅用于读取旧快照与审计。新写设计责任方只用 `dev-dsn`，正式路线按[设计深度](orchestration-interface.md#技术设计深度与路线)使用 G2 或 G3。沿用既有产物类型、编号、状态和版本引用，不因入口变化重编号、补造决策或确认阶段门。
 
 `DEV-SUITE-3.0` 为 `IMP` 增加 `Blocked/Aborted/Superseded` 状态并增强 `BUILD` 可复现字段。旧版
 `Planned/InProgress/Implemented/Reviewed/Integrated` 状态含义保持不变；历史产物不重写，继续按其原协议版本解释。
@@ -95,8 +96,7 @@ JSON形式的正式产物可以先使用 `../scripts/validate_artifact_envelope.
 | `dev-ctx` | `CTX`、`CTXF`、`CTXP`、`CTXG` |
 | `dev-req` | `REQ`、`RULE`、`AC` |
 | `dev-spec` | `RULEINC`、规则归档身份、规则库版本与发布映射 |
-| `dev-hld` | `DEC`、`MOD`、`FLOW`、`VAL` |
-| `dev-lld` | `DET`、`DDEC`、`DATA`、`MIG`、`API`、`EVT`、`JOB`、`CFG`、`DVAL` |
+| `dev-dsn` | 按需追踪架构 `DEC`、`MOD`、`FLOW`、`VAL` 和详细设计 `DET`、`DDEC`、`DATA`、`MIG`、`API`、`EVT`、`JOB`、`CFG`、`DVAL` |
 | `dev-fia` | `FIA` |
 | `dev-impl` | `IMP`、`BUILD`、自动化代码实现证据，以及由当前 `IMP/BUILD` 与实际差异生成的人类可读实现交付摘要 |
 | `dev-cr` | `REV` |
@@ -110,8 +110,9 @@ JSON形式的正式产物可以先使用 `../scripts/validate_artifact_envelope.
 
 按适用范围维护：
 
-> `CHG → REQ/RULE/AC ─┬→ TSC/TC Draft ──(随G2/G3细化)──→ Ready TC/AUT ─→ IMP(kind=test-automation)/BUILD ─→ REV ─┐`
-> `                    └→ DEC/MOD/FLOW → DET/DDEC ─────────→ 产品实现 IMP(kind=code/config/contract/migration)/BUILD ─→ REV ─┴→ RUN/EVD/GATE`
+- 测试分支沿 `CHG → REQ/RULE/AC → TSC/TC Draft → Ready TC/AUT → IMP(kind=test-automation)/BUILD → REV` 追踪适用的自动化。
+- 产品分支沿 `CHG → REQ/RULE/AC → DET/DDEC → IMP(kind=code/config/contract/migration)/BUILD → REV` 追踪。普通设计可从 `AC` 直接到 `DET`。局部取舍随 G3 记录，显著架构选择用 `DEC`，模块内部选择用 `DDEC`。需要系统性设计时，先追踪 `AC → DEC/MOD/FLOW → VAL`，再由相关 `DET` 引用适用的已接受决策。只做概要时止于概要范围。
+- 关联适用的 `DATA/MIG/API/EVT/JOB/CFG`、`VAL/DVAL` 和版本化证据。验证时按候选汇合适用分支，追踪到 `RUN/EVD/GATE`。
 
 规则库合入使用旁路追踪：
 
@@ -124,13 +125,12 @@ JSON形式的正式产物可以先使用 `../scripts/validate_artifact_envelope.
 实现交付摘要同样只是指定版本 `IMP/BUILD` 与实际差异的人类可读只读投影视图，不新增正式产物类型、编号、状态或结论权威；
 来源版本或候选身份变化后必须重新生成。它帮助 `dev-cr/dev-val` 定位范围和证据，但不能替代实际差异、`REV` 或 `GATE`。
 
-测试分支从G1开始，不等待LLD或产品实现完成；但 `AUT Ready` 必须引用足以稳定预期、契约、数据和执行条件的当前输入。
+测试分支从G1开始，随适用设计细化，不等待详细设计或产品实现完成。`AUT Ready` 必须引用足以稳定预期、契约、数据和执行条件的当前输入。
 进入G5时，每个必选 `Ready TC` 必须具有人工执行路径，或闭合
 `TC → AUT → IMP(kind=test-automation) → BUILD → REV → RUN/EVD`。低风险自动化变更可以按项目评审政策将 `REV` 标记为
 不适用；人工执行或延期自动化也必须记录依据、责任、剩余风险和失效条件。允许跳过其他不适用节点，但必须说明原因。
 
-存在前端或其他交互式消费方时，按需建立 `REQ/RULE/AC → API/EVT/机器契约 → FIA → TC/VAL → EVD`。`FIA` 是
-消费侧解释与协作制品，不要求插入所有变更的主串行链，也不替代机器契约、测试用例或执行证据。
+存在前端或其他交互式消费方时，按需建立 `API/EVT/机器契约 → FIA`。契约明确后独立出稿，与已授权的产品实现并行。实现完成后，`dev-fia` 按对应 `IMP` 和实际差异核对、更新同一 FIA，保留版本与证据。消费场景可供 `TC/VAL` 细化，G1 测试草案无需等待 FIA。FIA 不替代机器契约、测试用例或执行证据。
 
 `CTX/CTXF/CTXP/CTXG` 是可被任意适用阶段引用的As-Is证据侧输入，不属于强制串行门，也不替代
 `REQ/DEC/DET/IMP/TC`。`CTXG` 传递未知、冲突和证据边界，不得被下游当作已确认事实。

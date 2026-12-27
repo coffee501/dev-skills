@@ -3,9 +3,16 @@
   "cases": [
     {
       "id": "brownfield-feature-change",
-      "route": ["dev-ctx", "dev-req", "dev-test", "dev-hld", "dev-lld", "dev-impl", "dev-cr", "dev-val"],
-      "required_artifacts": ["CTX", "REQ", "AC", "DEC", "DET", "TC", "IMP", "BUILD", "REV", "RUN", "EVD", "GATE"],
-      "invariants": ["As-Is does not become To-Be without confirmation", "test design begins from the G1 requirement baseline and is refined by design", "implementation and test design can progress in parallel", "applicable product and test-automation implementations are reviewed before formal G5 Pass"]
+      "route": ["dev-ctx", "dev-req", "dev-test", "dev-dsn", "dev-impl", "dev-cr", "dev-val"],
+      "parallel_groups": [["dev-test", "dev-dsn"]],
+      "required_artifacts": ["CTX", "REQ", "AC", "DET", "DVAL", "TC", "IMP", "BUILD", "REV", "RUN", "EVD", "GATE"],
+      "invariants": ["As-Is does not become To-Be without confirmation", "dev-dsn finds the existing boundaries sufficient and proceeds directly to G3 without a G2 node or a new DEC", "test design begins from the G1 requirement baseline and is refined by design", "implementation and test design can progress in parallel", "applicable product and test-automation implementations are independently reviewed before formal G5 Pass"]
+    },
+    {
+      "id": "local-design-decision",
+      "route": ["dev-dsn", "dev-impl", "dev-cr", "dev-val"],
+      "required_artifacts": ["DET", "DDEC", "DVAL", "IMP", "BUILD", "REV", "RUN", "EVD"],
+      "invariants": ["the approved requirements and tests still apply", "dev-dsn records a module-local concurrency choice and its verification target within G3 without opening G2", "the design decision does not authorize implementation or replace independent review"]
     },
     {
       "id": "low-risk-defect-fix",
@@ -15,9 +22,10 @@
     },
     {
       "id": "high-risk-data-migration",
-      "route": ["dev-req", "dev-test", "dev-hld", "dev-lld", "dev-impl", "dev-cr", "dev-val"],
-      "required_artifacts": ["MIG", "DVAL", "TC", "IMP", "BUILD", "REV", "EVD", "GATE"],
-      "invariants": ["migration design and code are verified without executing production migration", "external execution prerequisites and recovery constraints remain explicit"]
+      "route": ["dev-req", "dev-test", "dev-dsn", "dev-impl", "dev-cr", "dev-val"],
+      "parallel_groups": [["dev-test", "dev-dsn"]],
+      "required_artifacts": ["DEC", "MOD", "FLOW", "VAL", "DET", "MIG", "DVAL", "TC", "IMP", "BUILD", "REV", "EVD", "GATE"],
+      "invariants": ["dev-dsn identifies a transfer of write authority across services that requires G2 before G3", "the G3 migration plan references the accepted G2 decisions and their versions", "migration design and code are verified without executing production migration", "external execution prerequisites and recovery constraints remain explicit"]
     },
     {
       "id": "test-automation-loop",
@@ -33,7 +41,7 @@
     },
     {
       "id": "handoff-rejection-and-rework",
-      "route": ["dev-lld", "dev-req", "dev-lld"],
+      "route": ["dev-dsn", "dev-req", "dev-dsn"],
       "required_artifacts": ["CHG", "HOF", "LCV"],
       "invariants": ["Prepared does not imply Accepted", "Rejected handoff preserves reason and successor relationship"]
     },
@@ -44,10 +52,17 @@
       "invariants": ["local identifiers do not claim global uniqueness", "formal GATE and HOF remain unconfirmed"]
     },
     {
+      "id": "existing-contract-direct",
+      "route": ["dev-fia"],
+      "required_artifacts": ["FIA"],
+      "invariants": ["uses existing OpenAPI and confirmed semantics for the named consumers", "no new design or implementation is required"]
+    },
+    {
       "id": "frontend-interface-alignment",
-      "route": ["dev-ctx", "dev-lld", "dev-fia", "dev-test", "dev-val"],
-      "required_artifacts": ["API", "FIA", "TC", "EVD"],
-      "invariants": ["OpenAPI is a contract foundation and FIA is the final frontend handoff", "dev-fia does not generate frontend code", "semantic gaps return to their authoritative owner"]
+      "route": ["dev-ctx", "dev-test", "dev-dsn", "dev-fia", "dev-impl", "dev-fia", "dev-cr", "dev-val"],
+      "parallel_groups": [["dev-test", "dev-dsn"], ["dev-fia", "dev-test"], ["dev-fia", "dev-impl"], ["dev-fia", "dev-cr"]],
+      "required_artifacts": ["API", "FIA", "IMP", "BUILD", "REV", "TC", "EVD"],
+      "invariants": ["versioned contracts enable drafting alongside implementation", "the implementation comparison reuses unchanged text with evidence or updates the same FIA for confirmed changes", "unconfirmed drift goes back to its owner", "dev-fia does not generate frontend code"]
     }
   ]
 }

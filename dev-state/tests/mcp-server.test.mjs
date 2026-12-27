@@ -93,7 +93,7 @@ test("MCP empty and populated list results retain JSON text without non-object s
     });
     const common = {
       workspace_id: resolved.result.structuredContent.workspace_id,
-      change_id: "CHG-MCP-LIST", actor: "dev-lld", source: "test",
+      change_id: "CHG-MCP-LIST", actor: "dev-dsn", source: "test",
     };
     const empty = await server.request(2, "tools/call", { name: "artifact_list", arguments: common });
     const put = await server.request(3, "tools/call", { name: "artifact_put", arguments: {
@@ -135,7 +135,7 @@ test("MCP artifact lists accept a cursor to read the next filtered page", async 
     });
     const common = {
       workspace_id: resolved.result.structuredContent.workspace_id,
-      change_id: "CHG-MCP-PAGES", actor: "dev-lld", source: "test",
+      change_id: "CHG-MCP-PAGES", actor: "dev-dsn", source: "test",
     };
     for (const [index, artifactId] of ["DET-MCP-PAGE-A", "DET-MCP-PAGE-B"].entries()) {
       const response = await server.request(index + 2, "tools/call", { name: "artifact_put", arguments: {
@@ -204,6 +204,54 @@ test("MCP work_cancel closes stale pending work and records cancellation evidenc
     const audit = await server.request(8, "tools/call", { name: "audit_list", arguments: common });
     const snapshot = JSON.parse(audit.result.content[0].text)[0].snapshot;
     assert.deepEqual(snapshot, cancelled.result.structuredContent);
+  } finally { await server.close(); }
+});
+
+test("MCP starts FIA alongside two implementations and reconciles only the complete candidate", async () => {
+  const server = startServer();
+  let id = 0;
+  const call = async (name, args) => {
+    const response = await server.request(++id, "tools/call", { name, arguments: args });
+    if (response.error) return response.error.data.code;
+    return response.result.structuredContent;
+  };
+  try {
+    const workspace = await call("workspace_resolve", { project_path: resolve(".") });
+    const common = { workspace_id: workspace.workspace_id, change_id: "CHG-FIA", actor: "dev-orch", source: "test" };
+    const node = (node_id, skill, dependencies = []) => ({
+      node_id, skill, stage: node_id === "draft" ? "G3" : "G4", applicability: "Applicable",
+      dependencies, entry_conditions: [], expected_outputs: [], stop_conditions: [],
+    });
+    const route = [
+      node("draft", "dev-fia"), node("read", "dev-impl"), node("write", "dev-impl"),
+      node("check", "dev-fia", ["draft", "read", "write"]), node("review", "dev-cr", ["read", "write"]),
+    ];
+    const lifecycle = await call("lifecycle_put", {
+      ...common, lifecycle_id: "LCV-FIA", expected_version: 0, status: "Current",
+      payload: { protocol_version: "DEV-SUITE-8.1", route },
+    });
+    const prepare = async (node_id, inputs = []) => {
+      const work = { ...common, work_item_id: "WIT-" + node_id };
+      const prepared = await call("work_prepare", {
+        ...work, node_id, skill: route.find((item) => item.node_id === node_id).skill, expected_version: 0,
+        input_versions: ["API-orders@v1", ...inputs], lifecycle_route_ref: lifecycle.state_uri, route_version: lifecycle.version,
+      });
+      return () => call("work_claim", { ...work, agent_id: node_id, expected_version: prepared.version });
+    };
+    const complete = (claim, outputs, evidence = []) => call("work_complete", {
+      ...common, work_item_id: claim.object_id, expected_version: claim.version, status: "Completed",
+      agent_id: claim.payload.agent_id, input_fingerprint: claim.payload.input_fingerprint, outputs, evidence,
+    });
+    const [draft, read, write] = await Promise.all(["draft", "read", "write"].map(async (key) => (await prepare(key))()));
+    const check = await prepare("check", ["FIA-orders@v1", "IMP-read@v2", "IMP-write@v1"]);
+    await complete(read, ["IMP-read@v2", "BUILD-read@v2"]);
+    await complete(draft, ["FIA-orders@v1"]);
+    assert.equal(await check(), "STALE_INPUT");
+    await complete(write, ["IMP-write@v1", "BUILD-write@v1"]);
+    const result = await complete(await check(), ["FIA-orders@v2"], ["comparison@v1"]);
+    assert.equal(result.status, "Completed");
+    assert.deepEqual(result.payload.outputs, ["FIA-orders@v2"]);
+    assert.deepEqual(result.payload.evidence, ["comparison@v1"]);
   } finally { await server.close(); }
 });
 
@@ -298,7 +346,7 @@ test("MCP handoff lifecycle records acknowledgement and acceptance", async () =>
     const prepared = await server.request(2, "tools/call", {
       name: "handoff_prepare", arguments: {
         ...common, handoff_id: "HOF-MCP", protocol_version: "DEV-SUITE-8.0",
-        from: "dev-lld", to: "dev-impl", reason: "design ready",
+        from: "dev-dsn", to: "dev-impl", reason: "design ready",
         inputs: ["DET-001@v1"], preserved_behavior: [], decisions: [], unresolved: [], invalidated: [],
         expected_outputs: ["IMP"], entry_conditions: ["DET Baselined"], expected_version: 0,
       },
@@ -320,7 +368,7 @@ test("MCP handoff lifecycle records acknowledgement and acceptance", async () =>
     assert.equal(accepted.result.structuredContent.payload.protocol_version, "DEV-SUITE-8.0");
     const reset = await server.request(5, "tools/call", {
       name: "handoff_prepare", arguments: {
-        ...common, handoff_id: "HOF-MCP", from: "dev-lld", to: "dev-impl",
+        ...common, handoff_id: "HOF-MCP", from: "dev-dsn", to: "dev-impl",
         reason: "reset decision", expected_version: 3,
       },
     });
@@ -376,7 +424,7 @@ test("MCP artifact_get returns an exact historical snapshot", async () => {
     });
     const common = {
       workspace_id: resolved.result.structuredContent.workspace_id,
-      change_id: "CHG-ARTIFACT-HISTORY", actor: "dev-lld", source: "test",
+      change_id: "CHG-ARTIFACT-HISTORY", actor: "dev-dsn", source: "test",
     };
     await server.request(2, "tools/call", { name: "artifact_put", arguments: {
       ...common, artifact_id: "DET-MCP", artifact_type: "DET", expected_version: 0, status: "Draft", payload: { value: 1 },

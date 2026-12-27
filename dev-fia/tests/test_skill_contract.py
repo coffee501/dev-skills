@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import unittest
 from pathlib import Path
 
@@ -64,6 +65,46 @@ class FiaSkillContractTests(unittest.TestCase):
 
     def test_ready_for_review_artifact_is_valid(self) -> None:
         self.assertEqual(self.validator.validate_artifact(valid_fia()), [])
+
+    def test_external_contract_is_reviewable_before_integration_assessment(self) -> None:
+        artifact = valid_fia()
+        ref = "openapi.yaml@sha256:abc"
+        artifact.update(sources=[ref], contract_refs=[ref])
+        artifact["operations"][0]["contract_ref"] = ref
+        artifact["readiness"]["assessment"] = "NotAssessed"
+        for protocol in ("DEV-SUITE-7.1", "DEV-SUITE-8.0", "DEV-SUITE-8.1"):
+            with self.subTest(protocol=protocol):
+                artifact["protocol_version"] = protocol
+                self.assertEqual(self.validator.validate_artifact(artifact), [])
+
+    def test_code_only_draft_does_not_need_invented_contracts(self) -> None:
+        artifact = valid_fia("Draft")
+        artifact.update(
+            sources=["orders.py@abc123"], evidence=["orders.py@abc123#submit"],
+            contract_refs=[], contract_identity=[], operations=[],
+            semantic_gaps=[{"severity": "P0", "status": "Open", "impact": "unconfirmed contract",
+                            "owner": "api-owner", "release_criteria": "confirm submitOrder contract"}],
+        )
+        artifact["readiness"]["assessment"] = "NotAssessed"
+        self.assertEqual(self.validator.validate_artifact(artifact), [])
+        artifact["status"] = "ReadyForReview"
+        errors = self.validator.validate_artifact(artifact)
+        self.assertTrue(any("contract_identity" in error for error in errors), errors)
+
+    def test_scoped_drift_uses_existing_evidence_and_blocks_readiness(self) -> None:
+        artifact = valid_fia("NeedsReview")
+        artifact["sources"].extend(["FIA-001@v1", "IMP-004@v2", "BUILD-002@v3"])
+        artifact["version"] = 2
+        artifact["evidence"].append("diff@abc123..def456#submitOrder")
+        artifact["semantic_gaps"] = [{
+            "severity": "P0", "status": "Open", "impact": "consumer-a cannot submit an order",
+            "owner": "dev-impl", "release_criteria": "recheck submitOrder against API-001@v2",
+        }]
+        artifact["readiness"].update(assessment="Blocked", blockers=["consumer-a/submitOrder"])
+        self.assertEqual(self.validator.validate_artifact(artifact), [])
+        artifact["readiness"].update(assessment="Ready", blockers=[])
+        errors = self.validator.validate_artifact(artifact)
+        self.assertTrue(any("open P0" in error for error in errors), errors)
 
     def test_baselined_requires_confirmation(self) -> None:
         errors = self.validator.validate_artifact(valid_fia("Baselined"))
@@ -232,15 +273,65 @@ class FiaSkillContractTests(unittest.TestCase):
             self.assertTrue(any("open P0 semantic gaps" in error for error in errors), errors)
 
     def test_behavior_cases_cover_high_risk_alignment(self) -> None:
-        import json
-
         cases = json.loads((FIA_ROOT / "tests" / "behavior-cases.json").read_text(encoding="utf-8"))["cases"]
         ids = {case["id"] for case in cases}
+        self.assertEqual(len(ids), len(cases))
         self.assertTrue({
             "openapi-only-is-insufficient", "new-required-request-field",
             "async-accepted-not-completed", "mixed-frontend-backend-versions",
             "no-frontend-code-generation",
         }.issubset(ids))
+        for mode, required in {
+            "contract-draft": {"versioned-contract-before-implementation"},
+            "standalone-alignment": {"standalone-existing-contract", "standalone-existing-code"},
+            "implementation-check": {
+                "check-requires-matching-inputs", "unchanged-consumer-behavior",
+                "confirmed-contract-change", "unconfirmed-implementation-drift",
+                "revised-candidate-after-review",
+            },
+        }.items():
+            with self.subTest(mode=mode):
+                covered = {
+                    case["id"] for case in cases
+                    if case["expected_mode"] == mode and len(case["invariants"]) >= 2
+                }
+                self.assertSetEqual(required - covered, set())
+
+    def test_standalone_and_parallel_routes_are_distinct(self) -> None:
+        skill = (FIA_ROOT / "SKILL.md").read_text(encoding="utf-8")
+        self.assertLess(len(skill), 2800)
+        self.assertRegex(skill, r"前端.*交互.*API/EVT.*或.*机器契约")
+        self.assertRegex(skill, r"没有消费需求.*不安排")
+        self.assertRegex(skill, r"存量.*契约.*代码.*独立.*无需.*dev-dsn")
+        for mode in ("契约初稿", "实现核对", "存量独立生成"):
+            self.assertIn(mode, skill)
+        delivery = (FIA_ROOT / "references/delivery.md").read_text(encoding="utf-8")
+        self.assertRegex(delivery, r"G1.*dev-test.*dev-dsn.*并行")
+        self.assertRegex(delivery, r"G3.*初稿.*已授权.*G4.*产品.*dev-impl.*并行")
+        self.assertRegex(delivery, r"G4.*实现核对.*依赖.*初稿.*对应.*实现候选.*dev-cr.*并行")
+        self.assertIn("不新增独立阶段门", delivery)
+
+    def test_module_contract_is_sufficient_for_an_independent_draft(self) -> None:
+        delivery = (FIA_ROOT / "references/delivery.md").read_text("utf8")
+        self.assertRegex(delivery, r"契约明确后.*独立.*初稿.*已授权.*dev-impl.*并行")
+        self.assertRegex(delivery, r"按模块.*复用.*契约证据.*未决问题.*原号")
+        self.assertRegex(delivery, r"清单.*不能替代.*DET.*正文")
+        self.assertRegex(delivery, r"版本不一致.*缺口.*只阻塞.*依赖.*场景")
+
+    def test_comparison_is_versioned_scoped_and_evidence_based(self) -> None:
+        delivery = (FIA_ROOT / "references/delivery.md").read_text(encoding="utf-8")
+        self.assertRegex(delivery, r"FIA.*精确版本.*契约.*版本或指纹.*候选.*身份")
+        self.assertRegex(delivery, r"证据不足.*不.*判定无变化")
+        self.assertRegex(delivery, r"无变化.*证据.*复用原文")
+        self.assertRegex(delivery, r"已确认.*增量更新.*同一份")
+        self.assertRegex(delivery, r"未确认.*漂移.*不反写.*NeedsReview.*阻塞.*范围")
+        self.assertRegex(delivery, r"修订.*候选.*重核")
+        readiness = (FIA_ROOT / "references/readiness-checklist.md").read_text(encoding="utf-8")
+        for term in ("NotAssessed", "ReadyForReview", "NeedsReview", "受影响范围"):
+            self.assertIn(term, readiness)
+        outline = (FIA_ROOT / "references/outline.md").read_text(encoding="utf-8")
+        self.assertRegex(outline, r"核对.*候选.*差异.*证据")
+        self.assertIn("NotAssessed", outline)
 
     def test_skill_preserves_product_boundary_and_references_exist(self) -> None:
         skill = (FIA_ROOT / "SKILL.md").read_text(encoding="utf-8")

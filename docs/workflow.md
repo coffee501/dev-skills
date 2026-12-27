@@ -18,6 +18,7 @@
 | 责任方 | 负责什么 | 不能据此代替什么 |
 | --- | --- | --- |
 | 专业 Skill | 产生自己的专业产物、内容结论、证据及交接 | 其他专业结论、外部授权、接收方接受 |
+| `dev-dsn` | 判断技术设计深度，说明架构必要性，交付适用的概要或详细设计 | 编排路线、批准阶段门、实施或独立评审 |
 | `dev-orch` | 最短充分路线、任务调度、版本核对、交接、失效与阶段门评估 | 代写专业结论、默认确认阶段门或关闭变更 |
 | `dev-state` | 外置持久化、乐观版本、事务审计、路线与跨对象机械一致性 | 判断需求正确、证据真实、Agent 存活或授权有效 |
 | 有权限责任方 | 接受决策与风险、确认基线和阶段门、确认变更关闭 | 以一个总批准覆盖未声明的候选和范围 |
@@ -35,7 +36,7 @@
 
 ## 整体流程
 
-下面是常见完整路线，不是每次请求必须依次执行的清单。已有有效需求或设计可以复用；不适用节点须说明依据。测试设计从 G1 开始，并随设计细化。
+下图展示一条完整开发路线。已有有效需求或设计可以复用，按目标和授权止于适用阶段。需求基线确认后，`dev-orch` 同批派发 `dev-dsn` 和 `dev-test`。两者使用同一版本的 `REQ/RULE/AC`，互不等待。G2 是否适用仅影响技术设计分支。
 
 ```mermaid
 flowchart TD
@@ -44,15 +45,14 @@ flowchart TD
     C -->|是| CTX["dev-ctx：As-Is 事实、路径与缺口"]
     C -->|否| REQ["dev-req：REQ / RULE / AC"]
     CTX --> REQ
-    REQ --> HLD["dev-hld：DEC / MOD / FLOW / VAL"]
-    REQ --> TEST["dev-test：设计测试场景、用例与自动化规格"]
-    HLD --> LLD["dev-lld：DET / 契约 / DVAL"]
-    HLD -.细化验证目标.-> TEST
-    LLD -.细化字段、状态与预期.-> TEST
-    LLD -->|产品设计| IMPL["dev-impl：实现产品代码与适用的测试代码"]
-    LLD --> FRONT{"有前端消费方且契约可引用？"}
-    FRONT -->|是| FIA["dev-fia：场景化对接说明"]
-    FIA -.消费场景与兼容检查.-> TEST
+    REQ -->|G1 后并行启动| DSN["dev-dsn：按架构必要性选择技术设计深度"]
+    REQ -->|G1 后并行启动| TEST["dev-test：设计测试场景、用例与自动化规格"]
+    DSN -->|涉及前端对接| API["适用 API / EVT 或机器契约明确且可引用"]
+    API -->|并行出稿| FIA["dev-fia：场景化对接文档初稿"]
+    API -->|实施输入有效且已授权| IMPL["dev-impl：实现产品代码与适用的测试代码"]
+    DSN -->|无需前端对接且已授权实施| IMPL
+    FIA --> CHECK["dev-fia：按实际差异核对并更新文档"]
+    IMPL -->|涉及对接的产品候选| CHECK
     TEST -->|需要自动化：Ready TC / AUT 规格| IMPL
     TEST -->|人工路径：Ready TC 的步骤、数据与预期| VAL["dev-val：执行测试，形成 RUN / EVD / DEFECT"]
     IMPL --> BUILD["BUILD：产品与适用测试代码的本地检查"]
@@ -70,19 +70,18 @@ flowchart TD
 | --- | --- | --- |
 | G0 | 目标、范围、类型和责任是否可识别 | `CHG` 与路线 |
 | G1 | 业务规则和验收是否已确认 | `REQ/RULE/AC` |
-| G2 | 系统边界、协作、数据归属和关键决策是否明确 | `DEC/MOD/FLOW/VAL` |
-| G3 | 机制、字段、契约、迁移及验证点是否足以编码 | `DET/DDEC/DATA/MIG/API/EVT/JOB/CFG/DVAL` |
+| G2 | 需要概要设计时，系统边界、协作、数据归属和关键决策是否明确 | `DEC/MOD/FLOW/VAL` |
+| G3 | 详细设计中的机制、字段、契约、迁移及验证点是否足以编码 | `DET/DDEC/DATA/MIG/API/EVT/JOB/CFG/DVAL` 和适用的局部决策 |
 | G4 | 产品与适用自动化是否可构建并经过独立评审 | `IMP/BUILD/REV` 与实际差异 |
 | G5 | 必选测试、环境、数据、候选和证据是否闭环 | `RUN/EVD/DEFECT/GATE` |
 
-G3 前的设计风险可走探针分支，不必伪造产品实现或 G4 批准：
+G3 基线确认前，可在授权范围内用隔离探针验证具体设计假设。
 
 ```mermaid
 flowchart LR
-    L["dev-lld：具体 DDEC / DVAL"] --> P["G3 design-probe：dev-impl 隔离探针"]
+    L["dev-dsn 的具体 DDEC / DVAL"] --> P["G3 design-probe：dev-impl 隔离探针"]
     P --> V["G3 design-validation：dev-val 形成 RUN / EVD"]
-    V --> D["返回设计责任方判断、修订或接受"]
-    D --> L
+    V --> D["dev-dsn 核对证据，必要时修订设计"]
 ```
 
 探针与验证绑定同一版本化 `DVAL`；只验证技术假设，不修改产品候选、正式契约或真实外部状态，不产生正式 G5 `GATE`。
@@ -140,54 +139,48 @@ flowchart LR
     D --> E{"核心语义已确认且可验收？"}
     E -->|是| F["REQ / RULE / AC 基线输入"]
     E -->|否| G["需求草案、候选及优先确认问题"]
-    F --> H["交接 HLD 与 TEST"]
+    F --> H["技术设计 dev-dsn"]
+    F --> I["测试设计 dev-test"]
 ```
 
 业务目标、状态、规则或数据口径存在未解决 P0 时保持草案。需求正文不包含类、表、接口字段或实现代码；确认部分可继续形成局部结果，不把合理推断升级为承诺。
 
 权威来源：[dev-req](../dev-req/SKILL.md)、[需求输出契约](../dev-req/references/output-contracts.md)。
 
-### dev-hld：确定系统边界与协作
+### dev-dsn 技术设计
 
-输入为已确认需求、适用 As-Is 证据及有效架构约束。
-
-```mermaid
-flowchart LR
-    A["REQ / RULE / AC 与现状"] --> B["As-Is、To-Be、Gap 与兼容影响"]
-    B --> C["MOD 职责、数据权威与依赖"]
-    C --> D["FLOW、关键 DEC 与跨边界质量约束"]
-    D --> E{"关键决策、风险与追踪充分？"}
-    E -->|是| F["概要设计基线建议"]
-    E -->|否| G["返回 REQ / 保留草案与 VAL"]
-    F --> H["LLD 任务；TEST 场景和 AUT 规格输入"]
-```
-
-业务结果缺失返回 `dev-req`；字段、接口、类和算法交给 `dev-lld`。完整用例与自动化规格归 `dev-test`，自动化脚本代码实现归 `dev-impl`。`DEC Validated` 必须有适用验证证据。
-
-权威来源：[dev-hld](../dev-hld/SKILL.md)、[兼容检查](../dev-hld/references/compatibility-checklist.md)。
-
-### dev-lld：形成可编码设计
-
-输入为有效需求、已接受概要决策、模块边界和现状证据。
+[dev-dsn](../dev-dsn/SKILL.md) 从已确认的 `REQ/RULE/AC`、现状证据、有效契约和决策出发，核对职责、写入权、协作方式、失败恢复和质量约束。是否需要概要设计取决于尚未解决的架构问题。没有单独的概要文档也可以直接开展详细设计。
 
 ```mermaid
-flowchart LR
-    A["需求、架构与版本化证据"] --> B["按模块拆 DET"]
-    B --> C["流程、状态、DATA / API / EVT / JOB / CFG / MIG"]
-    C --> D["事务、并发、异常、安全、兼容与恢复"]
-    D --> E["AC 到实现落点、可观察结果与 DVAL"]
-    E --> F{"足以安全编码？"}
-    F -->|是| G["G3 基线建议；交接 IMPL / TEST / FIA"]
-    F -->|否| H["草案；返回 REQ / HLD 或发起设计探针"]
+flowchart TD
+    A["dev-dsn 核对范围和有效证据"] --> S{"用户限定设计范围？"}
+    S -->|只做概要| H["仅 G2，交付概要后停止"]
+    S -->|只做详细| D["仅 G3，复用有效边界并标出受阻部分"]
+    S -->|按需设计| B{"还有哪些架构问题？"}
+    B -->|现有边界足够| G["直接 G3，细化实现单元与验证点"]
+    B -->|局部取舍可独立解决| L["局部决策随 G3 交付"]
+    B -->|系统性决策相互制约| C["先 G2，明确边界、权威数据与协作"]
+    C -->|正式路线待适用 G2 确认| F["再 G3，引用已接受决策和版本"]
 ```
 
-`DDEC` 记录模块内部的重要技术取舍，不覆盖业务或架构决定。`VAL/DVAL` 是验证目标，设计阶段通常只创建 Planned；Passed/Failed/Blocked 必须由相应版本和环境的执行证据支持。
+例如，沿现有查询链路增加筛选条件，直接从 `AC` 追踪到 `DET` 和 `DVAL`。若只需选定由哪个已有模块触发通知，选择依据与验证点随 G3 交付，显著架构取舍记 `DEC`，模块内部机制记 `DDEC`。若拆分服务并转移写入权，需一并确定一致性与恢复责任，才先做 G2 再做 G3。
 
-权威来源：[dev-lld](../dev-lld/SKILL.md)、[实现单元设计](../dev-lld/references/implementation-unit.md)。
+| 范围 | 设计内容与交付依据 |
+| --- | --- |
+| G2 概要 | 按[概要设计指南](../dev-dsn/references/architecture.md)梳理现状与目标差异、职责和依赖，追踪 `DEC/MOD/FLOW/VAL`。按需选用[概要目录](../dev-dsn/references/architecture-outline.md)，依据[概要交付](../dev-dsn/references/architecture-delivery.md)检查基线条件 |
+| G3 详细 | 沿调用链说明[实现单元](../dev-dsn/references/implementation-unit.md)、核心方法、数据读写、契约、并发、异常、迁移与回滚。按[详细目录](../dev-dsn/references/outline.md)组织内容，依据[详细交付](../dev-dsn/references/delivery.md)核对 AC、实现落点、可观察结果和验证点 |
+
+普通需求直接交付完整详细设计。局部决策可合册为《技术设计说明书》。复杂项目按概要、公共约定和模块详细设计分册。每个模块从任务索引进入具体 `DET` 正文或有效的原设计引用。复杂流程保留跨对象状态联动、核心算法、失败路径与验证依据。
+
+各模块可以独立调度，共用同一版架构输入。按[状态契约](../dev-orch/references/external-state-contract.md)核实设计上游的实际版本。按模块汇总交付范围，避免将某一册完成当作全部完成。合册时分别标明各部分的基线状态，内部细化沿用编号和版本引用，不创建同一技能给自己的 HOF。只做详细设计时，未决架构问题只阻塞受影响部分，说明解除条件。业务结果缺失交回 `dev-req`，不以技术取舍代定业务规则。
+
+`VAL/DVAL` 记录验证目标，设计时标为 Planned。决策的 Validated 和目标的 Passed、Failed、Blocked 需要对应版本与环境的执行证据。用例和自动化规格归 `dev-test`，代码归 `dev-impl`，独立实现评审归 `dev-cr`。设计结论不授予写入、执行或批准权限。
 
 ### dev-fia：形成消费方对接说明
 
-输入为版本化契约、业务语义来源、服务、消费方和适用环境。
+只需文档时可直接交给 `dev-fia`。给出服务、消费方、环境、业务语义来源与存量契约，缺少机器契约时可用可定位的代码证据说明现状，标明未知与待确认项。无需先做技术设计或安排新实现。
+
+完整路线中，适用契约明确后 `dev-fia` 与获授权的产品 `dev-impl` 并行。只要对接范围的版本可引用就能出稿，无需等待整份设计完成。初稿和实际候选齐备后再次派发 `dev-fia`，可与 `dev-cr` 独立并行。
 
 ```mermaid
 flowchart LR
@@ -197,10 +190,17 @@ flowchart LR
     D --> E{"是否有语义缺口？"}
     E -->|是| F["返回实际权威模块；保留阻塞与可继续范围"]
     E -->|否| G["FIA 与联调就绪评估"]
-    G --> H["责任方确认基线；交接消费方 / TEST"]
+    G -->|只需文档| H["交接消费方 / TEST，按授权确认基线"]
+    G --> I{"实现后核对 FIA、契约和候选实际差异"}
+    J["dev-impl：IMP、构建与实际差异证据"] --> I
+    I -->|一致| K["记录核对证据，沿用原版本"]
+    I -->|有依据的变化| L["增量修订同一 FIA，更新相关示例与清单"]
+    I -->|未确认漂移| F
+    K --> H
+    L --> H
 ```
 
-协议事实、业务语义与消费建议分开；不生成前端代码，不改写后端契约。可评审 FIA 的契约引用应绑定版本或不可变身份；基线确认保留责任人、时间、范围和依据。产物状态与联调就绪评估是不同维度，Ready 不表示联调已通过。
+未确认的实现漂移使相关结论进入 `NeedsReview`，阻塞受影响范围，修订候选后重新核对。协议事实、业务语义与消费建议分开，不生成前端代码，不改写后端契约。可评审 FIA 的契约引用应绑定版本或不可变身份；基线确认保留责任人、时间、范围和依据。产物状态与联调就绪评估是不同维度，Ready 不表示联调已通过。
 
 权威来源：[dev-fia](../dev-fia/SKILL.md)、[FIA 产物契约](../dev-fia/references/output-contract.md)。
 
@@ -253,7 +253,7 @@ flowchart LR
 
 ### dev-test：设计可执行测试与自动化规格
 
-输入从 G1 的 REQ/RULE/AC 开始，随后吸收 HLD、LLD、FIA、实现与历史风险。
+G1 确认后与 `dev-dsn` 并行启动。依据 `REQ/RULE/AC` 及历史风险起草业务用例，不等待接口或架构定稿。后续按契约、验证目标、FIA 和实现变化细化相关用例，未决字段仅影响依赖它们的就绪判定。
 
 ```mermaid
 flowchart LR
@@ -311,7 +311,9 @@ flowchart LR
     I -->|否| J["调度收敛；汇总门禁和责任方确认"]
 ```
 
-正式路线不保存 Agent、并行组或尝试次数；这些属于执行投影。专业内容归对应 Skill，ORCH 不能用调度完成推导阶段门确认或 CHG 关闭。并行要同时满足依赖与写入互斥；实现候选就绪后自动派发其适用独立评审。
+新写技术设计节点只用 `dev-dsn`，阶段限定为 G2 或 G3。按[技术设计深度与路线](../dev-orch/references/orchestration-interface.md#技术设计深度与路线)选择适用节点。系统性变化需要两阶段时，分别分配 `node_id`，在 G3 声明对相应 G2 的依赖。未选 G2 时不建占位节点或通过记录。若设计判断改变了阶段或依赖，先评估 `route_change_request`，采纳后创建后继 LCV 再调度。
+
+正式路线不保存 Agent、并行组或尝试次数，这些属于执行投影。专业内容归对应 Skill，ORCH 不能用调度完成推导阶段门确认或 CHG 关闭。并行要同时满足依赖与写入互斥。实现候选就绪后自动派发其适用独立评审。
 
 权威来源：[编排核心](../dev-orch/AGENT.md)、[调度协议](../dev-orch/references/orchestration-protocol.md)。
 
@@ -348,7 +350,7 @@ stateDiagram-v2
 
 此图为 CHG。终态不得重新打开；归档只附加记录，不生成 Archived 状态。ORCH 记录状态，Completed 还须适用阶段门、交接和失效已处理且存在有权限责任方确认。状态服务强制转换与版本检查，不自行判断这些专业前提。
 
-LCV 每个变更至多一个 Current；修改路线时创建新编号，旧 Current → Superseded 与新 Current 创建在同一事务完成。旧视图内容不原地改写，不恢复 Superseded。
+LCV 每个变更至多一个 Current。修改路线时创建新编号，旧 Current → Superseded 与新 Current 创建在同一事务完成。旧视图内容不原地改写，不恢复 Superseded。技术设计合并前的快照与审计仍可按原名读取。恢复涉及已停用技能的任务前须建立有效后继路线，不直接重派旧节点或沿用旧批准。
 
 ```mermaid
 stateDiagram-v2
@@ -441,7 +443,7 @@ stateDiagram-v2
 | --- | --- | --- |
 | EVD | Valid → Expired 或 Revoked | dev-val 核对候选、环境、预期、原始定位与有效期；过期或撤销不用于通过门禁 |
 | DEFECT | Open、Triaged、Resolved、Closed、Superseded | dev-val 管理失败记录，按分类交接；修复与复测证据支撑解决/关闭，保留旧记录 |
-| VAL / DVAL | Planned → Passed / Failed / Blocked | 目标由 HLD/LLD 定义；非 Planned 结论由适用执行证据支持 |
+| VAL / DVAL | Planned → Passed / Failed / Blocked | 目标由 dev-dsn 定义，非 Planned 结论由适用执行证据支持 |
 | GATE | NotAssessed、Pass、Fail、Blocked、Expired | dev-val 按当前 VAL/DVAL 规则聚合；输入或规则变化形成新版本或后继 |
 | GATE 确认 | Suggested / Confirmed | Confirmed 需有权限责任方的完整确认记录，与 Pass/Fail 独立 |
 
@@ -488,7 +490,7 @@ flowchart TD
 ```
 
 1. 不因追踪链相邻就宣告全部失效；先判断语义与范围影响。
-2. 实现问题回 IMPL；业务、架构、机制、测试预期分别回 REQ、HLD、LLD、TEST。
+2. 实现问题回 dev-impl，业务语义回 dev-req，架构和实现机制回 dev-dsn，测试预期回 dev-test。
 3. 交接被拒绝时保留 Rejected，停止依赖分支并评估后继路线。
 4. 使用工作项接口收尾 WIT/Run，通用失效接口不能绕过认领、取消或运行关闭。
 5. 恢复时先核对工作区、Current LCV、产物版本、开放 HOF、WIT/Run 和宿主实际运行。

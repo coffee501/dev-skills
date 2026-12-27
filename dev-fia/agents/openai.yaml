@@ -1,7 +1,7 @@
 interface:
   display_name: "FIA 前端接口对接"
-  short_description: "将后端契约整理为场景化的前端接口对接指引文档与说明"
-  default_prompt: "Use $dev-fia to create a frontend integration document from backend contracts and OpenAPI."
+  short_description: "从契约或存量代码编写前端对接文档，核对实现并按影响增量更新"
+  default_prompt: "Use $dev-fia to draft frontend integration guidance from versioned contracts or existing code, or check an existing draft against an implementation candidate."
 policy:
   products:
   - chatgpt

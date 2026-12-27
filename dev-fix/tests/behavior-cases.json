@@ -147,5 +147,19 @@
     "check": "不能更新新候选结论",
     "guide": "references/report-contract.md",
     "anchor": "迟到的旧结果"
+  },
+  {
+    "id": "FIX-21",
+    "scenario": "架构边界或数据归属错误",
+    "expected": "dev-dsn",
+    "check": "重评架构决策",
+    "guide": "references/defect-classification.md"
+  },
+  {
+    "id": "FIX-22",
+    "scenario": "接口、状态或详细设计缺陷",
+    "expected": "dev-dsn",
+    "check": "局部设计缺陷无需先补概要设计",
+    "guide": "references/defect-classification.md"
   }
 ]

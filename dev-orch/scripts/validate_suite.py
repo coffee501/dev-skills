@@ -13,30 +13,31 @@ from pathlib import Path
 SUITE_ROOT = Path(__file__).resolve().parents[2]
 ORCH_ROOT = SUITE_ROOT / "dev-orch"
 EXPECTED_LIFECYCLE_SKILLS = {
-    "dev-ctx", "dev-fix", "dev-req", "dev-hld", "dev-lld", "dev-impl", "dev-cr",
+    "dev-ctx", "dev-fix", "dev-req", "dev-dsn", "dev-impl", "dev-cr",
     "dev-fia", "dev-test", "dev-val",
 }
 EXPECTED_SKILLS = EXPECTED_LIFECYCLE_SKILLS | {"dev-biz", "dev-spec"}
 CONTROL_SKILLS = {"dev-orch"}
 EXECUTION_SKILLS = {"dev-impl", "dev-val"}
 EXPLICIT_ONLY_SKILLS = EXECUTION_SKILLS | {"dev-ctx"}
-RETIRED_COMPONENTS = {"dev-lc", "dev-lifecycle", "dev-rel", "dev-ops"}
+RETIRED_COMPONENTS = {"dev-hld", "dev-lld", "dev-lc", "dev-lifecycle", "dev-rel", "dev-ops"}
 EXPECTED_ROUTE_STAGES = {"G0", "G1", "G2", "G3", "G4", "G5"}
 COMMON_FIELDS = {
     "protocol_version", "id", "type", "change", "version", "status", "owner",
     "sources", "applies_to", "risks", "evidence", "updated_at",
 }
 EXPECTED_CASES = {
-    "brownfield-feature-change", "low-risk-defect-fix", "high-risk-data-migration",
+    "local-design-decision", "brownfield-feature-change", "low-risk-defect-fix", "high-risk-data-migration",
     "test-automation-loop", "validation-failure-feedback-loop",
-    "handoff-rejection-and-rework", "standalone-skill-use", "frontend-interface-alignment",
+    "handoff-rejection-and-rework", "standalone-skill-use", "frontend-interface-alignment", "existing-contract-direct",
 }
 EXPECTED_ORCHESTRATION_CASES = {
     "single-stage-direct-route", "brownfield-end-to-end", "migration-development-readiness",
     "handoff-rejection-replan", "input-version-invalidation", "depth-limit-fallback",
     "external-state-unavailable", "promotion-boundary", "frontend-consumer-alignment",
     "codex-session-coordinate", "codex-native-unavailable", "missing-lifecycle-route", "business-understanding-direct",
-    "rule-specification-direct",
+    "rule-specification-direct", "design-architecture-only", "design-detail-only", "design-local-decision",
+    "existing-contract-direct",
 }
 
 
@@ -119,8 +120,13 @@ def validate_suite(root: Path = SUITE_ROOT) -> list[str]:
         "dev-spec/tests/test_release_mappings.py",
         "dev-ctx/tests/test_skill_contract.py",
         "dev-req/tests/test_skill_contract.py",
-        "dev-hld/tests/test_skill_contract.py",
-        "dev-lld/tests/test_skill_contract.py",
+        "dev-dsn/tests/test_skill_contract.py",
+        "dev-dsn/tests/test_design_evidence.py",
+        "dev-dsn/scripts/check_design.py",
+        ".agents/skills/dev-dsn/SKILL.md",
+        "dev-dsn/references/architecture.md",
+        "dev-dsn/references/architecture-outline.md",
+        "dev-dsn/references/outline.md",
         "dev-impl/scripts/validate_implementation_artifact.py",
         "dev-impl/tests/test_skill_contract.py",
         "dev-req/references/outline.md",
@@ -464,7 +470,7 @@ def validate_suite(root: Path = SUITE_ROOT) -> list[str]:
         for token in ("必要复杂度", "过度设计", "有效拆分", "过度拆分", "最低充分决策", "不得仅凭"):
             if token not in complexity_text:
                 errors.append(f"complexity governance contract missing {token}")
-        complexity_consumers = {"dev-orch", "dev-hld", "dev-lld", "dev-impl", "dev-cr", "dev-test"}
+        complexity_consumers = {"dev-orch", "dev-dsn", "dev-impl", "dev-cr", "dev-test"}
         for skill_name in sorted(complexity_consumers):
             skill_path = (root / "dev-orch" / "AGENT.md") if skill_name == "dev-orch" else (root / skill_name / "SKILL.md")
             skill_text = skill_path.read_text(encoding="utf-8")
@@ -643,6 +649,9 @@ def validate_suite(root: Path = SUITE_ROOT) -> list[str]:
         indexed = {case.get("id"): case for case in cases}
         for case_id, skill in (
             ("single-stage-direct-route", "dev-test"),
+            ("design-architecture-only", "dev-dsn"),
+            ("design-detail-only", "dev-dsn"),
+            ("existing-contract-direct", "dev-fia"),
             ("business-understanding-direct", "dev-biz"),
             ("rule-specification-direct", "dev-spec"),
         ):

@@ -13,8 +13,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 TEST_MODULES = (
-    "dev-cr", "dev-ctx", "dev-fia", "dev-fix", "dev-hld", "dev-impl",
-    "dev-lld", "dev-orch", "dev-req", "dev-spec", "dev-test", "dev-val",
+    "dev-cr", "dev-ctx", "dev-fia", "dev-fix", "dev-dsn", "dev-impl",
+    "dev-orch", "dev-req", "dev-spec", "dev-test", "dev-val",
 )
 
 

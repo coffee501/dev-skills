@@ -2,7 +2,7 @@
 
 面向跨业务领域后端服务与系统集成开发阶段的套件。`dev-orch` 智能体理解目标、选择并主动调用专业 Skill，管理阶段路线、进度和交接；专业 Skill 也可独立使用。套件止于验证门，不执行发布、生产迁移、流量操作或生产运维。
 
-当前插件版本由根目录 `VERSION` 定义，当前值为 `9.16.0`；正式产物协议最高版本为 `DEV-SUITE-8.1`。
+当前插件版本由根目录 `VERSION` 定义，当前值为 `9.17.0`；正式产物协议最高版本为 `DEV-SUITE-8.1`。
 
 ## 架构与规则入口
 
@@ -16,7 +16,7 @@
 | 路线、依赖、阶段门和执行任务如何分开 | [路线与执行投影契约](dev-orch/references/orchestration-interface.md)与[生命周期状态模型](dev-orch/references/lifecycle-state-model.md) |
 | 责任转移时传什么、谁接收 | [交接协议](dev-orch/references/handoff-contract.md) |
 | 输入变化后哪些结果需要复审 | [失效传播规则](dev-orch/references/invalidation-rules.md) |
-| 如何区分通用方法与项目业务规则 | [技能通用性原则](dev-orch/references/document-header.md#技能通用性原则) |
+| 如何区分通用方法与项目业务规则 | [技能通用性原则](dev-orch/references/document-header.md) |
 | 面向用户的文档如何取舍内容 | [清晰优先于去重，业务完整性优先于篇幅精简](dev-orch/references/document-header.md#文档写作核心原则) |
 | 专业产物的身份、版本和共同字段 | [产物协议](dev-orch/references/artifact-contract.md)与各专业 Skill 的增量规则 |
 | 宿主工具不同或状态服务不可用时如何执行 | [平台映射](dev-orch/references/platform-mapping.md)与[外置状态契约](dev-orch/references/external-state-contract.md) |
@@ -34,7 +34,7 @@
 - **存量业务梳理**可用 `$dev-biz <功能或业务域>` 或 `/dev-skills:dev-biz <功能或业务域>`，也可通过 `dev-orch` 直接选用。
 - **业务规则库**固定维护在目标项目根目录的 `.rules/`，入口为 `.rules/README.md`。默认随需求确认维护提案，验证通过后按授权自动合入。项目可在 AGENTS.md 声明“关闭规则库自动维护”。也可用 `$dev-spec <能力或规则编号>` 或 `/dev-skills:dev-spec <范围>` 查询版本、预览增量或按授权合入。
 
-`dev-*/agents/openai.yaml` 是专业 Skill 的 Codex 元数据；`.agents/skills/` 提供 `dev-orch`、`dev-biz`、`dev-spec` 的仓库内 Codex 入口；`.claude/skills/*` 是 Claude Code 薄适配器；
+`dev-*/agents/openai.yaml` 是专业 Skill 的 Codex 元数据；`.agents/skills/` 提供 `dev-orch`、`dev-biz`、`dev-spec`、`dev-fix`、`dev-dsn` 的仓库内 Codex 入口；`.claude/skills/*` 是 Claude Code 薄适配器；
 [Claude插件清单](.claude-plugin/plugin.json)负责可分发注册。适配层不复制核心流程，平台差异见
 [工具兼容规则](dev-orch/references/tool-compatibility.md)。
 
@@ -51,9 +51,8 @@ SQLite 状态库；项目中只写入用户已要求或已授权的最终文档�
 | `dev-ctx` | 理解存量实现与As-Is证据 | `CTX/CTXF/CTXP/CTXG` |
 | `dev-req` | 需求、规则和验收 | `REQ/RULE/AC` |
 | `dev-spec` | 查询及维护版本化业务规则库 | 规则索引、增量预览、规格和归档引用 |
-| `dev-hld` | 系统边界和概要设计 | `DEC/MOD/FLOW/VAL` |
-| `dev-lld` | 实现级详细设计 | `DET/DDEC/DATA/MIG/API/EVT/JOB/CFG/DVAL` |
-| `dev-fia` | 将后端契约转为前端场景化对接文档，不生成前端代码 | `FIA` |
+| [`dev-dsn`](dev-dsn/SKILL.md) | 技术设计，按需展开架构决策 | 按需 `DEC/MOD/FLOW/VAL`，实现级 `DET/DDEC/DATA/MIG/API/EVT/JOB/CFG/DVAL` |
+| `dev-fia` | 按契约编写前端对接文档，实现后核对更新，不生成前端代码 | `FIA` |
 | `dev-fix` | 缺陷复现、根因诊断、修复协调与回归跟踪 | [缺陷分析与修复报告](dev-fix/templates/fix-report.md) |
 | `dev-impl` | 代码、配置、迁移和自动化实现 | `IMP/BUILD`；可读实现进度或交付摘要 |
 | `dev-cr` | 独立实现审查、结论与整改复审 | `REV`；可读评审报告 |
@@ -69,15 +68,16 @@ SQLite 状态库；项目中只写入用户已要求或已授权的最终文档�
 
 ```mermaid
 flowchart TD
-    CTX["CTX：按需理解现状"] --> REQ["REQ：需求与验收"]
-    REQ --> HLD["HLD：概要设计"]
-    HLD --> LLD["LLD：详细设计"]
-    REQ --> TEST["TEST：从 REQ/RULE/AC 建立 TSC/TC 草案"]
-    LLD -.细化测试设计.-> TEST
-    LLD -->|产品设计| IMPL["IMPL：实现产品代码与适用的测试代码"]
+    CTX["CTX：按需理解现状"] --> REQ["REQ：G1 需求基线"]
+    REQ -->|并行启动| DSN["dev-dsn：技术设计，按需先做概要设计"]
+    REQ -->|并行启动| TEST["dev-test：从 REQ/RULE/AC 建立 TSC/TC 草案"]
+    DSN -->|有前端对接| API["适用接口契约明确、版本可引用"]
+    API -->|并行| FIA["dev-fia：对接文档初稿"]
+    API -->|实施输入与授权就绪| IMPL["dev-impl：实现产品代码与适用的测试代码"]
+    DSN -->|无需对接且已授权| IMPL
     TEST -->|自动化规格| IMPL
-    LLD --> FIA["FIA：有前端消费方时形成对接说明"]
-    FIA -.消费侧场景.-> TEST
+    FIA --> CHECK["dev-fia：按实际候选核对并更新同一份文档"]
+    IMPL -->|有对接的产品候选| CHECK
     IMPL --> BUILD["BUILD：本地检查"]
     BUILD --> CR["CR：独立实现审查"]
     TEST -->|可执行人工路径| VAL["VAL：执行测试并形成证据"]
@@ -85,11 +85,27 @@ flowchart TD
     VAL --> GATE["闭环 GATE"]
 ```
 
-`dev-test` 只负责测试设计；产品代码与测试代码统一由 `dev-impl` 实现，可按输入和文件边界并行推进，无需机械拆成两轮调用。`dev-val` 负责实际执行。进入正式验证前须同时具备当前候选、适用评审和人工或自动化执行路径。
+**G1 需求基线确认后，`dev-dsn` 与 `dev-test` 并行启动。** 前者判断设计深度，后者直接根据需求、规则和验收标准设计测试。接口契约、验证点或消费侧场景明确后，只补充受影响的用例。
 
-`dev-fia` 在适用的 `API/EVT` 或 OpenAPI 等机器契约稳定后，将其转为前端可消费的场景、字段、状态、错误、权限和版本协作说明；OpenAPI 是基础而非最终产物。测试设计从G1需求基线开始，在G2/G3吸收架构、契约、数据和验证点，并可与实现并行细化。需要自动化的 `Ready TC/AUT` 由 `dev-impl` 实现为 `IMP(kind=test-automation)`，产品实现与自动化实现均由 `dev-cr` 独立审查。完整实现或跨多个 `IMP` 的候选还应生成绑定当前 `IMP/BUILD`、候选身份和实际差异的人类可读实现交付摘要；该摘要只是只读投影，不新增权威产物或批准结论。进入G5前，每个必选用例必须具有可执行的人工路径，或具有已构建、已评审的自动化实现；最后由 `dev-val` 执行并以闭环 `GATE` 汇总执行、证据、缺陷、逐目标结果、未验证范围和剩余风险。完整验证报告来源于指定版本 `GATE`，未形成 `GATE` 的定向执行摘要来源于 `RUN/EVD/DEFECT`；两者都不形成新的权威产物。并非每个变更都需要所有阶段，跳过、人工执行或评审不适用时必须记录依据和剩余风险。
+`dev-impl` 负责产品代码与测试代码，可按输入和文件边界并行推进。`dev-val` 负责实际执行。进入正式验证前须同时具备当前候选、适用评审和人工或自动化执行路径。
+
+**涉及前端对接时，接口契约明确后 `dev-fia` 与已获授权的 `dev-impl` 并行。** `dev-fia` 先按版本化 `API/EVT` 或 OpenAPI 等机器契约编写场景、字段、状态、错误、权限及版本说明。实现完成后，它对照实际候选核对同一份文档，可与 `dev-cr` 并行。无差异保留原文并记录证据，已确认的差异按影响更新，未确认的契约偏差交回责任方。只需对接文档时可直接引用已有契约或可定位的代码证据，独立调用 `dev-fia`。
+
+需要自动化的 `Ready TC/AUT` 由 `dev-impl` 实现为 `IMP(kind=test-automation)`，产品实现与自动化实现均由 `dev-cr` 独立审查。完整实现或跨多个 `IMP` 的候选还应生成绑定当前 `IMP/BUILD`、候选身份和实际差异的人类可读实现交付摘要；该摘要只是只读投影，不新增权威产物或批准结论。进入G5前，每个必选用例必须具有可执行的人工路径，或具有已构建、已评审的自动化实现；最后由 `dev-val` 执行并以闭环 `GATE` 汇总执行、证据、缺陷、逐目标结果、未验证范围和剩余风险。完整验证报告来源于指定版本 `GATE`，未形成 `GATE` 的定向执行摘要来源于 `RUN/EVD/DEFECT`；两者都不形成新的权威产物。并非每个变更都需要所有阶段，跳过、人工执行或评审不适用时必须记录依据和剩余风险。
 
 发布、生产迁移、流量切换、生产恢复和事故治理属于套件外部责任。开发阶段仍应在需求、设计、实现和验证中明确兼容、迁移、可回退性、可观测性及外部交付条件，但不得把这些准备工作描述为已经发布或完成生产验证。
+
+## 技术设计
+
+使用 `$dev-dsn <需求>` 或 `/dev-skills:dev-dsn <需求>`。`dev-orch` 选择技能，由 `dev-dsn` 根据需求、代码和已有决策判断深度。可明确只做概要设计或只做详细设计。普通变更直接交付完整详细设计，局部决策可合册为《技术设计说明书》。复杂项目可按概要设计、公共约定和模块详细设计分册。每个实现单元都要有可定位的正文或有效版本引用，合册、跳过 G2 不缩减详细设计。参见[交付与回归](dev-dsn/references/delivery.md)。
+
+| 实际需求 | 正式路线中的设计阶段 |
+| --- | --- |
+| 在现有订单查询链路增加筛选条件 | 直接 G3，沿用已核实的职责与契约 |
+| 决定由哪个已有模块触发通知，其他边界不变 | 将局部决策写入 G3 |
+| 拆分服务并转移数据写入权，需共同确定一致性与恢复策略 | 先 G2 后 G3，两个节点均由 `dev-dsn` 负责 |
+
+未触发 G2 时不创建占位节点或通过记录。阶段门确认和独立评审仍按实际路线执行。
 
 ## 调用入口与运行模式
 
@@ -107,6 +123,8 @@ flowchart TD
 9.6.0 起，按[存量规则核对](dev-orch/references/rule-reconciliation.md)区分历史缺口和本次变化。完整交付的协调检查新增 reconciliation 摘要。多条开发增量需从已确认提案记录 RULEINC.rule_acceptance，旧增量缺失时创建新版本并重新绑定。开发规则合入需在 GATE 提供[逐条验收与证据关系](dev-spec/references/prepare-bundle.md)；在途旧门禁按原测试记录补证或重验，不能从规则条数推断覆盖。存量补录、普通测试和历史版本查询无需构造新门禁。
 
 开发变更按[业务规则影响判定](dev-orch/references/rule-impact.md)核对需求、实际差异与独立评审。规则维护受阻时可继续已授权的普通测试，分别报告验证和维护结果。只读、单阶段请求只返回当前范围的结论与缺口。
+
+9.17.0 将 `dev-hld` 和 `dev-lld` 合并为 `dev-dsn`。旧快照和审计保留原名，在途旧路线按[外置状态契约](dev-orch/references/external-state-contract.md)更新后再执行。
 
 9.16.0 撤销 9.8.0 至 9.12.0 的文档展示规则，需求、概要设计、详细设计和测试文档恢复 9.3.0 的章节结构。文档信息表、前置待确认事项、内部编号隐藏和交付格式检查脚本已移除，内部追踪记录仍按原契约维护。dev-fix、行为回放评测和编排探索限制保留。
 
@@ -137,9 +155,8 @@ python dev-orch/scripts/validate_suite.py
 python -m unittest discover -s dev-cr/tests -p "test_*.py" -v
 python -m unittest discover -s dev-ctx/tests -p "test_*.py" -v
 python -m unittest discover -s dev-fia/tests -p "test_*.py" -v
-python -m unittest discover -s dev-hld/tests -p "test_*.py" -v
+python -m unittest discover -s dev-dsn/tests -p "test_*.py" -v
 python -m unittest discover -s dev-impl/tests -p "test_*.py" -v
-python -m unittest discover -s dev-lld/tests -p "test_*.py" -v
 python -m unittest discover -s dev-orch/tests -p "test_*.py" -v
 python -m unittest discover -s dev-spec/tests -p "test_*.py" -v
 python -m unittest discover -s dev-req/tests -p "test_*.py" -v

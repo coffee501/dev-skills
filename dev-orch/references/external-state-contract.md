@@ -58,7 +58,17 @@ devstate://workspace/{workspace_id}/change/{change_id}/{object_type}/{object_id}
 
 正式写入的控制对象在 `payload.protocol_version` 中声明协议版本。状态服务在写入 8.1 CHG 时拒绝 LCV 专属字段，在写入带路线的 8.x LCV 时检查节点结构、依赖图及 G3/G4/G5 约束；设计探针只允许 8.1。带阶段字段的路线缺少协议版本时拒绝写入。存量简化载荷仍可按原边界读取。完整信封和专业内容校验由对应校验器与 Skill 负责，责任方确认不由状态服务推断。
 
-8.x 正式路线的专业节点限定为 `dev-ctx/dev-req/dev-hld/dev-lld/dev-fia/dev-impl/dev-cr/dev-test/dev-val`，阶段限定为 `G0` 至 `G5`。`dev-orch` 是控制入口，`dev-biz` 和 `dev-spec` 在正式路线外执行。状态服务的新写入即使采用旧协议或简化载荷，也拒绝显式引用路线范围外的 Skill 或阶段。Python 校验器仍按 7.x 解释历史记录；历史快照和审计保持可读，不因读取自动迁移或获得当前执行资格。
+8.x 正式路线的专业节点限定为 `dev-ctx/dev-fix/dev-req/dev-dsn/dev-fia/dev-impl/dev-cr/dev-test/dev-val`，阶段限定为 `G0` 至 `G5`。正式诊断 `dev-fix` 位于 G0。`dev-orch` 是控制入口，`dev-biz` 和 `dev-spec` 在正式路线外执行。
+
+G3 分册从 `dependencies` 读取适用的直接设计上游。每个独立模块用稳定且不同的 `node_id`。例如 G2 声明 `expected_outputs: ["DEC","MOD-order"]`，完成时提供 `outputs: ["DEC-core@v2","MOD-order@v1"]`，每个依赖它的 G3 在 `input_versions` 精确引用这两个版本。公共约定可用上游 G3 的 `DATA/API` 引用。按实际共享范围拆分节点，避免无关模块互相等待。
+
+状态服务在认领、绑定运行和成功收尾时，按工作区、变更、节点取最近一次成功快照，核对依赖指纹和逐级设计输入。G2、G3 标记完成时，路线声明的设计类型或具体编号必须有对应输出，少交或同号多版返回 `INVALID_ARGUMENT`。每个输出的设计编号只能带一个正整数版本。若已登记制品，还要符合当前类型、版本和有效性。缺少、混用或过期返回 `STALE_INPUT`，可按阻塞或取消收尾。无类型声明且无版本输出的历史节点只校验完成和路线范围。`Completed` 不能代替正文评审或 G2/G3 确认。未声明设计依赖的直接 G3 独立执行。
+
+新写技术设计节点只用 `dev-dsn`，必须显式指定 `G2` 或 `G3`。两者可各自独立出现，是否先做 G2 按[设计深度与路线](orchestration-interface.md#技术设计深度与路线)决定。写入 8.x 正式路线时，拒绝适用的 G1 `dev-test` 与 `dev-dsn` 之间任一方向的直接或间接依赖。后续测试细化可以依赖技术契约。状态服务不推断设计深度。新写路线、工作项、控制对象责任方和交接端点不得使用[原设计技能名](artifact-contract.md#skill-缩写)，旧协议或简化载荷也不能绕过当前能力范围。
+
+8.x 正式路线中的 `dev-fia` 只用 G3 初稿或 G4 核对。适用的初稿与产品实施同时存在时，拒绝缺少核对、核对输入不全或对应出稿与实施串行的路线。具体关联规则见[前端对接与实现](orchestration-interface.md#前端对接与实现)。
+
+Python 校验器仍按 7.x 解释历史记录。旧快照与审计按原身份可读，读取不触发迁移，也不赋予执行资格。需要继续时由 `dev-orch` 保留旧引用，依据当前设计判断建立后继路线，并核对受影响的工作项与依赖闭包。
 
 ## WIT 工作项
 
@@ -94,6 +104,14 @@ devstate://workspace/{workspace_id}/change/{change_id}/{object_type}/{object_id}
 `agent_run_bind` 从读取 WIT、核对状态、认领版本、Agent、输入及当前路线，到首次登记 Agent Run，均处于同一写事务内，与任务完成串行化。绑定先提交时，后续对应认领的任务完成必须关闭该运行；任务完成先提交时，后续绑定必须拒绝，不得留下终态 WIT 对应的 `Running` 运行记录。
 
 `work_cancel` 由协调方取消 `Prepared/Blocked` 工作项，必须提供 `expected_version`、`actor/source` 和非空 `reason`。该操作不要求当前路线仍有效，也不要求未认领任务具备 Agent 身份；只将状态改为 `Cancelled`，记录取消责任人、时间和原因，保留输入版本、路线绑定、尝试次数、已有结果与证据。版本冲突或存在关联的 `Running` Agent Run 时拒绝取消，整个操作不产生部分写入。`Running` 任务仍需先停止实际执行，再由原 `work_complete` 按认领身份、输入指纹和版本完成 `Cancelled` 收尾；`work_cancel` 不代替该路径，也不得改写 `Completed/Failed/Cancelled` 的最终结果。失效接口继续禁止直接改变 WIT 或 Agent Run。
+
+### FIA 核对工作项
+
+正式路线的初稿和对应产品实现分别在 `outputs` 返回版本引用，如 `FIA-orders@v1` 和 `IMP-orders@v2`。核对工作项的 `input_versions` 引用适用契约、当前 FIA 和对应 IMP，另附实际差异和构建定位信息。契约身份、消费范围及差异语义由 `dev-fia` 核实。
+
+`work_claim`、`agent_run_bind` 和成功 `work_complete` 按工作区、变更和节点依赖闭包指纹核实最近完成的输入。FIA 取初稿和同一核对节点最近一次成功输出中较新的记录。各产品节点均须完成，任一必需版本缺失或已过期时返回 `STALE_INPUT`。新候选须使用新版本引用，重新派发核对。旧核对记录仍可追溯。
+
+成功完成时 `outputs` 返回同一 FIA 的一个版本，`evidence` 至少给出一条非空核对证据引用。无变化复用当前版本，有确认变化时更新为后继版本。未确认的漂移按影响标 `NeedsReview` 并以 `Blocked` 保留阻塞原因和证据。服务不代替专业确认，也不自动提升基线或验收状态。
 
 ## 专业产物登记与历史读取
 

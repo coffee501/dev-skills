@@ -13,7 +13,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOLS = {"DEV-SUITE-7.0", "DEV-SUITE-7.1", "DEV-SUITE-8.0", "DEV-SUITE-8.1"}
 ROUTE_SKILLS = {
-    "dev-ctx", "dev-fix", "dev-req", "dev-hld", "dev-lld", "dev-fia", "dev-impl", "dev-cr", "dev-test", "dev-val",
+    "dev-ctx", "dev-fix", "dev-req", "dev-dsn", "dev-fia", "dev-impl", "dev-cr", "dev-test", "dev-val",
 }
 ROUTE_STAGES = {"G0", "G1", "G2", "G3", "G4", "G5"}
 DVAL_REF = re.compile(r"DVAL-[A-Za-z0-9._:-]+@v[1-9][0-9]*")
@@ -66,6 +66,56 @@ def _non_empty(value: Any) -> bool:
     return isinstance(value, (str, list, dict)) and bool(value)
 
 
+def _route_capability_errors(index: int, skill: Any, stage: Any, *, summary: bool = False) -> list[str]:
+    errors = []
+    if not isinstance(skill, str) or skill not in ROUTE_SKILLS:
+        errors.append(f"route[{index}].skill must be a current professional Skill: {', '.join(sorted(ROUTE_SKILLS))}")
+    if skill == "dev-dsn" and stage not in ("G2", "G3"):
+        errors.append(f"route[{index}].stage must be G2 or G3 for dev-dsn")
+    elif summary and stage is None:
+        return errors
+    elif skill == "dev-fia" and stage not in ("G3", "G4"):
+        errors.append(f"route[{index}].stage must be G3 or G4 for dev-fia")
+    elif not isinstance(stage, str) or stage not in ROUTE_STAGES:
+        errors.append(f"route[{index}].stage must be a development stage G0-G5")
+    elif skill == "dev-fix" and stage != "G0":
+        errors.append(f"route[{index}].stage must be G0 for dev-fix")
+    return errors
+
+
+def _product_implementation(node: dict) -> bool:
+    if node.get("skill") != "dev-impl" or node.get("stage") != "G4":
+        return False
+    outputs = node.get("expected_outputs")
+    if not isinstance(outputs, list):
+        return False
+    implementations = [item for item in outputs if isinstance(item, str) and item.startswith("IMP")]
+    return not implementations or any(item != "IMP(kind=test-automation)" for item in implementations)
+
+
+def _fia_route_errors(details, dependencies, ancestors) -> list[str]:
+    active = {key: node for key, node in details.items() if node.get("applicability") == "Applicable"}
+    drafts = {key for key, node in active.items() if node.get("skill") == "dev-fia" and node.get("stage") == "G3"}
+    products = {key for key, node in active.items() if _product_implementation(node)}
+    covered = set()
+    errors = []
+    for key, node in active.items():
+        if node.get("skill") != "dev-fia" or node.get("stage") != "G4":
+            continue
+        inputs = set(dependencies.get(key, []))
+        paired_drafts, paired_products = drafts & inputs, products & inputs
+        if len(paired_drafts) != 1 or not paired_products:
+            errors.append(f"G4 dev-fia {key} requires one G3 dev-fia and its G4 dev-impl inputs")
+            continue
+        draft = next(iter(paired_drafts))
+        covered.add(draft)
+        if paired_products & ancestors(draft) or any(draft in ancestors(impl) for impl in paired_products):
+            errors.append(f"G3 dev-fia {draft} and its dev-impl inputs must be independent")
+    if products and drafts - covered:
+        errors.append("missing G4 dev-fia reconciliation for " + ", ".join(sorted(drafts - covered)))
+    return errors
+
+
 def validate_artifact(document: Any) -> list[str]:
     if not isinstance(document, dict):
         return ["artifact must be a JSON object"]
@@ -95,6 +145,11 @@ def validate_artifact(document: Any) -> list[str]:
     for field in ("change", "owner"):
         if not isinstance(document.get(field), str) or not document[field]:
             errors.append(f"{field} must be a non-empty string")
+    if document.get("protocol_version") in {"DEV-SUITE-8.0", "DEV-SUITE-8.1"}:
+        for field in ("owner", "next_responsibility", "from", "to"):
+            value = document.get(field)
+            if isinstance(value, str) and value.strip() in {"dev-hld", "dev-lld"}:
+                errors.append(f"{field} references a retired design Skill. Use dev-dsn.")
     for field in ("sources", "applies_to", "risks", "evidence"):
         if field in document and document[field] is None:
             errors.append(f"{field} must not be null")
@@ -106,6 +161,14 @@ def validate_artifact(document: Any) -> list[str]:
             redundant = sorted({"route", "gates", "lifecycle_route_ref"} & document.keys())
             if redundant:
                 errors.append("8.1 lifecycle-change contains LCV-owned fields: " + ", ".join(redundant))
+        elif document.get("protocol_version") == "DEV-SUITE-8.0":
+            # Legacy CHG summaries can mix plain stage labels with explicit route nodes.
+            route = document.get("route")
+            for index, node in enumerate(route if isinstance(route, list) else [route]):
+                skill = node.get("skill") if isinstance(node, dict) else node
+                if isinstance(skill, str) and skill.strip().startswith("dev-"):
+                    stage = node.get("stage") if isinstance(node, dict) else None
+                    errors.extend(_route_capability_errors(index, skill, stage, summary=True))
         if document.get("status") == "Completed":
             completion = document.get("completion")
             if not isinstance(completion, dict) or not completion.get("confirmed_by") or not _timestamp(completion.get("confirmed_at")):
@@ -169,13 +232,8 @@ def validate_artifact(document: Any) -> list[str]:
                     if missing_route_fields:
                         errors.append(f"route[{index}] missing fields: {', '.join(missing_route_fields)}")
                     skill = node.get("skill")
-                    if not isinstance(skill, str) or skill not in ROUTE_SKILLS:
-                        errors.append(f"route[{index}].skill must be a current professional Skill: {', '.join(sorted(ROUTE_SKILLS))}")
                     stage = node.get("stage")
-                    if not isinstance(stage, str) or stage not in ROUTE_STAGES:
-                        errors.append(f"route[{index}].stage must be a development stage G0-G5")
-                    if skill == "dev-fix" and stage != "G0":
-                        errors.append(f"route[{index}].stage must be G0 for dev-fix")
+                    errors.extend(_route_capability_errors(index, skill, stage))
                     route_kind = node.get("route_kind")
                     if "route_kind" in node and document.get("protocol_version") != "DEV-SUITE-8.1":
                         errors.append(f"route[{index}].route_kind requires 8.1")
@@ -290,6 +348,22 @@ def validate_artifact(document: Any) -> list[str]:
                         pending.extend(route_nodes.get(dependency, []))
                     return found
 
+                # Only the G1 draft is independent. Later test work can consume design contracts.
+                design_branches = {
+                    node_id: node["skill"] for node_id, node in route_details.items()
+                    if node.get("applicability") == "Applicable" and (
+                        node.get("skill") == "dev-dsn"
+                        or (node.get("skill") == "dev-test" and node.get("stage") == "G1")
+                    )
+                }
+                for node_id, skill in design_branches.items():
+                    for dependency in ancestors(node_id) & design_branches.keys():
+                        if design_branches[dependency] != skill:
+                            errors.append(
+                                f"G1 dev-test and dev-dsn must be independent: {node_id} depends on {dependency}"
+                            )
+
+                errors.extend(_fia_route_errors(route_details, route_nodes, ancestors))
                 applicable_impls = {
                     node_id for node_id, node in route_details.items()
                     if node.get("skill") == "dev-impl" and node.get("applicability") == "Applicable"

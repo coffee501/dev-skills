@@ -40,6 +40,12 @@
 
 版本是否不可变、指纹是否与实际契约相符仍由契约责任方核对，结构校验不认证外部内容。
 
+## 复用现有来源与证据
+
+生成与核对模式只决定工作方式。独立起草时用 `sources` 和 `evidence` 定位已有契约或代码。只有代码且契约未知时，可在 `Draft` 中保留空的 `contract_refs`、`contract_identity` 和 `operations`，在场景及缺口中说明可观察行为，不伪造契约引用。
+
+实现核对沿用 FIA 的 `id/version`、`contract_refs/contract_identity`、`sources/evidence` 和 `applies_to` 追溯对应契约、候选版本、实际差异与消费范围。无变化时将核对证据关联到原版，保留原文和历史快照。实质变化沿用同一 FIA 编号形成新版本，按影响记录 `semantic_gaps`、`compatibility` 和 `readiness`。不要求旧产物补填候选信息，不从旧状态推断已核对。
+
 ## 状态与确认
 
 - `Draft`：允许存在不完整字段和未决语义，但身份与来源仍需可追踪。

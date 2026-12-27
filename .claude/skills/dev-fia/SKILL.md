@@ -1,6 +1,6 @@
 ---
 name: dev-fia
-description: 将后端契约转化为场景化的前端接口对接指引。
+description: 根据接口、事件契约或存量代码独立编写前端对接文档，核对实现候选并按影响增量更新。
 disable-model-invocation: false
 ---
 

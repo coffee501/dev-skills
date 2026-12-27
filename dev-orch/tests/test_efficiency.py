@@ -44,7 +44,7 @@ class EfficiencyTests(unittest.TestCase):
 
     def test_entry_budget(self):
         paths = list(ROOT.glob("dev-*/SKILL.md")) + [ROOT / "dev-orch/AGENT.md"]
-        self.assertEqual(len(paths), 13)
+        self.assertEqual(len(paths), 12)
         self.assertLessEqual(sum(len(read(p)) for p in paths), 40500)
 
     def test_handoff_and_reuse_limits(self):
@@ -64,7 +64,7 @@ class EfficiencyTests(unittest.TestCase):
     def test_professional_details_remain_reachable(self):
         for skill, ref in (("impl", "design-probe"), ("val", "validation-workflow"),
                            ("spec", "merge-workflow"), ("test", "delivery"),
-                           ("hld", "delivery"), ("lld", "delivery"), ("fia", "delivery")):
+                           ("dsn", "architecture-delivery"), ("dsn", "delivery"), ("fia", "delivery")):
             with self.subTest(skill=skill):
                 path = f"references/{ref}.md"
                 self.assertIn(f"({path})", read(f"dev-{skill}/SKILL.md"))

@@ -28,10 +28,37 @@ class DevTestContractTests(unittest.TestCase):
         for term in ('缺陷', '边界值', '测试数据', '预期结果'):
             self.assertIn(term, workflow)
 
+    def test_fia_supplements_scenarios_without_blocking_g1(self) -> None:
+        skill = (TEST_ROOT / "SKILL.md").read_text(encoding="utf-8")
+        self.assertRegex(skill, r"G1.*dev-dsn.*并行.*不等 G2 或 G3")
+        self.assertRegex(skill, r"适用版本的 `FIA` 可补充前端或交互消费场景.*不能替代需求、机器契约")
+
     def test_skill_links_output_contract_and_validator(self) -> None:
         skill = (TEST_ROOT / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn("references/output-contracts.md", skill)
         self.assertIn("scripts/validate_test_artifact.py", skill)
+
+    def test_regression_trace_allows_detail_without_architecture(self) -> None:
+        references = TEST_ROOT / "references"
+        delivery = (references / "delivery.md").read_text(encoding="utf-8")
+        regression = (references / "compatibility-regression.md").read_text(encoding="utf-8")
+        self.assertIn("dev-dsn", delivery)
+        self.assertIn("G1 → G3", delivery)
+        self.assertIn("G1 → G2 → G3", delivery)
+        self.assertIn("局部决策", delivery)
+        self.assertIn("REQ-CHG → DET/DDEC", regression)
+        self.assertIn("DEC/MOD/FLOW", regression)
+        self.assertIn("局部决策", regression)
+
+    def test_incremental_design_limits_rework_to_dependent_cases(self) -> None:
+        refs = TEST_ROOT / "references"
+        delivery = (refs / "delivery.md").read_text("utf8")
+        self.assertRegex(delivery, r"按模块.*概要设计.*详细设计.*版本.*模块约束.*DET.*正文")
+        self.assertRegex(delivery, r"版本不一致.*缺口.*只影响.*依赖.*用例")
+        regression = (refs / "compatibility-regression.md").read_text("utf8")
+        self.assertRegex(regression, r"增量.*共享契约.*跨模块.*保持项.*复用")
+        self.assertRegex(regression, r"仅.*受影响.*用例.*草案")
+        self.assertNotIn("以下任一情况保持测试设计草案", regression)
 
     def test_all_owned_test_artifact_types_are_validated(self) -> None:
         expected = {

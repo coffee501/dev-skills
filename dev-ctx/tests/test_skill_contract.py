@@ -31,6 +31,17 @@ class DevCtxContractTests(unittest.TestCase):
                 for term in terms:
                     self.assertIn(term, paragraph)
 
+    def test_module_views_reuse_facts_and_track_dependent_consumers(self) -> None:
+        views = (ROOT / "references/consumer-views.md").read_text("utf8")
+        self.assertRegex(views, r"按模块.*提供方.*消费方.*契约.*版本.*证据")
+        self.assertRegex(views, r"增量.*复用.*CTXF/CTXP.*原号.*CTXG.*依赖")
+        self.assertRegex(views, r"概要设计.*详细设计.*不能替代.*实现证据")
+
+    def test_fia_view_distinguishes_existing_behavior_from_contract_authority(self) -> None:
+        views = (ROOT / "references/consumer-views.md").read_text(encoding="utf-8")
+        row = next((line for line in views.splitlines() if "| `dev-fia`" in line), "")
+        self.assertRegex(row, r"存量契约或代码.*版本.*证据.*\|.*目标契约")
+
     def test_context_artifact_family_and_eligibility_are_defined(self) -> None:
         package = (ROOT / "references" / "context-package.md").read_text(encoding="utf-8")
         artifacts = (ROOT / "references" / "context-artifacts.md").read_text(encoding="utf-8")

@@ -21,12 +21,21 @@ function fixture() {
 
 let routeCounter = 0;
 
-function prepareRoute(fx, skill, nodeId = `${skill}-node`) {
+function routeNode(id, stage, skill, dependencies = [], extra = {}) {
+  return {
+    node_id: id, stage, skill, applicability: "Applicable", dependencies,
+    entry_conditions: [], expected_outputs: [], stop_conditions: [], ...extra,
+  };
+}
+
+function prepareRoute(fx, skill, nodeId = `${skill}-node`, stage) {
   routeCounter += 1;
   const lifecycleId = `LCV-WIT-${routeCounter}`;
   const lcv = fx.store.lifecyclePut({
     ...fx.common, lifecycle_id: lifecycleId, expected_version: 0, status: "Current",
-    payload: { route: [{ node_id: nodeId, skill, dependencies: [] }] },
+    payload: stage === undefined
+      ? { route: [{ node_id: nodeId, skill, dependencies: [] }] }
+      : { protocol_version: "DEV-SUITE-8.1", route: [routeNode(nodeId, stage, skill)] },
   });
   return { lifecycle_route_ref: `${lifecycleId}@v${lcv.version}`, route_version: lcv.version, node_id: nodeId };
 }
@@ -302,27 +311,23 @@ test("8.1 lifecycle write rejects invalid route topology before persistence", ()
       (error) => error instanceof DevStateError && error.code === "INVALID_ROUTE",
     );
     assert.equal(fx.store.lifecycleGet(fx.common), null);
-    const node = (id, stage, skill, dependencies, extra = {}) => ({
-      node_id: id, stage, skill, applicability: "Applicable", dependencies,
-      entry_conditions: [], expected_outputs: [], stop_conditions: [], ...extra,
-    });
     assert.throws(
       () => fx.store.lifecyclePut({
-        ...base, payload: { route: [node("requirements", "G1", "dev-req", [])] },
+        ...base, payload: { route: [routeNode("requirements", "G1", "dev-req")] },
       }),
       (error) => error instanceof DevStateError && error.code === "INVALID_ROUTE",
     );
     assert.throws(
       () => fx.store.lifecyclePut({
         ...base, payload: { protocol_version: "DEV-SUITE-8.1",
-          route: [node("build", "G4", "dev-impl", [])] },
+          route: [routeNode("build", "G4", "dev-impl")] },
       }),
       (error) => error instanceof DevStateError && error.code === "INVALID_ROUTE",
     );
     assert.throws(
       () => fx.store.lifecyclePut({
         ...base, payload: { protocol_version: "DEV-SUITE-8.1",
-          route: [node("probe", "G3", "dev-impl", [], {
+          route: [routeNode("probe", "G3", "dev-impl", [], {
             route_kind: "design-probe", design_refs: ["DVAL-001@v1"],
             expected_outputs: ["probe-evidence"],
           })] },
@@ -330,11 +335,11 @@ test("8.1 lifecycle write rejects invalid route topology before persistence", ()
       (error) => error instanceof DevStateError && error.code === "INVALID_ROUTE",
     );
     const route = [
-      node("probe", "G3", "dev-impl", [], {
+      routeNode("probe", "G3", "dev-impl", [], {
         route_kind: "design-probe", design_refs: ["DVAL-001@v1", "DEC-X"],
         expected_outputs: ["probe-evidence"],
       }),
-      node("validate", "G3", "dev-val", ["probe"], {
+      routeNode("validate", "G3", "dev-val", ["probe"], {
         route_kind: "design-validation", design_refs: ["DVAL-001@v2", "DEC-X"],
         expected_outputs: ["EVD", "RUN"],
       }),
@@ -362,13 +367,385 @@ test("8.1 CHG write rejects LCV-owned route fields", () => {
   } finally { fx.close(); }
 });
 
+test("older CHG summaries preserve stage labels but cannot introduce an invalid design node", () => {
+  const fx = fixture();
+  try {
+    const protocol_version = "DEV-SUITE-8.0";
+    const { change } = fx.store.changeGetOrCreate({
+      ...fx.common, payload: { protocol_version, route: ["G3"] },
+    });
+    for (const node of ["dev-dsn", { skill: "dev-dsn", stage: "G4" }, { skill: "dev-lld", stage: "G3" }]) {
+      assert.throws(() => fx.store.changePut({
+        ...fx.common, status: "Active", expected_version: change.version,
+        payload: { protocol_version, route: [node] },
+      }), { code: "INVALID_ARGUMENT" });
+    }
+    assert.deepEqual(fx.store.changeGet(fx.common), change);
+    assert.equal(fx.store.auditList(fx.common).length, 1);
+  } finally { fx.close(); }
+});
+
+test("dev-dsn can execute G2 or G3 alone, or both as distinct work items", () => {
+  const fx = fixture();
+  try {
+    for (const protocol_version of ["DEV-SUITE-8.0", "DEV-SUITE-8.1"]) {
+      for (const stages of [["G2"], ["G3"], ["G2", "G3"]]) {
+        const common = { ...fx.common, change_id: `CHG-${protocol_version}-${stages.join("-")}` };
+        const route = stages.map((stage, index) => routeNode(stage, stage, "dev-dsn", stages.slice(0, index)));
+        const lcv = fx.store.lifecyclePut({
+          ...common, lifecycle_id: "LCV-DESIGN", expected_version: 0, status: "Current",
+          payload: { protocol_version, route },
+        });
+        assert.deepEqual(lcv.payload.route, route);
+        for (const node_id of stages) {
+          const work = { ...common, work_item_id: `WIT-${node_id}`, agent_id: "designer" };
+          const prepared = fx.store.workPrepare({
+            ...work, skill: "dev-dsn", lifecycle_route_ref: lcv.state_uri, route_version: lcv.version,
+            node_id, expected_version: 0,
+          });
+          const running = fx.store.workClaim({ ...work, expected_version: prepared.version });
+          const completed = fx.store.workComplete({
+            ...work, input_fingerprint: running.payload.input_fingerprint,
+            status: "Completed", expected_version: running.version,
+          });
+          assert.equal(completed.payload.node_id, node_id);
+          assert.equal(completed.status, "Completed");
+        }
+      }
+    }
+  } finally { fx.close(); }
+});
+
+function designReplay(fx, route, common = fx.common, protocol_version = "DEV-SUITE-8.1") {
+  const previous = fx.store.lifecycleGet(common);
+  const lcv = fx.store.lifecyclePut({
+    ...common, lifecycle_id: previous ? previous.object_id + "-next" : "LCV-DESIGN",
+    supersedes_lifecycle_id: previous?.object_id, supersedes_expected_version: previous?.version,
+    expected_version: 0, status: "Current", payload: { protocol_version, route },
+  });
+  return (node_id, input_versions = [], id = node_id) => {
+    const work = { ...common, work_item_id: "WIT-" + id, agent_id: node_id };
+    const prepared = fx.store.workPrepare({
+      ...work, skill: route.find((node) => node.node_id === node_id).skill,
+      lifecycle_route_ref: lcv.state_uri, route_version: lcv.version, node_id, input_versions, expected_version: 0,
+    });
+    return () => {
+      const running = fx.store.workClaim({ ...work, expected_version: prepared.version });
+      const claim = { ...work, input_fingerprint: running.payload.input_fingerprint };
+      return {
+        bind: () => fx.store.agentRunBind({ ...claim, claim_version: running.version, expected_version: 0 }),
+        finish: (outputs, status = "Completed") =>
+          fx.store.workComplete({ ...claim, expected_version: running.version, outputs, status }),
+      };
+    };
+  };
+}
+
+test("dev-dsn binds each G3 module to G2 and joins only the declared completed modules", () => {
+  const fx = fixture();
+  try {
+    const route = [
+      routeNode("requirements", "G1", "dev-req"),
+      routeNode("tests", "G1", "dev-test", ["requirements"]),
+      routeNode("arch", "G2", "dev-dsn", ["requirements"], { expected_outputs: ["DEC", "MOD"] }),
+      routeNode("orders", "G3", "dev-dsn", ["arch"], { expected_outputs: ["DET-orders", "API"] }),
+      routeNode("billing", "G3", "dev-dsn", ["arch"], { expected_outputs: ["DET-billing"] }),
+      routeNode("summary", "G3", "dev-dsn", ["orders", "billing"]),
+      routeNode("independent", "G3", "dev-dsn", ["requirements"]),
+    ];
+    for (const protocol of ["DEV-SUITE-8.0", "DEV-SUITE-8.1"]) {
+      const common = { ...fx.common, change_id: "CHG-" + protocol };
+      const prepare = designReplay(fx, route, common, protocol);
+      const base = ["DEC-core@v2", "MOD-orders@v1"];
+      const orders = prepare("orders", ["AC-1@v1", ...base]);
+      const arch = prepare("arch")();
+      const tests = prepare("tests")();
+      assert.throws(orders, { code: "STALE_INPUT" });
+      prepare("independent")().finish(["DET-other@v1"]);
+      arch.finish([...base, "notes.md"]);
+      for (const [index, refs] of [
+        [], [base[0]], ["DEC-core", base[1]], ["DEC-core@v1", base[1]], [...base, "DEC-core@v1"],
+      ].entries()) {
+        assert.throws(prepare("orders", refs, "wrong-" + index), { code: "STALE_INPUT" });
+      }
+      const first = orders();
+      const second = prepare("billing", base)();
+      const refs = ["DET-orders@v1", "API-list@v3", "DET-billing@v1"];
+      const summary = prepare("summary", refs);
+      first.finish(refs.slice(0, 2));
+      assert.throws(summary, { code: "STALE_INPUT" });
+      assert.equal(fx.store.workGet({ ...common, work_item_id: "WIT-billing" }).status, "Running");
+      second.finish(refs.slice(2));
+      assert.throws(prepare("summary", [refs[0], refs[2]], "no-api"), { code: "STALE_INPUT" });
+      assert.equal(summary().finish(["DET-all@v1"]).status, "Completed");
+      assert.equal(tests.finish(["TC-1@v1"]).status, "Completed");
+    }
+  } finally { fx.close(); }
+});
+
+test("dev-dsn rechecks latest versions on claim, run binding and success including upstream G3 inputs", () => {
+  const fx = fixture();
+  try {
+    const prepare = designReplay(fx, [
+      routeNode("arch", "G2", "dev-dsn", [], { expected_outputs: ["DEC"] }),
+      routeNode("module", "G3", "dev-dsn", ["arch"], { expected_outputs: ["DET"] }),
+      routeNode("consumer", "G3", "dev-dsn", ["module"]),
+    ]);
+    const original = ["DEC-core@v1"];
+    const updated = ["DEC-core@v2"];
+    const detail = ["DET-module@v1"];
+    prepare("arch")().finish(original);
+    prepare("module", original)().finish(detail);
+    const pending = prepare("module", original, "pending");
+    const active = prepare("consumer", detail)();
+    active.bind();
+    prepare("arch", [], "revision")().finish(updated);
+    const before = fx.store.auditList(fx.common);
+    assert.throws(pending, { code: "STALE_INPUT" });
+    assert.throws(active.bind, { code: "STALE_INPUT" });
+    assert.throws(() => active.finish(["DET-final@v1"]), { code: "STALE_INPUT" });
+    assert.deepEqual(fx.store.auditList(fx.common), before);
+    assert.equal(active.finish([], "Blocked").status, "Blocked");
+    assert.equal(fx.store.agentRunList(fx.common)[0].status, "Blocked");
+    assert.throws(prepare("consumer", [...updated, ...detail], "stale"), { code: "STALE_INPUT" });
+    prepare("module", updated, "rework")().finish(["DET-module@v2"]);
+    assert.throws(prepare("consumer", detail, "old"), { code: "STALE_INPUT" });
+    const fresh = prepare("consumer", ["DET-module@v2"], "fresh")();
+    assert.equal(fresh.finish(["DET-final@v2"]).status, "Completed");
+  } finally { fx.close(); }
+});
+
+test("dev-dsn rejects incomplete source records and invalidated or superseded registered versions", () => {
+  const fx = fixture();
+  try {
+    const prepare = designReplay(fx, [
+      routeNode("arch", "G2", "dev-dsn", [], { expected_outputs: ["DEC", "MOD-orders"] }),
+      routeNode("skip", "G2", "dev-dsn", [], { applicability: "NotApplicable", applicability_reason: "out of scope" }),
+      routeNode("orders", "G3", "dev-dsn", ["arch", "skip"]),
+    ]);
+    const refs = ["DEC-core@v1", "MOD-orders@v1"];
+    const claim = prepare("orders", refs);
+    for (const [index, outputs] of [
+      [], ["REQ-1@v1"], [refs[0]], [refs[0], "MOD-other@v1"], [refs[0], "MOD-orders@v0"],
+    ].entries()) {
+      const bad = prepare("arch", [], "bad-" + index)();
+      assert.throws(() => bad.finish(outputs), { code: "INVALID_ARGUMENT" });
+      assert.equal(bad.finish([], "Blocked").status, "Blocked");
+      assert.throws(claim, { code: "STALE_INPUT" });
+    }
+    const artifact = { ...fx.common, artifact_id: "DEC-core", artifact_type: "DEC", status: "Accepted" };
+    fx.store.artifactPut({ ...artifact, expected_version: 0 });
+    prepare("arch")().finish(refs);
+    const active = claim();
+    fx.store.artifactPut({ ...artifact, expected_version: 1 });
+    assert.throws(() => active.finish([]), { code: "STALE_INPUT" });
+    assert.equal(active.finish([], "Cancelled").status, "Cancelled");
+    fx.store.artifactPut({ ...artifact, expected_version: 2, status: "Stale" });
+    const stale = ["DEC-core@v3", refs[1]];
+    prepare("arch", [], "stale")().finish(stale);
+    assert.throws(prepare("orders", stale, "retry"), { code: "STALE_INPUT" });
+  } finally { fx.close(); }
+});
+
+test("dev-dsn checks declared module outputs before completion without requiring an extra G2", () => {
+  const fx = fixture();
+  try {
+    const detail = routeNode("detail", "G3", "dev-dsn", [], { expected_outputs: ["DET-007", "DET-008", "API"] });
+    const prepare = designReplay(fx, [detail]);
+    const work = prepare("detail")();
+    const refs = ["DET-007@v1", "DET-008@v2", "API-import@v3"];
+    for (const bad of [refs.slice(1), ["DET-007", ...refs.slice(1)], [...refs, "DET-008@v1"],
+      ["DET-007@v1", "DET-008@v2", "list.md"], ["DET-007@v1", "DET-008@v2", "API-import@v0"]]) {
+      assert.throws(() => work.finish(bad), { code: "INVALID_ARGUMENT" });
+    }
+    assert.equal(work.finish(refs).status, "Completed");
+  } finally { fx.close(); }
+});
+
+test("dev-dsn scopes completions by change and source closure across route revisions", () => {
+  const fx = fixture();
+  try {
+    const arch = routeNode("arch", "G2", "dev-dsn");
+    const detail = routeNode("detail", "G3", "dev-dsn", ["arch"]);
+    const refs = ["FLOW-create@v1"];
+    const prepare = designReplay(fx, [arch, detail]);
+    designReplay(fx, [arch, detail], { ...fx.common, change_id: "CHG-OTHER" })("arch")().finish(refs);
+    const claim = prepare("detail", refs);
+    assert.throws(claim, { code: "STALE_INPUT" });
+    prepare("arch")().finish(refs);
+    prepare("arch", [], "failed")().finish(["FLOW-create@v2"], "Failed");
+    assert.throws(prepare("detail", [], "missing"), { code: "STALE_INPUT" });
+    designReplay(fx, [arch, detail, routeNode("tests", "G1", "dev-test")]);
+    assert.equal(claim().finish(["DET-1@v1"]).status, "Completed");
+    const next = designReplay(fx, [{ ...arch, entry_conditions: ["new scope"] }, detail]);
+    assert.throws(next("detail", refs, "new"), { code: "STALE_INPUT" });
+    next("arch", [], "new-arch")().finish(["FLOW-create@v2"]);
+    const restored = designReplay(fx, [arch, detail]);
+    assert.throws(restored("detail", refs, "restored"), { code: "STALE_INPUT" });
+  } finally { fx.close(); }
+});
+
+test("G1 test drafts and technical design are independent, later test refinement can consume both", () => {
+  const fx = fixture();
+  try {
+    for (const protocol_version of ["DEV-SUITE-8.0", "DEV-SUITE-8.1"]) {
+      for (const stage of ["G2", "G3"]) {
+        const req = routeNode("requirements", "G1", "dev-req");
+        const design = routeNode("design", stage, "dev-dsn", ["requirements"]);
+        const draft = routeNode("draft", "G1", "dev-test", ["requirements"]);
+        const contract = routeNode("contract", "G3", "dev-fia", ["design"]);
+        const refine = routeNode("refine", "G3", "dev-test", ["draft", "contract"]);
+        const put = () => fx.store.lifecyclePut({
+          ...fx.common, change_id: `CHG-PARALLEL-${protocol_version}-${stage}`,
+          lifecycle_id: "LCV-PARALLEL", expected_version: 0, status: "Current",
+          payload: { protocol_version, route: [req, draft, design, contract, refine] },
+        });
+        for (const [node, dependency] of [[draft, "design"], [draft, "contract"], [design, "draft"]]) {
+          node.dependencies.push(dependency);
+          assert.throws(put, { code: "INVALID_ROUTE", message: /G1 dev-test.*dev-dsn/ });
+          node.dependencies.pop();
+        }
+        assert.equal(put().version, 1);
+      }
+    }
+  } finally { fx.close(); }
+});
+
+function frontendRoute() {
+  return [
+    routeNode("draft", "G3", "dev-fia"),
+    routeNode("impl", "G4", "dev-impl"),
+    routeNode("check", "G4", "dev-fia", ["draft", "impl"]),
+    routeNode("review", "G4", "dev-cr", ["impl"]),
+  ];
+}
+
+test("G3 FIA runs independently of implementation and both feed the G4 document check", () => {
+  const fx = fixture();
+  try {
+    const [draft, impl, check, review] = frontendRoute();
+    const automation = { ...impl, expected_outputs: ["IMP(kind=test-automation)", "BUILD"] };
+    for (const protocol_version of ["DEV-SUITE-8.0", "DEV-SUITE-8.1"]) {
+      const put = (route, change_id = "CHG-INVALID") => fx.store.lifecyclePut({
+        ...fx.common, change_id, lifecycle_id: "LCV-FIA", expected_version: 0, status: "Current",
+        payload: { protocol_version, route },
+      });
+      for (const route of [
+        [{ ...draft, stage: "G1" }],
+        [draft, impl, review],
+        [draft, impl, review, { ...check, dependencies: ["draft"] }],
+        [draft, impl, review, { ...check, dependencies: ["impl"] }],
+        [draft, impl, review, { ...check, applicability: "NotApplicable", applicability_reason: "skip" }],
+        [{ ...draft, dependencies: ["review"] }, impl, check, review],
+        [draft, { ...impl, dependencies: ["draft"] }, check, review],
+        [draft, impl, check, review, { ...draft, node_id: "uncovered" }],
+        [draft, automation, check, review],
+      ]) assert.throws(() => put(route), { code: "INVALID_ROUTE", message: /dev-fia/ });
+      assert.equal(put([draft], `CHG-ONLY-${protocol_version}`).version, 1);
+      assert.equal(put([draft, automation, review], `CHG-AUT-${protocol_version}`).version, 1);
+      assert.equal(put(frontendRoute(), `CHG-PAIR-${protocol_version}`).version, 1);
+    }
+    assert.equal(fx.store.lifecycleGet({ ...fx.common, change_id: "CHG-INVALID" }), null);
+  } finally { fx.close(); }
+});
+
+test("FIA reconciliation binds completed draft and implementation outputs and records the checked version", () => {
+  const fx = fixture();
+  try {
+    const route = frontendRoute();
+    const lcv = fx.store.lifecyclePut({
+      ...fx.common, lifecycle_id: "LCV-FIA", expected_version: 0, status: "Current",
+      payload: { protocol_version: "DEV-SUITE-8.1", route },
+    });
+    const prepare = (node_id, id, refs = []) => {
+      const work = { ...fx.common, work_item_id: "WIT-" + id, agent_id: node_id };
+      const prepared = fx.store.workPrepare({
+        ...work, node_id, skill: route.find((node) => node.node_id === node_id).skill,
+        input_versions: ["API-orders@v1", ...refs], expected_version: 0,
+        lifecycle_route_ref: lcv.state_uri, route_version: lcv.version,
+      });
+      return () => {
+        const running = fx.store.workClaim({ ...work, expected_version: prepared.version });
+        return (output, evidence = [], status = "Completed") => fx.store.workComplete({
+          ...work, expected_version: running.version, input_fingerprint: running.payload.input_fingerprint,
+          outputs: [output], evidence, status,
+        });
+      };
+    };
+    const draft = prepare("draft", "draft")();
+    const impl = prepare("impl", "impl")();
+    const first = prepare("check", "check", ["FIA-orders@v1", "IMP-orders@v1"]);
+    assert.throws(first, { code: "STALE_INPUT" });
+    draft("FIA-orders@v1");
+    assert.throws(first, { code: "STALE_INPUT" });
+    impl("IMP-orders@v1");
+    const check = first();
+    assert.throws(() => check("FIA-orders@v1"), { code: "INVALID_ARGUMENT" });
+    assert.throws(() => check("FIA-other@v1", ["diff@v1"]), { code: "INVALID_ARGUMENT" });
+    assert.equal(check("FIA-orders@v1", ["diff@v1"]).status, "Completed");
+    const old = prepare("check", "old", ["FIA-orders@v1", "IMP-orders@v1"])();
+    prepare("impl", "revision")()("IMP-orders@v2");
+    const claim = fx.store.workGet({ ...fx.common, work_item_id: "WIT-old" });
+    assert.throws(() => fx.store.agentRunBind({
+      ...fx.common, work_item_id: claim.object_id, agent_id: "check", claim_version: claim.version,
+      expected_version: 0, input_fingerprint: claim.payload.input_fingerprint,
+    }), { code: "STALE_INPUT" });
+    assert.throws(() => old("FIA-orders@v1", ["diff@v1"]), { code: "STALE_INPUT" });
+    assert.equal(old(null, [], "Cancelled").status, "Cancelled");
+    const update = prepare("check", "updated", ["FIA-orders@v1", "IMP-orders@v2"])();
+    assert.deepEqual(update("FIA-orders@v2", ["diff@v2"]).payload.outputs, ["FIA-orders@v2"]);
+    assert.throws(prepare("check", "superseded", ["FIA-orders@v1", "IMP-orders@v2"]), { code: "STALE_INPUT" });
+    const drift = prepare("check", "drift", ["FIA-orders@v2", "IMP-orders@v2"])();
+    assert.throws(() => drift("FIA-orders@v1", ["diff@v2"]), { code: "INVALID_ARGUMENT" });
+    assert.equal(drift("FIA-orders@v2", ["unexpected-error-code"], "Blocked").status, "Blocked");
+    prepare("impl", "correction")()("IMP-orders@v3");
+    const verified = prepare("check", "verified", ["FIA-orders@v2", "IMP-orders@v3"])();
+    assert.equal(verified("FIA-orders@v2", ["diff@v3"]).status, "Completed");
+  } finally { fx.close(); }
+});
+
+test("adding G2 to an active G3 invalidates the design binding but preserves parallel test work", () => {
+  const fx = fixture();
+  try {
+    const protocol_version = "DEV-SUITE-8.1";
+    const detail = routeNode("detail", "G3", "dev-dsn");
+    const tests = routeNode("tests", "G1", "dev-test");
+    const first = fx.store.lifecyclePut({
+      ...fx.common, lifecycle_id: "LCV-DIRECT", expected_version: 0, status: "Current",
+      payload: { protocol_version, route: [detail, tests] },
+    });
+    const start = ({ node_id, skill }) => {
+      const work = { ...fx.common, work_item_id: "WIT-" + node_id, agent_id: skill };
+      const prepared = fx.store.workPrepare({
+        ...work, node_id, skill, lifecycle_route_ref: first.state_uri, route_version: first.version, expected_version: 0,
+      });
+      const running = fx.store.workClaim({ ...work, expected_version: prepared.version });
+      return { ...work, input_fingerprint: running.payload.input_fingerprint, expected_version: running.version };
+    };
+    const designWork = start(detail);
+    const testWork = start(tests);
+    fx.store.lifecyclePut({
+      ...fx.common, lifecycle_id: "LCV-ARCH", expected_version: 0, status: "Current",
+      supersedes_lifecycle_id: first.object_id, supersedes_expected_version: first.version,
+      payload: { protocol_version, route: [
+        routeNode("architecture", "G2", "dev-dsn"), { ...detail, dependencies: ["architecture"] }, tests,
+      ] },
+    });
+    assert.throws(() => fx.store.workComplete({ ...designWork, status: "Completed" }), { code: "STALE_ROUTE" });
+    assert.equal(fx.store.workComplete({ ...designWork, status: "Cancelled" }).status, "Cancelled");
+    assert.equal(fx.store.workComplete({ ...testWork, status: "Completed" }).status, "Completed");
+  } finally { fx.close(); }
+});
+
 test("new lifecycle routes reject retired skills and removed stages before persistence", () => {
   const fx = fixture();
   try {
-    for (const protocol of [undefined, "DEV-SUITE-7.1", "DEV-SUITE-8.0", "DEV-SUITE-8.1"]) {
+    for (const protocol of [undefined, "DEV-SUITE-7.0", "DEV-SUITE-7.1", "DEV-SUITE-8.0", "DEV-SUITE-8.1"]) {
       for (const [skill, stage] of [
         ["dev-lc", "G0"], ["dev-rel", "G6"], ["dev-ops", "G7"], ["dev-orch", "G0"],
         ["dev-unknown", "G1"], ["dev-req", "G6"], ["dev-req", "G7"],
+        ["dev-hld", "G2"], ["dev-lld", "G3"],
+        ["dev-dsn", "G0"], ["dev-dsn", "G1"], ["dev-dsn", "G4"], ["dev-dsn", "G5"],
       ]) {
         const node = {
           node_id: "removed", skill, ...(protocol === undefined && stage !== "G6" && stage !== "G7" ? {} : { stage }),
@@ -382,18 +759,90 @@ test("new lifecycle routes reject retired skills and removed stages before persi
         assert.equal(fx.store.auditList(fx.common).length, 0);
       }
     }
-    for (const skill of ["dev-lc", "dev-rel", "dev-ops"]) {
-      assert.throws(() => fx.store.lifecyclePut({
-        ...fx.common, lifecycle_id: "LCV-REMOVED", expected_version: 0, status: "Current", payload: { route: [skill] },
-      }), (error) => error instanceof DevStateError && error.code === "INVALID_ROUTE");
+    for (const skill of ["dev-lc", "dev-rel", "dev-ops", "dev-hld", "dev-lld"]) {
+      for (const route of [[skill], skill, { skill }]) {
+        assert.throws(() => fx.store.lifecyclePut({
+          ...fx.common, lifecycle_id: "LCV-REMOVED", expected_version: 0, status: "Current", payload: { route },
+        }), { code: "INVALID_ROUTE" });
+      }
     }
   } finally { fx.close(); }
 });
 
-test("current professional skills remain executable with simplified route bindings", () => {
+test("dev-dsn needs an explicit design stage even on simplified routes", () => {
   const fx = fixture();
   try {
-    for (const skill of ["dev-ctx", "dev-fix", "dev-req", "dev-hld", "dev-lld", "dev-fia", "dev-impl", "dev-cr", "dev-test", "dev-val"]) {
+    const base = { ...fx.common, lifecycle_id: "LCV-SHORT", expected_version: 0, status: "Current" };
+    const node = { node_id: "short", dependencies: [] };
+    for (const route of [["dev-dsn"], [{ ...node, skill: "dev-dsn" }], "dev-dsn", { ...node, skill: "dev-dsn" }]) {
+      assert.throws(() => fx.store.lifecyclePut({ ...base, payload: { route } }), { code: "INVALID_ROUTE" });
+    }
+    const current = fx.store.lifecyclePut({ ...base, payload: { route: [node] } });
+    assert.throws(() => fx.store.workPrepare({
+      ...fx.common, work_item_id: "WIT-SHORT", skill: "dev-dsn", expected_version: 0,
+      lifecycle_route_ref: current.state_uri, route_version: current.version, node_id: node.node_id,
+    }), { code: "STALE_ROUTE" });
+    assert.equal(fx.store.auditList(fx.common).length, 1);
+  } finally { fx.close(); }
+});
+
+test("retired design names cannot be assigned to new changes, views or handoffs", () => {
+  const fx = fixture();
+  try {
+    for (const skill of ["dev-hld", "dev-lld"]) {
+      for (const protocol_version of ["DEV-SUITE-7.1", "DEV-SUITE-8.0", "DEV-SUITE-8.1"]) {
+        const common = { ...fx.common, expected_version: 0 };
+        for (const route of [[skill], [{ skill }], skill, { skill }]) {
+          assert.throws(() => fx.store.changeGetOrCreate({
+            ...common, payload: { protocol_version, route },
+          }), { code: "INVALID_ARGUMENT" });
+        }
+        assert.throws(() => fx.store.lifecyclePut({
+          ...common, lifecycle_id: "LCV-DESIGN", status: "Current",
+          payload: { protocol_version, next_responsibility: skill },
+        }), { code: "INVALID_ARGUMENT" });
+        for (const [from, to] of [[skill, "dev-impl"], ["dev-req", skill]]) {
+          assert.throws(() => fx.store.handoffPrepare({
+            ...common, handoff_id: "HOF-DESIGN", protocol_version, from, to, reason: "design",
+          }), { code: "INVALID_ARGUMENT" });
+        }
+      }
+      assert.throws(() => fx.store.artifactPut({
+        ...fx.common, actor: skill, artifact_id: "DET-001", artifact_type: "DET", status: "Draft", expected_version: 0,
+      }), { code: "INVALID_ARGUMENT" });
+      assert.throws(() => fx.store.artifactPut({
+        ...fx.common, payload: { owner: skill }, artifact_id: "DET-001", artifact_type: "DET", status: "Draft", expected_version: 0,
+      }), { code: "INVALID_ARGUMENT" });
+    }
+    assert.deepEqual(fx.store.auditList(fx.common), []);
+  } finally { fx.close(); }
+});
+
+test("retired design handoffs remain readable and can be superseded without accepting them", () => {
+  const fx = fixture();
+  try {
+    const old = fx.store.putObject({
+      ...fx.common, object_type: "HOF", object_id: "HOF-DESIGN", expected_version: 0, status: "Prepared",
+      payload: { protocol_version: "DEV-SUITE-8.1", from: "dev-hld", to: "dev-lld", reason: "architecture ready" },
+    });
+    const handoff = { ...fx.common, handoff_id: old.object_id, expected_version: old.version };
+    assert.throws(() => fx.store.handoffAcknowledge({
+      ...handoff, acknowledged_by: "designer",
+    }), { code: "INVALID_ARGUMENT" });
+    assert.throws(() => fx.store.handoffTransition({
+      ...handoff, accepted_by: "designer", reason: "ready",
+    }, "Accepted"), { code: "INVALID_ARGUMENT" });
+    assert.deepEqual(fx.store.handoffGet(handoff), old);
+    fx.store.handoffSupersede({ ...handoff, superseded_by: "dev-orch", reason: "replanned" });
+    assert.equal(fx.store.handoffGet(handoff).status, "Superseded");
+    assert.deepEqual(fx.store.auditList(fx.common).at(-1).snapshot, old);
+  } finally { fx.close(); }
+});
+
+test("non-design professional skills remain executable with simplified route bindings", () => {
+  const fx = fixture();
+  try {
+    for (const skill of ["dev-ctx", "dev-fix", "dev-req", "dev-fia", "dev-impl", "dev-cr", "dev-test", "dev-val"]) {
       fx.common.change_id = `CHG-${skill}`;
       const binding = prepareRoute(fx, skill);
       const prepared = fx.store.workPrepare({ ...fx.common, ...binding, skill, work_item_id: `WIT-${skill}`, expected_version: 0 });
@@ -405,20 +854,24 @@ test("current professional skills remain executable with simplified route bindin
 
 test("retired historical routes stay readable but cannot prepare claim or complete work", () => {
   for (const [skill, stage, dependency] of [
-    ["dev-fix", "G4", false], ["dev-lc", "G0", false], ["dev-rel", "G6", false], ["dev-ops", "G7", false],
-    ["dev-req", "G6", false], ["dev-test", "G1", true],
+    ["dev-fix", "G4"], ["dev-lc", "G0"], ["dev-rel", "G6"], ["dev-ops", "G7"],
+    ["dev-req", "G6"], ["dev-test", "G1", ["dev-rel", "G6"]],
+    ["dev-fia", "G1"], ["dev-fia", "G4"], ["dev-fia", "G4", ["dev-fia", "G3"]],
+    ["dev-hld", "G2"], ["dev-lld", "G3"], ["dev-dsn", "G4"],
+    ["dev-dsn", "G3", ["dev-hld", "G2"]], ["dev-impl", "G4", ["dev-lld", "G3"]],
   ]) {
     const fx = fixture();
     try {
       // Seed pre-upgrade snapshots directly; public writes must reject these routes.
       const route = [{ node_id: "legacy", skill, stage, dependencies: dependency ? ["retired"] : [] }];
-      if (dependency) route.push({ node_id: "retired", skill: "dev-rel", stage: "G6", dependencies: [] });
+      if (dependency) route.push({ node_id: "retired", skill: dependency[0], stage: dependency[1], dependencies: [] });
       fx.store.putObject({
         ...fx.common, object_type: "LCV", object_id: "LCV-HISTORICAL", status: "Current", expected_version: 0,
         payload: { protocol_version: "DEV-SUITE-7.1", route },
       });
       const binding = { lifecycle_route_ref: "LCV-HISTORICAL@v1", route_version: 1, node_id: "legacy" };
       const before = fx.store.auditList(fx.common);
+      assert.deepEqual(before[0].snapshot.payload.route, route);
       assert.throws(() => fx.store.workPrepare({
         ...fx.common, ...binding, skill, work_item_id: "WIT-NEW", expected_version: 0,
       }), (error) => error instanceof DevStateError && error.code === "STALE_ROUTE");
@@ -442,10 +895,35 @@ test("retired historical routes stay readable but cannot prepare claim or comple
           (error) => error instanceof DevStateError && error.code === "STALE_ROUTE");
         assert.equal(fx.store.workComplete({ ...completion, status: "Cancelled" }).status, "Cancelled");
       }
-      assert.equal(fx.store.lifecycleGet(fx.common).object_id, "LCV-HISTORICAL");
+      assert.deepEqual(fx.store.lifecycleGet(fx.common).payload.route, route);
+      assert.deepEqual(fx.store.auditList(fx.common).at(-1), before[0]);
       assert.equal(fx.store.handoffList(fx.common).length, 0);
     } finally { fx.close(); }
   }
+});
+
+test("G3-only dev-dsn can replace a historical 8.1 route without rewriting its snapshots", () => {
+  const fx = fixture();
+  try {
+    const protocol_version = "DEV-SUITE-8.1";
+    const old = fx.store.putObject({
+      ...fx.common, object_type: "LCV", object_id: "LCV-OLD", expected_version: 0, status: "Current",
+      payload: { protocol_version, next_responsibility: "dev-lld", route: [
+        routeNode("architecture", "G2", "dev-hld"),
+        routeNode("detail", "G3", "dev-lld", ["architecture"]),
+      ] },
+    });
+    assert.deepEqual(fx.store.lifecycleGet(fx.common), old);
+    const next = fx.store.lifecyclePut({
+      ...fx.common, lifecycle_id: "LCV-NEW", expected_version: 0, status: "Current",
+      supersedes_lifecycle_id: old.object_id, supersedes_expected_version: old.version,
+      payload: { protocol_version, next_responsibility: "dev-dsn", route: [routeNode("detail", "G3", "dev-dsn")] },
+    });
+    assert.deepEqual(fx.store.lifecycleGet(fx.common), next);
+    const events = fx.store.auditList(fx.common);
+    assert.deepEqual(events[1].snapshot.payload.route, old.payload.route);
+    assert.deepEqual(events[2].snapshot, old);
+  } finally { fx.close(); }
 });
 
 test("remote fingerprint alone does not merge independent clones", () => {
@@ -557,9 +1035,9 @@ test("CHG transitions follow the lifecycle and reject reopening a terminal chang
 test("WIT claim and completion enforce agent and input identity", () => {
   const fx = fixture();
   try {
-    const route = prepareRoute(fx, "dev-lld", "G3-lld");
+    const route = prepareRoute(fx, "dev-dsn", "G3-dsn", "G3");
     const prepared = fx.store.workPrepare({
-      ...fx.common, work_item_id: "WIT-001", skill: "dev-lld", input_versions: ["REQ-001@v2"],
+      ...fx.common, work_item_id: "WIT-001", skill: "dev-dsn", input_versions: ["REQ-001@v2"],
       ...route, expected_version: 0, owned_paths: [], owned_artifacts: ["DET-001"], expected_outputs: ["DET"],
     });
     assert.equal(prepared.status, "Prepared");
@@ -616,9 +1094,9 @@ test("durable recovery can read WIT and validated Agent run bindings", () => {
 test("WIT prepare is create-only and never reopens terminal work", () => {
   const fx = fixture();
   try {
-    const route = prepareRoute(fx, "dev-lld", "G3-lld");
+    const route = prepareRoute(fx, "dev-dsn", "G3-dsn", "G3");
     fx.store.workPrepare({
-      ...fx.common, work_item_id: "WIT-CREATE-ONLY", skill: "dev-lld", input_versions: ["REQ-001@v2"],
+      ...fx.common, work_item_id: "WIT-CREATE-ONLY", skill: "dev-dsn", input_versions: ["REQ-001@v2"],
       ...route, expected_version: 0, owned_paths: [], owned_artifacts: ["DET-001"], expected_outputs: ["DET"],
     });
     const running = fx.store.workClaim({
@@ -631,7 +1109,7 @@ test("WIT prepare is create-only and never reopens terminal work", () => {
     });
     assert.throws(
       () => fx.store.workPrepare({
-        ...fx.common, work_item_id: "WIT-CREATE-ONLY", skill: "dev-lld", input_versions: ["REQ-001@v3"],
+        ...fx.common, work_item_id: "WIT-CREATE-ONLY", skill: "dev-dsn", input_versions: ["REQ-001@v3"],
         ...route, expected_version: completed.version, owned_paths: [], owned_artifacts: ["DET-002"], expected_outputs: ["DET"],
       }),
       (error) => error instanceof DevStateError && error.code === "INVALID_TRANSITION",
@@ -765,7 +1243,7 @@ test("WIT prepare requires a Current lifecycle route", () => {
   try {
     assert.throws(
       () => fx.store.workPrepare({
-        ...fx.common, work_item_id: "WIT-NO-LCV", skill: "dev-lld", input_versions: ["REQ-001@v2"],
+        ...fx.common, work_item_id: "WIT-NO-LCV", skill: "dev-dsn", input_versions: ["REQ-001@v2"],
         expected_version: 0, owned_paths: [], owned_artifacts: [], expected_outputs: [],
       }),
       (error) => error instanceof DevStateError && error.code === "INVALID_ARGUMENT",
@@ -777,31 +1255,31 @@ test("WIT route binding is required for Current LCV and rejects stale route iden
   try {
     const lcv = fx.store.lifecyclePut({
       ...fx.common, lifecycle_id: "LCV-ROUTE", expected_version: 0, status: "Current",
-      payload: { route: [{ node_id: "G3-lld", skill: "dev-lld", dependencies: [] }] },
+      payload: { protocol_version: "DEV-SUITE-8.1", route: [routeNode("G3-dsn", "G3", "dev-dsn")] },
     });
     assert.throws(
       () => fx.store.workPrepare({
-        ...fx.common, work_item_id: "WIT-NO-ROUTE", skill: "dev-lld", input_versions: ["REQ-001@v2"],
+        ...fx.common, work_item_id: "WIT-NO-ROUTE", skill: "dev-dsn", input_versions: ["REQ-001@v2"],
         expected_version: 0, owned_paths: [], owned_artifacts: [], expected_outputs: [],
       }),
       (error) => error instanceof DevStateError && error.code === "INVALID_ARGUMENT",
     );
     assert.throws(
       () => fx.store.workPrepare({
-        ...fx.common, work_item_id: "WIT-STALE-ROUTE", skill: "dev-lld", input_versions: ["REQ-001@v2"],
-        lifecycle_route_ref: "LCV-ROUTE@v1", route_version: lcv.version + 1, node_id: "G3-lld",
+        ...fx.common, work_item_id: "WIT-STALE-ROUTE", skill: "dev-dsn", input_versions: ["REQ-001@v2"],
+        lifecycle_route_ref: "LCV-ROUTE@v1", route_version: lcv.version + 1, node_id: "G3-dsn",
         expected_version: 0, owned_paths: [], owned_artifacts: [], expected_outputs: [],
       }),
       (error) => error instanceof DevStateError && error.code === "STALE_ROUTE",
     );
     const prepared = fx.store.workPrepare({
-      ...fx.common, work_item_id: "WIT-ROUTE", skill: "dev-lld", input_versions: ["REQ-001@v2"],
-      lifecycle_route_ref: "LCV-ROUTE@v1", route_version: lcv.version, node_id: "G3-lld",
+      ...fx.common, work_item_id: "WIT-ROUTE", skill: "dev-dsn", input_versions: ["REQ-001@v2"],
+      lifecycle_route_ref: "LCV-ROUTE@v1", route_version: lcv.version, node_id: "G3-dsn",
       expected_version: 0, owned_paths: [], owned_artifacts: [], expected_outputs: [],
     });
     assert.equal(prepared.payload.lifecycle_route_ref, "LCV-ROUTE@v1");
     assert.equal(prepared.payload.route_version, 1);
-    assert.equal(prepared.payload.node_id, "G3-lld");
+    assert.equal(prepared.payload.node_id, "G3-dsn");
   } finally { fx.close(); }
 });
 
@@ -1073,7 +1551,7 @@ test("invalidation cannot promote professional artifacts or alter unrelated cont
 
 function prepareHandoff(fx, handoffId = "HOF-001") {
   return fx.store.handoffPrepare({
-    ...fx.common, handoff_id: handoffId, from: "dev-lld", to: "dev-impl", reason: "design ready",
+    ...fx.common, handoff_id: handoffId, from: "dev-dsn", to: "dev-impl", reason: "design ready",
     inputs: ["DET-001@v1"], preserved_behavior: ["existing API remains compatible"], decisions: ["DDEC-001@v1"],
     unresolved: [], invalidated: [], expected_outputs: ["IMP"], entry_conditions: ["DET Baselined"], expected_version: 0,
   });
@@ -1091,13 +1569,13 @@ test("decision history survives scoped resolution and reopening across design ha
       });
       return fx.store.handoffGet({ ...fx.common, handoff_id: id }).payload;
     }
-    const first = record("HOF-REQ", "dev-req", "dev-hld", [question], []);
+    const first = record("HOF-REQ", "dev-req", "dev-dsn", [question], []);
     const decision = { key: question.key, scope: "query", basis: "LOG-23@v2", owner: "product" };
-    const second = record("HOF-HLD", "dev-hld", "dev-lld",
+    const second = record("HOF-DSN", "dev-dsn", "dev-impl",
       [{ ...first.unresolved[0], impact: ["export"] }], [decision]);
     assert.deepEqual(second.decisions, [decision]);
     assert.deepEqual(second.unresolved[0].impact, ["export"]);
-    const reopen = record("HOF-RETURN", "dev-lld", "dev-req", [question], [], [decision.basis]);
+    const reopen = record("HOF-RETURN", "dev-impl", "dev-req", [question], [], [decision.basis]);
     assert.deepEqual(reopen.invalidated, [decision.basis]);
     assert.deepEqual(reopen.unresolved, [question]);
     assert.deepEqual(fx.store.handoffGet({ ...fx.common, handoff_id: "HOF-REQ" }).payload.unresolved,
@@ -1157,7 +1635,7 @@ test("handoff prepare cannot reset existing decisions or append audit history", 
       const audit = fx.store.auditList(fx.common);
       assert.throws(() => fx.store.handoffPrepare({
         ...fx.common, handoff_id: "HOF-001", expected_version: current.version,
-        from: "dev-lld", to: "dev-impl", reason: "reset",
+        from: "dev-dsn", to: "dev-impl", reason: "reset",
       }), (error) => error instanceof DevStateError && error.code === "INVALID_TRANSITION", status);
       assert.deepEqual(fx.store.handoffGet({ ...fx.common, handoff_id: "HOF-001" }), current);
       assert.deepEqual(fx.store.auditList(fx.common), audit);
@@ -1172,14 +1650,14 @@ test("handoff prepare preserves supported protocol versions and rejects unsuppor
     for (const protocol of ["DEV-SUITE-7.0", "DEV-SUITE-7.1", "DEV-SUITE-8.0", "DEV-SUITE-8.1"]) {
       const result = fx.store.handoffPrepare({
         ...fx.common, handoff_id: `HOF-${protocol}`, expected_version: 0,
-        from: "dev-lld", to: "dev-impl", reason: "design ready", protocol_version: protocol,
+        from: "dev-dsn", to: "dev-impl", reason: "design ready", protocol_version: protocol,
       });
       assert.equal(result.payload.protocol_version, protocol);
     }
     for (const protocol of ["DEV-SUITE-99.0", "", null]) {
       assert.throws(() => fx.store.handoffPrepare({
         ...fx.common, handoff_id: "HOF-INVALID", expected_version: 0,
-        from: "dev-lld", to: "dev-impl", reason: "design ready", protocol_version: protocol,
+        from: "dev-dsn", to: "dev-impl", reason: "design ready", protocol_version: protocol,
       }), (error) => error instanceof DevStateError && error.code === "INVALID_ARGUMENT");
     }
     assert.equal(fx.store.handoffGet({ ...fx.common, handoff_id: "HOF-INVALID" }), null);
@@ -1307,14 +1785,15 @@ test("promotion confirmation rejects a different target", () => {
 test("WIT survives unrelated LCV revisions but rejects dependency changes", () => {
   const fx = fixture();
   try {
+    const protocol_version = "DEV-SUITE-8.1";
     const route = [
-      { node_id: "design", skill: "dev-lld", dependencies: [], expected_outputs: ["DET"] },
-      { node_id: "build", skill: "dev-impl", dependencies: ["design"], expected_outputs: ["IMP"] },
-      { node_id: "review", skill: "dev-cr", dependencies: [] },
+      routeNode("design", "G3", "dev-dsn", [], { expected_outputs: ["DET"] }),
+      routeNode("build", "G4", "dev-impl", ["design"], { expected_outputs: ["IMP"] }),
+      routeNode("review", "G4", "dev-cr", ["build"]),
     ];
     const first = fx.store.lifecyclePut({
       ...fx.common, lifecycle_id: "LCV-FINGERPRINT-1", expected_version: 0, status: "Current",
-      payload: { summary: "first", route },
+      payload: { protocol_version, summary: "first", route },
     });
     const prepared = fx.store.workPrepare({
       ...fx.common, work_item_id: "WIT-FINGERPRINT", skill: "dev-impl", input_versions: ["DET-1@v1"],
@@ -1324,7 +1803,7 @@ test("WIT survives unrelated LCV revisions but rejects dependency changes", () =
     assert.match(prepared.payload.route_fingerprint, /^[a-f0-9]{64}$/);
     const second = fx.store.lifecyclePut({
       ...fx.common, lifecycle_id: "LCV-FINGERPRINT-2", expected_version: 0, status: "Current",
-      payload: { summary: "clarified", route: [...route.slice(0, 2), { ...route[2], expected_outputs: ["REV"] }] },
+      payload: { protocol_version, summary: "clarified", route: [...route.slice(0, 2), { ...route[2], expected_outputs: ["REV"] }] },
       supersedes_lifecycle_id: first.object_id, supersedes_expected_version: first.version,
     });
     const running = fx.store.workClaim({
@@ -1333,7 +1812,7 @@ test("WIT survives unrelated LCV revisions but rejects dependency changes", () =
     assert.equal(running.status, "Running");
     fx.store.lifecyclePut({
       ...fx.common, lifecycle_id: "LCV-FINGERPRINT-3", expected_version: 0, status: "Current",
-      payload: { route: [{ ...route[0], expected_outputs: ["DET", "DVAL"] }, route[1], route[2]] },
+      payload: { protocol_version, route: [{ ...route[0], expected_outputs: ["DET", "DVAL"] }, route[1], route[2]] },
       supersedes_lifecycle_id: second.object_id, supersedes_expected_version: second.version,
     });
     assert.throws(() => fx.store.workComplete({

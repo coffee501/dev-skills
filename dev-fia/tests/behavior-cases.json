@@ -2,9 +2,49 @@
   "schema_version": 1,
   "cases": [
     {
+      "id": "versioned-contract-before-implementation",
+      "expected_mode": "contract-draft",
+      "invariants": ["a frontend or interactive consumer needs the versioned API, EVT or machine contract", "G1 test design stays parallel to design", "the G3 draft and authorized G4 product implementation do not wait for each other", "the draft grants neither implementation authorization nor integration readiness"]
+    },
+    {
+      "id": "standalone-existing-contract",
+      "expected_mode": "standalone-alignment",
+      "invariants": ["start from an existing versioned event or machine contract without dev-dsn or a new lifecycle", "limit claims to the requested consumers, operations and versions"]
+    },
+    {
+      "id": "standalone-existing-code",
+      "expected_mode": "standalone-alignment",
+      "invariants": ["use scoped code and test evidence for a Draft without dev-dsn", "distinguish ImplementationFact from Inference and unknown target semantics", "do not promote an inferred contract or claim Ready"]
+    },
+    {
+      "id": "check-requires-matching-inputs",
+      "expected_mode": "implementation-check",
+      "invariants": ["G4 depends on both the draft and its product candidate and can run alongside dev-cr", "missing versions, a mismatched scope or a summary without actual changes cannot establish alignment", "do not block unrelated work or add a gate"]
+    },
+    {
+      "id": "unchanged-consumer-behavior",
+      "expected_mode": "implementation-check",
+      "invariants": ["compare actual changes against the exact FIA, contract and candidate versions", "record evidence for the checked scope and reuse the document without rewriting or promoting it"]
+    },
+    {
+      "id": "confirmed-contract-change",
+      "expected_mode": "implementation-check",
+      "invariants": ["use the confirmed source version and actual impact", "incrementally update the same FIA and preserve previous snapshots", "recheck affected consumers, compatibility and integration checks"]
+    },
+    {
+      "id": "unconfirmed-implementation-drift",
+      "expected_mode": "implementation-check",
+      "invariants": ["preserve the authoritative contract and document the conflicting candidate evidence", "mark NeedsReview and block only the affected scope", "route the deviation to dev-impl and recheck the revised candidate"]
+    },
+    {
+      "id": "revised-candidate-after-review",
+      "expected_mode": "implementation-check",
+      "invariants": ["a revised candidate invalidates the earlier comparison for its changed scope even if the contract did not change", "recheck the actual diff before reusing the text or resolving blockers"]
+    },
+    {
       "id": "openapi-only-is-insufficient",
       "expected_mode": "alignment-diagnosis",
-      "invariants": ["OpenAPI remains a source artifact", "missing business and consumption semantics remain explicit"]
+      "invariants": ["OpenAPI alone supports a draft but cannot certify readiness", "missing business and consumption semantics remain explicit"]
     },
     {
       "id": "new-required-request-field",

@@ -1,5 +1,5 @@
 // Offline o200k_base text estimate. Never reads a conversation or fetches a vocabulary.
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -47,9 +47,13 @@ function measure(ref) {
     return cache.get(path);
   }
   const result = {};
-  for (const skill of "biz cr ctx fia hld impl lld orch req spec test val".split(" ")) {
-    result[skill] = count("dev-" + skill + (skill === "orch" ? "/AGENT.md" : "/SKILL.md"));
+  const entries = ref
+    ? execFileSync("git", ["ls-tree", "-r", "--name-only", ref], {cwd: root, encoding: "utf8"}).split("\n")
+    : readdirSync(root).map(name => name + "/SKILL.md").filter(path => existsSync(root + path));
+  for (const path of entries.filter(path => /^dev-[a-z-]+\/SKILL\.md$/.test(path)).sort()) {
+    result[path.split("/")[0].slice(4)] = count(path);
   }
+  result.orch = count("dev-orch/AGENT.md");
   result.entries = Object.values(result).reduce((a,b) => a+b, 0);
   const routing = result.orch + count("dev-orch/references/capability-routing.md");
   result.startup = routing + count(".agents/skills/dev-orch/SKILL.md");
@@ -69,5 +73,5 @@ function measure(ref) {
 const before = revision ? measure(revision) : {};
 const after = measure();
 for (const [key, value] of Object.entries(after)) {
-  console.log(key, before[key] ?? "-", value, revision ? ((value / before[key] - 1) * 100).toFixed(1) + "%" : "");
+  console.log(key, before[key] ?? "-", value, before[key] ? ((value / before[key] - 1) * 100).toFixed(1) + "%" : "");
 }

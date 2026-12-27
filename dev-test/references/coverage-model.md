@@ -14,7 +14,7 @@
 
 ## 覆盖来源
 
-从 `SRC/REQ/RULE/AC/CONTRACT` 提取行为，从 `FLOW` 和状态模型提取路径，从 `DATA/API/EVT/JOB/CFG` 提取契约与边界，从 `VAL/DVAL/RISK` 提取故障验证，从变更影响和 `DEFECT` 提取回归。
+从 `SRC/REQ/RULE/AC/CONTRACT` 提取行为，从业务流程、状态模型和 `DET` 提取路径，有适用的 `FLOW` 时核对跨模块路径。从 `DATA/API/EVT/JOB/CFG` 提取契约与边界，从 `VAL/DVAL/RISK` 提取故障验证，从变更影响和 `DEFECT` 提取回归。
 
 代码覆盖率、现有测试数量和接口数量只能作为线索，不能代替风险覆盖证明。
 

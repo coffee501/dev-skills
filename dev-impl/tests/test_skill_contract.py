@@ -34,6 +34,28 @@ class DevImplContractTests(unittest.TestCase):
         for term in ['局部修改直接', '复用有效绑定', 'dev-cr 牵头']:
             self.assertIn(term, skill)
 
+    def test_module_design_inputs_are_checked_per_imp(self) -> None:
+        model = (IMPL_ROOT / "references/implementation-unit.md").read_text("utf8")
+        inputs = model.split("## IMP 实现单元", 1)[1].split("\n## ", 1)[0]
+        self.assertRegex(inputs, r"按模块.*概要设计.*详细设计.*版本.*职责.*写入权.*共享契约")
+        self.assertRegex(inputs, r"清单.*不能替代.*DET.*正文")
+        self.assertRegex(inputs, r"版本不一致.*缺失.*只阻塞.*依赖.*IMP")
+        self.assertRegex(inputs, r"增量.*复用.*契约证据.*未决问题.*原号")
+
+    def test_fia_receives_candidate_evidence_without_delaying_product_work(self) -> None:
+        skill = (IMPL_ROOT / "SKILL.md").read_text(encoding="utf-8")
+        self.assertRegex(skill, r"已授权的产品实现.*dev-fia.*初稿.*并行.*无需等待评审批准")
+        model = (IMPL_ROOT / "references/implementation-unit.md").read_text(encoding="utf-8")
+        handoff = model.split("## 实现交接输入", 1)[1].split("\n## ", 1)[0]
+        self.assertRegex(handoff, r"dev-fia.*base/head.*IMP/BUILD.*机器契约版本.*实际差异.*证据")
+        self.assertRegex(handoff, r"契约文件未改.*消费方可见行为")
+        decisions = handoff.replace("。", "\n")
+        self.assertRegex(decisions, r"初稿.*对应候选.*FIA.*契约.*候选.*精确版本.*核对实际差异")
+        self.assertRegex(decisions, r"无变化.*证据.*复用原文")
+        self.assertRegex(decisions, r"已确认变化.*确认依据.*影响范围.*增量更新同一份文档")
+        self.assertRegex(decisions, r"未确认的实现漂移.*不得反写为契约.*NeedsReview.*仅阻塞受影响范围")
+        self.assertRegex(decisions, r"修订候选.*新版本.*实际差异.*重核")
+
     def test_skill_links_validator_and_uses_canonical_kinds(self) -> None:
         skill = (IMPL_ROOT / "SKILL.md").read_text(encoding="utf-8")
         model = (IMPL_ROOT / "references" / "implementation-unit.md").read_text(encoding="utf-8")

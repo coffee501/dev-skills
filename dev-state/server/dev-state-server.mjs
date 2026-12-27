@@ -51,7 +51,7 @@ const tools = [
   { name: "artifact_get", description: "按标识和可选版本读取外部中间产物历史快照。", inputSchema: schema({
     workspace_id: { type: "string" }, change_id: { type: "string" }, artifact_id: { type: "string" }, version: { type: "integer", minimum: 1 },
   }, ["workspace_id", "change_id", "artifact_id"]) },
-  { name: "work_prepare", description: "创建带输入指纹的版本化 WIT。", inputSchema: schema({
+  { name: "work_prepare", description: "创建带输入指纹的版本化 WIT。G4 dev-fia 的 input_versions 引用契约、当前 FIA 和对应 IMP 版本。", inputSchema: schema({
     ...COMMON_WRITE, work_item_id: { type: "string" }, skill: { type: "string" }, input_versions: { type: "array" },
     lifecycle_route_ref: { type: "string" }, route_version: { type: "integer", minimum: 1 }, node_id: { type: "string" },
     owned_paths: { type: "array" }, owned_artifacts: { type: "array" }, expected_outputs: { type: "array" }, constraints: { type: "object" },
@@ -69,7 +69,7 @@ const tools = [
   { name: "work_cancel", description: "取消 Prepared 或 Blocked WIT；保留原因与审计，不依赖当前路线。Running 使用 work_complete 收尾。", inputSchema: schema({
     ...COMMON_WRITE, work_item_id: { type: "string" }, reason: { type: "string", minLength: 1 },
   }, ["workspace_id", "change_id", "work_item_id", "expected_version", "reason", "actor", "source"]) },
-  { name: "work_complete", description: "完成或阻塞 WIT；拒绝过期指纹或错误 Agent。", inputSchema: schema({
+  { name: "work_complete", description: "完成或阻塞 WIT，拒绝过期指纹或错误 Agent。对接路线在 outputs 返回 FIA 或 IMP 版本引用，G4 dev-fia 成功时另附核对 evidence。", inputSchema: schema({
     ...COMMON_WRITE, work_item_id: { type: "string" }, agent_id: { type: "string" }, input_fingerprint: { type: "string" },
     status: { enum: ["Completed", "Blocked", "Failed", "Cancelled"] }, outputs: { type: "array" }, evidence: { type: "array" }, result: { type: "object" },
   }, ["workspace_id", "change_id", "work_item_id", "agent_id", "input_fingerprint", "status", "expected_version", "actor", "source"]) },

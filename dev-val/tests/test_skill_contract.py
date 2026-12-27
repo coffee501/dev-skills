@@ -43,6 +43,19 @@ class SkillContractTests(unittest.TestCase):
         for term in ['DVAL', '门禁重算', 'Prepared HOF', '独立评审']:
             self.assertIn(term, detail)
 
+    def test_incremental_validation_preserves_required_targets(self) -> None:
+        workflow = (SKILL_ROOT / "references/validation-workflow.md").read_text("utf8")
+        self.assertRegex(workflow, r"VAL/DVAL.*概要设计.*详细设计.*版本.*模块约束.*DET.*正文")
+        self.assertRegex(workflow, r"版本不一致.*缺口.*只阻塞.*依赖.*目标")
+        self.assertRegex(workflow, r"增量.*必测.*共享契约.*回归.*候选.*环境.*有效证据")
+        self.assertRegex(workflow, r"未覆盖.*unverified_scope.*不为 Pass")
+
+    def test_fia_drift_handoff_includes_observed_evidence(self) -> None:
+        workflow = (SKILL_ROOT / "references/validation-workflow.md").read_text(encoding="utf-8")
+        handoff = next((line for line in workflow.splitlines() if "dev-fia" in line), "")
+        for term in ("FIA", "契约", "候选版本", "实际差异", "RUN/EVD", "底层问题仍归权威方"):
+            self.assertIn(term, handoff)
+
     def test_frontmatter_and_activation_policy(self) -> None:
         match = re.match(r"\A---\n(?P<body>.*?)\n---\n", self.skill, re.DOTALL)
         self.assertIsNotNone(match)

@@ -116,14 +116,16 @@ $migrationWord = ([string][char]0x8FC1) + ([string][char]0x79FB)
 $architectureMigration = ([string][char]0x67B6) + ([string][char]0x6784) + $migrationWord
 $technicalMigration = ([string][char]0x6280) + ([string][char]0x672F) + $migrationWord
 Assert-Condition -Condition ($reverse -match "$confirmationWord.*REQ/RULE/AC|REQ/RULE/AC.*$confirmationWord") -Message 'Formal promotion must require explicit confirmation.'
-$devHldLines = $reverse -split "`r?`n" | Where-Object { $_ -match 'dev-hld' }
-Assert-Condition -Condition ([bool]($devHldLines | Where-Object { $_.Contains($architectureMigration) -or $_.Contains($technicalMigration) })) -Message 'dev-hld handoff must be limited to architecture or technical migration.'
-$genericMigrationHandoffs = $devHldLines | Where-Object {
+Assert-Contains $skill 'dev-dsn' 'SKILL.md must route technical design to dev-dsn.'
+Assert-Contains $output 'dev-dsn' 'The requirements baseline must be available to dev-dsn.'
+$devDsnLines = $reverse -split "`r?`n" | Where-Object { $_ -match 'dev-dsn' }
+Assert-Condition -Condition ([bool]($devDsnLines | Where-Object { $_.Contains($architectureMigration) -or $_.Contains($technicalMigration) })) -Message 'Migration handoffs to dev-dsn must specify architecture or technical migration.'
+$genericMigrationHandoffs = $devDsnLines | Where-Object {
     $_.Contains($migrationWord) -and
     -not $_.Contains($architectureMigration) -and
     -not $_.Contains($technicalMigration)
 }
-Assert-Condition -Condition ($genericMigrationHandoffs.Count -eq 0) -Message 'Generic migration handoff to dev-hld is forbidden.'
+Assert-Condition -Condition ($genericMigrationHandoffs.Count -eq 0) -Message 'Generic migration handoff to dev-dsn is forbidden.'
 Assert-Contains $manifest 'default_prompt:\s*".*\$dev-req' 'default_prompt must mention $dev-req explicitly.'
 Assert-Contains $manifest 'allow_implicit_invocation:\s*true' 'Implicit invocation policy must remain explicit.'
 

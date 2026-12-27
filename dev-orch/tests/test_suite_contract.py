@@ -320,6 +320,12 @@ class SuiteContractTests(unittest.TestCase):
         change["route"] = ["G3"]
         change["gates"] = {"G3": "Suggested"}
         self.assertEqual(self.lifecycle_validator.validate_artifact(change), [])
+        for node in ("dev-hld", {"skill": "dev-lld", "stage": "G3"}, "dev-dsn",
+                     {"skill": "dev-dsn", "stage": "G4"}):
+            with self.subTest(node=node):
+                self.assertTrue(self.lifecycle_validator.validate_artifact(dict(change, route=[node])))
+        change["route"] = [{"skill": "dev-dsn", "stage": "G3"}]
+        self.assertEqual(self.lifecycle_validator.validate_artifact(change), [])
 
     def test_orchestrator_preserves_execution_boundaries(self) -> None:
         document = json.loads((ORCH_ROOT / "tests" / "orchestration-cases.json").read_text(encoding="utf-8"))
@@ -348,9 +354,11 @@ class SuiteContractTests(unittest.TestCase):
         self.assertEqual(cases["codex-session-coordinate"]["mode"], "session-coordinate")
         self.assertEqual(cases["codex-native-unavailable"]["mode"], "session-coordinate")
         self.assertIn("dev-cr", cases["codex-session-coordinate"]["route"])
-        brownfield_route = cases["brownfield-end-to-end"]["route"]
-        self.assertLess(brownfield_route.index("dev-req"), brownfield_route.index("dev-test"))
-        self.assertLess(brownfield_route.index("dev-test"), brownfield_route.index("dev-hld"))
+        for case_id in ("design-architecture-only", "design-detail-only"):
+            self.assertEqual(cases[case_id]["route"], ["dev-dsn"])
+            self.assertEqual(cases[case_id]["mode"], "direct")
+        for case_id in ("brownfield-end-to-end", "design-local-decision"):
+            self.assertEqual(cases[case_id]["route"].count("dev-dsn"), 1)
         for case_id, case in cases.items():
             if case_id == "missing-lifecycle-route":
                 self.assertIsNone(case["lifecycle_route_ref"])
@@ -389,6 +397,33 @@ class SuiteContractTests(unittest.TestCase):
         self.assertNotIn("| G6 |", lifecycle)
         self.assertNotIn("| G7 |", lifecycle)
         self.assertIn("G0 至 G5", (ORCH_ROOT / "AGENT.md").read_text(encoding="utf-8"))
+
+    def test_design_and_test_drafts_are_parallel_in_both_scenario_catalogs(self):
+        pair = {"dev-test", "dev-dsn"}
+        for name in ("orchestration-cases.json", "end-to-end-cases.json"):
+            cases = json.loads((ORCH_ROOT / "tests" / name).read_text(encoding="utf-8"))["cases"]
+            for case in cases:
+                route = case["route"]
+                if not pair.issubset(route):
+                    continue
+                with self.subTest(catalog=name, case=case["id"]):
+                    self.assertTrue(any(pair.issubset(group) for group in case.get("parallel_groups", [])))
+                    if "dev-req" in route:
+                        for skill in pair:
+                            self.assertLess(route.index("dev-req"), route.index(skill))
+
+    def test_frontend_alignment_starts_with_implementation_and_rechecks_the_candidate(self):
+        for catalog, name in (("orchestration", "frontend-consumer-alignment"),
+                              ("end-to-end", "frontend-interface-alignment")):
+            cases = json.loads((ORCH_ROOT / "tests" / f"{catalog}-cases.json").read_text(encoding="utf-8"))["cases"]
+            by_id = {case["id"]: case for case in cases}
+            self.assertEqual(by_id["existing-contract-direct"]["route"], ["dev-fia"])
+            route = by_id[name]["route"]
+            self.assertEqual(route.count("dev-fia"), 2)
+            self.assertIn(["dev-fia", "dev-impl"], by_id[name]["parallel_groups"])
+            self.assertIn(["dev-fia", "dev-cr"], by_id[name]["parallel_groups"])
+            self.assertLess(route.index("dev-impl"), route.index("dev-fia", route.index("dev-fia") + 1))
+            self.assertIn("dev-cr", route)
 
     def test_test_design_and_automation_have_explicit_lifecycle_gates(self) -> None:
         readme = (SUITE_ROOT / "README.md").read_text(encoding="utf-8")
@@ -461,7 +496,7 @@ class SuiteContractTests(unittest.TestCase):
             "protocol_version": "DEV-SUITE-8.0", "id": "HOF-004", "type": "handoff",
             "change": "CHG-001", "version": 1, "status": "Acknowledged", "owner": "implementation-owner",
             "sources": [], "applies_to": {}, "risks": [], "evidence": [],
-            "updated_at": "2026-09-12T12:00:00+08:00", "from": "dev-lld", "to": "dev-impl",
+            "updated_at": "2026-09-12T12:00:00+08:00", "from": "dev-dsn", "to": "dev-impl",
             "reason": "implementation", "inputs": [], "preserved_behavior": [], "decisions": [],
             "unresolved": [], "invalidated": [], "expected_outputs": ["IMP"], "entry_conditions": [],
         }

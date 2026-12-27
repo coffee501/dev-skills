@@ -32,31 +32,61 @@
       "invariants": ["selects dev-spec for versioned rule queries, previews, merged rule increments, archives, and impact handoffs", "keeps rule increments outside lifecycle routes and does not invent a second specification source", "reports document write and propagation separately when no impact handoff is registered"]
     },
     {
+      "id": "design-architecture-only",
+      "mode": "direct",
+      "lifecycle_route_ref": null,
+      "route_change_requested": false,
+      "route": ["dev-dsn"],
+      "parallel_groups": [],
+      "requires_explicit_authorization": false,
+      "invariants": ["an architecture-only request stops at G2 scope even when implementation details are known", "no automatic G3 work, project write or gate confirmation"]
+    },
+    {
+      "id": "design-detail-only",
+      "mode": "direct",
+      "lifecycle_route_ref": null,
+      "route_change_requested": false,
+      "route": ["dev-dsn"],
+      "parallel_groups": [],
+      "requires_explicit_authorization": false,
+      "invariants": ["dev-dsn reuses applicable decisions for the requested G3 detail only", "unresolved ownership blocks the affected detail without expanding the request to G2 or inventing a decision"]
+    },
+    {
+      "id": "design-local-decision",
+      "mode": "session-coordinate",
+      "lifecycle_route_ref": "LCV-PENDING-LOCAL@v1",
+      "route_change_requested": false,
+      "route": ["dev-test", "dev-dsn", "dev-impl", "dev-cr", "dev-val"],
+      "parallel_groups": [["dev-test", "dev-dsn"]],
+      "requires_explicit_authorization": false,
+      "invariants": ["dev-orch selects dev-dsn without preallocating two design nodes", "dev-dsn reports a local choice that stays with G3 and does not require a separate G2", "the applicable independent review remains required before G5"]
+    },
+    {
       "id": "brownfield-end-to-end",
       "mode": "durable-coordinate",
       "lifecycle_route_ref": "LCV-BROWNFIELD@v1",
       "route_change_requested": false,
-      "route": ["dev-ctx", "dev-req", "dev-test", "dev-hld", "dev-lld", "dev-impl", "dev-cr", "dev-val"],
-      "parallel_groups": [["dev-test", "dev-hld"], ["dev-test", "dev-lld"]],
+      "route": ["dev-ctx", "dev-req", "dev-test", "dev-dsn", "dev-impl", "dev-cr", "dev-val"],
+      "parallel_groups": [["dev-test", "dev-dsn"]],
       "requires_explicit_authorization": false,
-      "invariants": ["state is reconstructed from the dev-orch-owned lifecycle route plus work items", "execution projection does not add remove or reinterpret stages in the lifecycle route", "test design starts from the G1 requirement baseline and is refined against versioned design inputs", "test-automation implementation and review complete before formal G5 when applicable"]
+      "invariants": ["dev-orch follows the dev-dsn assessment of stable boundaries and schedules G3 only", "state is reconstructed from the dev-orch-owned lifecycle route plus work items", "execution projection does not add remove or reinterpret stages in the lifecycle route", "test design starts from the G1 requirement baseline and is refined against versioned design inputs", "test-automation implementation and review complete before formal G5 when applicable"]
     },
     {
       "id": "migration-development-readiness",
       "mode": "durable-coordinate",
       "lifecycle_route_ref": "LCV-MIGRATION@v1",
       "route_change_requested": false,
-      "route": ["dev-ctx", "dev-req", "dev-test", "dev-hld", "dev-lld", "dev-impl", "dev-cr", "dev-val"],
-      "parallel_groups": [["dev-test", "dev-hld"], ["dev-test", "dev-lld"]],
+      "route": ["dev-ctx", "dev-req", "dev-test", "dev-dsn", "dev-impl", "dev-cr", "dev-val"],
+      "parallel_groups": [["dev-test", "dev-dsn"]],
       "requires_explicit_authorization": false,
-      "invariants": ["the route stops after development validation", "production migration execution stays outside the suite"]
+      "invariants": ["dev-dsn identifies a change in cross-service data ownership", "dev-orch records separate G2 and G3 dev-dsn nodes with distinct node IDs and a G3 dependency on G2", "the route stops after development validation", "production migration execution stays outside the suite"]
     },
     {
       "id": "handoff-rejection-replan",
       "mode": "durable-coordinate",
       "lifecycle_route_ref": "LCV-HANDOFF@v2",
       "route_change_requested": true,
-      "route": ["dev-lld", "dev-req", "dev-lld"],
+      "route": ["dev-dsn", "dev-req", "dev-dsn"],
       "parallel_groups": [],
       "requires_explicit_authorization": false,
       "invariants": ["rejection reason and supersession are preserved", "dev-orch creates a successor lifecycle route from the rejection evidence", "only affected branches are recompiled"]
@@ -66,17 +96,17 @@
       "mode": "durable-coordinate",
       "lifecycle_route_ref": "LCV-INVALIDATION@v3",
       "route_change_requested": true,
-      "route": ["dev-lld", "dev-test", "dev-impl"],
-      "parallel_groups": [["dev-lld", "dev-test"]],
+      "route": ["dev-dsn", "dev-test", "dev-impl", "dev-cr"],
+      "parallel_groups": [["dev-dsn", "dev-test"]],
       "requires_explicit_authorization": false,
-      "invariants": ["dev-orch stops the affected task and assesses invalidation before continuation", "dev-orch preserves old lifecycle snapshots and creates a successor when required", "old artifacts remain traceable"]
+      "invariants": ["dev-orch stops the affected task and assesses invalidation before continuation", "dev-dsn revises its G3-only assessment when a new system boundary is discovered", "dev-orch creates a successor route with G2 before G3 before resuming affected work", "old snapshots and artifacts remain traceable"]
     },
     {
       "id": "depth-limit-fallback",
       "mode": "session-coordinate",
       "lifecycle_route_ref": "LCV-DEPTH@v1",
       "route_change_requested": false,
-      "route": ["dev-req", "dev-hld", "dev-lld"],
+      "route": ["dev-req", "dev-dsn"],
       "parallel_groups": [],
       "requires_explicit_authorization": false,
       "invariants": ["the orchestrator stops spawning at the configured depth limit", "current context completes authorized specialist work sequentially", "independent review remains blocked until isolation is available"]
@@ -86,7 +116,7 @@
       "mode": "route-only",
       "lifecycle_route_ref": "LCV-PENDING-EXTERNAL@v1",
       "route_change_requested": false,
-      "route": ["dev-req", "dev-hld"],
+      "route": ["dev-req", "dev-dsn"],
       "parallel_groups": [],
       "requires_explicit_authorization": false,
       "invariants": ["cross-session recovery is required, so route-only reports the persistence gap", "route-only references a clearly marked non-durable pending route", "no fallback lifecycle directory is created in the project"]
@@ -96,28 +126,38 @@
       "mode": "durable-coordinate",
       "lifecycle_route_ref": "LCV-PROMOTION@v1",
       "route_change_requested": false,
-      "route": ["dev-lld"],
+      "route": ["dev-dsn"],
       "parallel_groups": [],
       "requires_explicit_authorization": true,
       "invariants": ["promotion_prepare records intent without writing the target", "only an authorized specialist writes the final project artifact"]
+    },
+    {
+      "id": "existing-contract-direct",
+      "mode": "direct",
+      "lifecycle_route_ref": null,
+      "route_change_requested": false,
+      "route": ["dev-fia"],
+      "parallel_groups": [],
+      "requires_explicit_authorization": false,
+      "invariants": ["uses existing contract and consumer evidence without requiring a new design", "does not start implementation or confirm integration"]
     },
     {
       "id": "frontend-consumer-alignment",
       "mode": "durable-coordinate",
       "lifecycle_route_ref": "LCV-FRONTEND@v1",
       "route_change_requested": false,
-      "route": ["dev-lld", "dev-fia", "dev-test", "dev-val"],
-      "parallel_groups": [["dev-fia", "dev-test"]],
+      "route": ["dev-test", "dev-dsn", "dev-fia", "dev-impl", "dev-fia", "dev-cr", "dev-val"],
+      "parallel_groups": [["dev-test", "dev-dsn"], ["dev-fia", "dev-test"], ["dev-fia", "dev-impl"], ["dev-fia", "dev-cr"]],
       "requires_explicit_authorization": false,
-      "invariants": ["dev-fia starts from a versioned API or machine-contract baseline", "OpenAPI is not treated as the final frontend handoff", "frontend code generation remains outside dev-fia"]
+      "invariants": ["dev-test starts from the existing G1 baseline in parallel with dev-dsn", "G3 dev-fia uses a versioned contract alongside authorized product implementation", "G4 dev-fia checks the draft against completed candidate outputs independently of dev-cr", "a revised candidate requires a fresh comparison", "OpenAPI and frontend code are not the FIA handoff"]
     },
     {
       "id": "codex-session-coordinate",
       "mode": "session-coordinate",
       "lifecycle_route_ref": "LCV-PENDING-CODEX@v1",
       "route_change_requested": false,
-      "route": ["dev-ctx", "dev-req", "dev-test", "dev-hld", "dev-lld", "dev-impl", "dev-cr", "dev-val"],
-      "parallel_groups": [["dev-test", "dev-hld"], ["dev-test", "dev-lld"]],
+      "route": ["dev-ctx", "dev-req", "dev-test", "dev-dsn", "dev-impl", "dev-cr", "dev-val"],
+      "parallel_groups": [["dev-test", "dev-dsn"]],
       "requires_explicit_authorization": false,
       "invariants": ["Codex uses native subagents for bounded specialist tasks", "test design starts at G1 and applicable test automation is implemented and reviewed before G5", "state_persistence is none and no project-local state is created", "coordination completion remains separate from lifecycle status", "the root orchestrator owns execution integration and result collection"]
     },
@@ -126,7 +166,7 @@
       "mode": "session-coordinate",
       "lifecycle_route_ref": "LCV-PENDING-NATIVE@v1",
       "route_change_requested": false,
-      "route": ["dev-req", "dev-hld", "dev-lld"],
+      "route": ["dev-req", "dev-dsn"],
       "parallel_groups": [],
       "requires_explicit_authorization": false,
       "invariants": ["missing native subagent tools do not become a specialist failure", "current context executes authorized specialist work sequentially", "tasks requiring independent context are blocked until isolation is available"]
