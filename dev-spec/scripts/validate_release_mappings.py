@@ -58,6 +58,17 @@ def _scope(value: Any) -> bool:
     )
 
 
+def snapshot_errors(snapshot: Any) -> list[str]:
+    if not isinstance(snapshot, dict) or set(snapshot) != {"system", "locator", "digest"}:
+        return ["external_snapshot must contain exactly system, locator and digest"]
+    errors = []
+    if not _text(snapshot["system"]) or not _text(snapshot["locator"]):
+        errors.append("external_snapshot system and locator must be non-empty strings")
+    if not isinstance(snapshot["digest"], str) or not SNAPSHOT_DIGEST.fullmatch(snapshot["digest"]):
+        errors.append("external_snapshot digest must be sha256: followed by 64 lowercase hex characters")
+    return errors
+
+
 def _mapping_errors(document: Any) -> list[str]:
     if not isinstance(document, dict):
         return ["release mapping must be a JSON object"]
@@ -87,14 +98,7 @@ def _mapping_errors(document: Any) -> list[str]:
     if has_commit and (not isinstance(document.get("rule_commit"), str) or not COMMIT.fullmatch(document["rule_commit"])):
         errors.append("rule_commit must be an immutable full Git commit SHA")
     if has_snapshot:
-        snapshot = document.get("external_snapshot")
-        if not isinstance(snapshot, dict) or set(snapshot) != {"system", "locator", "digest"}:
-            errors.append("external_snapshot must contain exactly system, locator and digest")
-        else:
-            if not _text(snapshot.get("system")) or not _text(snapshot.get("locator")):
-                errors.append("external_snapshot system and locator must be non-empty strings")
-            if not isinstance(snapshot.get("digest"), str) or not SNAPSHOT_DIGEST.fullmatch(snapshot["digest"]):
-                errors.append("external_snapshot digest must be sha256: followed by 64 lowercase hex characters")
+        errors.extend(snapshot_errors(document["external_snapshot"]))
     if not _refs(document.get("rule_scope"), RULE_REF):
         errors.append("rule_scope must be a non-empty unique list of exact RULE-id@version references")
     if _timestamp(document.get("updated_at")) is False:

@@ -1,6 +1,6 @@
 # 业务规则库存储与合并
 
-发布映射（含模拟发布）必须通过 dev-spec 的 `python scripts/validate_release_mappings.py --repository <目标项目根目录> --write <release-id>` 写入。用标准输入传入 UTF-8 JSON（Python subprocess.run 可用 input=json.dumps(mapping).encode()），文件标识仅用字母数字和点、下划线、连字符，以字母数字开头，不带路径和扩展名。工具固定生成 `.rules/releases/<release-id>.json`，禁止在 changes 下暂存或复制映射。发布凭据和回查日志可留在变更目录。写入后不带文件参数执行 `python scripts/validate_release_mappings.py --repository <目标项目根目录>` 全库检查，从正式文件读取 rule_commit 回查；路径、冲突或回查失败不得报告完成。
+发布映射（含模拟发布）必须通过 dev-spec 的 `python scripts/validate_release_mappings.py --repository <目标项目根目录> --write <release-id>` 写入。用标准输入传入 UTF-8 JSON（Python subprocess.run 可用 input=json.dumps(mapping).encode()），文件标识仅用字母数字和点、下划线、连字符，以字母数字开头，不带路径和扩展名。工具固定生成 `.rules/releases/<release-id>.json`，禁止在 changes 下暂存或复制映射。发布凭据和回查日志可留在变更目录。写入后不带文件参数执行 `python scripts/validate_release_mappings.py --repository <目标项目根目录>` 全库检查，按正式映射的来源回查。Git 来源核对 rule_commit，外部来源核对 external_snapshot 的系统、定位和实际内容摘要；路径、冲突或回查失败不得报告完成。
 
 ## 正文与版本
 
@@ -64,6 +64,8 @@
    updated_at: 2026-01-01T00:00:00+08:00
    ```
 
+   上例使用 Git 基准。外部权威源使用 `base = {"rule_library_version":"rules-v3","external_snapshot":{"system":"<权威系统>","locator":"<版本定位>","digest":"sha256:<64位小写十六进制>"}}`，省去 repository 和 commit。两种来源互斥。按授权取得快照并核对内容摘要，记录依据。脚本只校验声明格式和跨产物一致性。内容无法核实或已变化时停止合入，保留差异并重新确认基准。
+
    `entry_scope` 的每个对象只使用 `rule_id/version/operation`，`operation` 限 `add/modify/remove/rename`；`(rule_id, version)` 必须唯一。`candidate` 与 `base` 是增量身份的一部分，不接受空泛的“当前版本”。`confirmation.status` 只能为 `Confirmed` 才能合入，且必须有带时区的确认时间、非空范围与依据。`archive_identity` 同时确定归档身份和版本；有权威 `CHG` 时可使用稳定身份，只有 `CHG-PENDING-*` 时分配并持久化项目范围身份，记录基准、候选和增量身份，`CHG` 仅作为记录字段或别名。自动派生只适用于 `CHG-PENDING-*`，由基准、候选和增量共同形成确定性项目身份并原子独占创建。相同输入重试只能复用等价归档；同一归档身份下内容不一致必须停止。历史 `Merged` 增量不得再次执行合入。
 2. 预览时将基准、目标上的现行规则和候选内容比较，核对重号、失效引用、遗漏场景和关联规则。不同条目影响同一场景时一并核对。基准变化导致冲突或影响已确认的语义、适用范围或证据时，交回 `dev-req` 确认，并沿 [失效规则](../../dev-orch/references/invalidation-rules.md) 评估重验。保留无冲突的独立范围，但不要自行缩小已授权的合入范围或把部分完成记为全部完成。
 3. 开发变更在增量 sources 中列全适用的版本化 AC。候选就绪前从已确认提案逐项摘录 `RULEINC.rule_acceptance`，例如 `{"RULE-017@v2":["AC-031@v2"],"RULE-018@v1":["AC-032@v1"]}`。单条增量可以省略映射，此时全部 AC 均归该条。多条增量必须明确每个条目的非空 AC 列表，允许共享，不能在门禁中临时调换。映射变化时重建增量版本，不能改写历史。正式合入前和合入完成复核都要按[合入准备](prepare-bundle.md)核对 GATE.rule_coverage。按条目及验收逐项与真实测试证据关联，业务责任方仍须核实映射语义。存量补录不需要此表。整数 2 与字符串 v2 均引用同一条目版本，禁止重复或冲突操作。
@@ -99,10 +101,10 @@
 }
 ```
 
-`rule_commit` 必须是规则仓库中真实存在的完整不可变小写提交，不接受 `HEAD`、分支、标签或省略引用。外部权威规则源可替代 `rule_commit` 使用 `external_snapshot: {system, locator, digest}`；二者互斥，`digest` 为 `sha256:` 加 64 位小写十六进制。校验器只检查外部快照声明结构与映射冲突，不读取或认证快照；线上查询必须独立取得快照并验证其内容摘要、范围和发布依据，无法验证时标为未确认。`Confirmed` 映射的 `release_evidence` 必须引用项目发布依据；没有发布依据的后补关联使用 `status: Unconfirmed` 并允许空 `release_evidence`，查询时不得冒充已确认线上口径。Git 提交须直接指向 commit 对象，不能传入可解引用的标签对象。scope 每项表示独立生效对象的精确标识。同一 release/channel 下任一对象重叠时，规则提交或外部快照、规则范围、发布依据和状态必须一致。别名、层级和通配范围先按项目政策展开为互斥标识，无法确定时报告歧义。相同对象允许完全一致的幂等重复映射；规则提交或外部快照、规则范围、证据或状态不一致时必须停止并交回发布责任方，不能静默覆盖。提交多个映射时运行：
+`rule_commit` 必须是规则仓库中真实存在的完整不可变小写提交，不接受 `HEAD`、分支、标签或省略引用。外部权威规则源可替代 `rule_commit` 使用 `external_snapshot: {system, locator, digest}`；二者互斥，`digest` 为 `sha256:` 加 64 位小写十六进制。校验器只检查外部快照声明结构与映射冲突，不读取或认证快照；线上查询必须独立取得快照并验证其内容摘要、范围和发布依据，无法验证时标为未确认。`Confirmed` 映射的 `release_evidence` 必须引用项目发布依据；没有发布依据的后补关联使用 `status: Unconfirmed` 并允许空 `release_evidence`，查询时不得冒充已确认线上口径。Git 提交须直接指向 commit 对象，不能传入可解引用的标签对象。scope 每项表示独立生效对象的精确标识。同一 release/channel 下任一对象重叠时，规则提交或外部快照、规则范围、发布依据和状态必须一致。别名、层级和通配范围先按项目政策展开为互斥标识，无法确定时报告歧义。相同对象允许完全一致的幂等重复映射；规则提交或外部快照、规则范围、证据或状态不一致时必须停止并交回发布责任方，不能静默覆盖。核对多个映射时从套件根目录运行以下命令。用实际项目路径替换占位符，工具自动枚举正式映射。
 
 ```text
-python dev-spec/scripts/validate_release_mappings.py .rules/releases/*.json --repository .
+python dev-spec/scripts/validate_release_mappings.py --repository <目标项目根目录>
 ```
 
 已有 OpenSpec 项目沿用项目现有的同步和归档流程。将 OpenSpec 规格和变更记录作为来源引用；正式需求和验证引用绑定规则位置与版本。外部项目工具缺失时仍可查询与预览，待其工作流完成后再确认合入状态。

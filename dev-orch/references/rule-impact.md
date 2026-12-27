@@ -18,7 +18,7 @@
 1. dev-req 比较确认前后的业务行为。Changed 在确认后自动交 dev-spec 维护提案。单技能执行时由 dev-orch 单独分派并核对实际提案路径、版本和范围，再恢复依赖工作。无确认只预览。
 2. dev-impl 逐项检查候选与基准的实际差异。Changed 缺少有效绑定时自动交 dev-spec 绑定精确增量。缺提案先补需求确认，不能按无变化处理。
 3. dev-cr 独立复核实际行为，包括原判 Unchanged 的代码。发现漏项时将差异交回 dev-req 确认或要求 dev-impl 撤销越界实现，重核候选并复审，仅仍有规则变化时重新绑定。候选、范围或基线变化后，旧结论及受影响证据需按[失效规则](invalidation-rules.md)重核。
-4. dev-val 分开报告普通验证、规则合入。缺口不阻塞已有授权的普通测试，不能把未绑定运行事后当作合入依据。Changed 在候选绑定、适用评审及有效验证满足后自动交 [dev-spec](../../dev-spec/SKILL.md) 联合校验与合入。dev-orch 承接影响通知并核实传播结果。取得发布依据后再核对正式发布映射、全库校验和 Git 回查，拒绝 changes 下的临时映射，不等待未来发布才结束开发。
+4. dev-val 分开报告普通验证、规则合入。缺口不阻塞已有授权的普通测试，不能把未绑定运行事后当作合入依据。Changed 在候选绑定、适用评审及有效验证满足后自动交 [dev-spec](../../dev-spec/SKILL.md) 联合校验与合入。dev-orch 承接影响通知并核实传播结果。取得发布依据后再核对正式发布映射、全库校验和相应来源回查（Git 提交或外部快照内容摘要），拒绝 changes 下的临时映射，不等待未来发布才结束开发。
 5. 未解决的 Unknown、漏项、绑定或合入失败、未完成的影响传播均须列明责任方与恢复条件，不能宣称整体交付完成。只读或单阶段任务交付本阶段结果和缺口即可，不扩大授权。恢复时复用有效提案和归档，避免重复合入。
 
 ## 跨阶段核对
@@ -44,7 +44,7 @@
 
 Changed 还需 proposal、binding、merge、propagation 四项，各含相同 candidate、scope 和已核验成功的 basis 引用。以下字段从各自证据独立摘录，不从同一记录复制补齐。
 
-- proposal、binding、merge 都提供相同的不可变 base（repository、完整 commit、rule_library_version）及顺序一致的 entry_scope（每项为 rule_id、version、operation）。提案 basis 指向提案版本，提案阶段不要求预先取得增量编号。
+- proposal、binding、merge 都提供相同的不可变 base（rule_library_version 加 repository 与完整 commit，或同一版本字段加已核实的 external_snapshot，按[增量契约](../../dev-spec/references/rule-library.md)二选一）及顺序一致的 entry_scope（每项为 rule_id、version、operation）。提案 basis 指向提案版本，提案阶段不要求预先取得增量编号。
 - binding 和 merge 的 rule_increment_ref 与 basis 均使用同一精确增量引用，例如 `RULEINC-1@v1`。propagation 的 basis 指向已核实传播的通知，sources 从通知原文摘录并包含已合入的增量引用。仅有 Prepared 草稿不能作为传播完成依据。
 
 Disabled 单独输入，例如 `{"project":"shop","scope":"orders","disabled_by":{"project":"shop","scope":"orders","source":"AGENTS.md","version":"v2"}}`。顶层为目标项目和范围，内层为政策覆盖对象、来源和版本。先查证原文明确关闭且版本有效，再按已覆盖范围填写。旧版单字符串、占位值或混入普通阶段记录均不接受。

@@ -35,8 +35,9 @@ def derive_pending_archive_id(increment: Any) -> str:
     target = increment.get("baseline") if baseline else candidate
     if not isinstance(base, dict) or not isinstance(target, dict):
         raise ValueError("rule increment requires structured base and candidate or baseline identities")
+    source_keys = ("external_snapshot",) if "external_snapshot" in base else ("repository", "commit")
     identity = {
-        "base": {key: base.get(key) for key in ("repository", "commit", "rule_library_version")},
+        "base": {key: base.get(key) for key in (*source_keys, "rule_library_version")},
         "rule_increment": {key: increment.get(key) for key in ("id", "version")},
     }
     if baseline:

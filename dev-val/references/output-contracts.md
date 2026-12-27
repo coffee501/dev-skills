@@ -35,7 +35,7 @@ objective: 验证目标
 sources: [TC-001@v1, IMP-001@v2, BUILD-001@v1, REV-001@v1]
 applies_to: {target: commit-or-build, environment: test-environment}
 test_refs: [TC-001@v1]
-commands: [safe-command-summary]
+commands: [safe-command-summary]  # 纯人工执行填 []，在 attempts 中记录步骤与观察
 limits: {timeout_seconds: 600, concurrency: 1}
 attempts: []
 cleanup: {status: completed, residuals: []}
@@ -113,6 +113,7 @@ applies_to: {target: candidate-version, environment: test-environment}
 rule_version: gate-policy-version
 rule_increment_ref: RULEINC-001@v1
 candidate: {id: build-or-candidate-id, version: candidate-version}
+# 外部基准沿用 RULEINC.base 的 rule_library_version 和 external_snapshot，整项替换以下 Git 示例。
 base: {repository: canonical-project-identity, commit: immutable-git-sha, rule_library_version: rules-v3}
 rule_entry_scope:
   - {rule_id: RULE-017, version: 2, operation: modify}
@@ -154,9 +155,9 @@ updated_at: 2026-01-01T00:00:00+08:00
 
 `GATE` 是一次完整验证或正式G5评估的闭环产物。`run_refs/evidence_refs/defect_refs` 分别引用执行、证据和已识别缺陷；没有缺陷时保留空列表。`target_results` 必须逐一覆盖 `validation_targets` 中的 `VAL/DVAL`，不允许总体结论掩盖局部失败或阻塞。`execution_summary` 只用于阅读，不能以数量或通过率替代聚合规则。`unverified_scope` 记录未被当前证据覆盖的适用范围；共享 `risks` 字段在 `GATE` 中表示结论形成后仍存在的剩余风险。
 
-首版写入前对照执行前的范围记录。已明确排除的工作在 `reason` 记录依据，不写入 `unverified_scope`。例如目标仅为隔离模型且全部必测条件均有有效证据时，可写 `"unverified_scope": [], "reason": "按 RUN-001@v1 仅验证隔离模型，真实联调不在本次目标内"`。若联调是必测项但无法执行，则使用稳定缺口引用，如 `"unverified_scope": ["GAP-MES-INTEGRATION"]`，逐目标保留阻塞状态。不得用 `risks` 替代范围内缺口。
+首版写入前对照执行前的范围记录。已明确排除的工作在 `reason` 记录依据，不写入 `unverified_scope`。例如目标仅为组件验证且全部必测条件均有有效证据时，可写 `"unverified_scope": [], "reason": "按 RUN-001@v1 仅验证组件，真实联调不在本次目标内"`。若联调是必测项但无法执行，则使用稳定缺口引用，如 `"unverified_scope": ["GAP-001"]`，逐目标保留阻塞状态。不得用 `risks` 替代范围内缺口。
 
-规则变更证据应从实际运行记录核实版本，并在首次保存前逐份核对。以文件目标为例，`EVD.applies_to` 包含 `target`（如 `mes.py`）、`environment` 和 `candidate_version`（与 `RULEINC.candidate.version` 完全相同）。不要只写在 EVD 顶层。结构化目标保留原始定位和版本字段。核对每份证据的运行引用、时效和环境，再将增量、门禁与全部证据传给 `validate_rule_increment.py`。缺失或不一致时先查原始记录，必要时重跑。
+规则变更证据应从实际运行记录核实版本，并在首次保存前逐份核对。`EVD.applies_to` 包含 `target`（按对应 RUN 原样记录）、`environment` 和 `candidate_version`（与 `RULEINC.candidate.version` 完全相同）。不要只写在 EVD 顶层。结构化目标保留原始定位和版本字段。核对每份证据的运行引用、时效和环境，再将增量、门禁与全部证据传给 `validate_rule_increment.py`。缺失或不一致时先查原始记录，必要时重跑。
 
 用于开发变更合入的 GATE 在最终校验时还须提供 `rule_coverage`，每行包含版本化的 `rule_ref/ac_ref/test_ref/target_ref`，分别对应规则条目、验收、测试用例和验证目标。按增量中的 rule_acceptance 对应关系逐条核实确认记录和测试设计，覆盖增量中全部条目及其 sources 中的全部适用 AC。对应目标的同一份证据须同时引用该 AC 和 TC。授权例外仍需证据，不能替代覆盖。普通验证、存量补录和预览不强制此表。
 

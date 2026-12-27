@@ -97,7 +97,7 @@ class DevSpecContractTests(unittest.TestCase):
             "归档 `evidence_refs` 必须与该门禁的证据集合一致且无重复",
             "--gate GATE.json --evidence EVD-001.json",
             "release-rule-mapping",
-            "validate_release_mappings.py .rules/releases/*.json --repository .",
+            "validate_release_mappings.py --repository <目标项目根目录>",
             "不接受 `HEAD`、分支、标签",
             "完全一致的幂等重复映射",
             "并允许空 `release_evidence`",
@@ -107,6 +107,9 @@ class DevSpecContractTests(unittest.TestCase):
     def test_entrypoints_and_orchestrator_use_canonical_contract(self) -> None:
         agents = (SUITE_ROOT / ".agents" / "skills" / "dev-spec" / "SKILL.md").read_text(encoding="utf-8")
         claude = (SUITE_ROOT / ".claude" / "skills" / "dev-spec" / "SKILL.md").read_text(encoding="utf-8")
+        for entry in (agents, claude, self.skill):
+            description = next(line for line in entry.splitlines() if line.startswith("description:"))
+            self.assertIn("外部快照", description)
         self.assertIn("../../../dev-spec/SKILL.md", agents)
         self.assertIn("${CLAUDE_SKILL_DIR}/../../../dev-spec/SKILL.md", claude)
         orchestrator = (SUITE_ROOT / "dev-orch" / "AGENT.md").read_text(encoding="utf-8")

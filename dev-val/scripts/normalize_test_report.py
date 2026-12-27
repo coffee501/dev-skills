@@ -15,13 +15,11 @@ RETRY_ELEMENTS = {"flakyFailure", "flakyError", "rerunFailure", "rerunError"}
 RESULT_ELEMENTS = {"failure", "error", "skipped"} | RETRY_ELEMENTS
 
 
-def _text(node: ET.Element | None, limit: int) -> str | None:
-    if node is None:
-        return None
+def _detail(node: ET.Element, limit: int) -> dict[str, Any]:
     body = "".join(node.itertext())
     value = (node.get("message") or "") + ("\n" + body if body else "")
     value = value.strip()
-    return value[:limit] if value else None
+    return {"detail": value[:limit] if value else None, "detail_truncated": len(value) > limit}
 
 
 def _case_result(case: ET.Element, limit: int) -> dict[str, Any]:
@@ -34,32 +32,31 @@ def _case_result(case: ET.Element, limit: int) -> dict[str, Any]:
     rerun = next((node for node in retry_nodes if node.tag.startswith("rerun")), None)
     if failure is not None or error is not None:
         status = "Failed"
-        detail = _text(failure if failure is not None else error, limit)
+        detail = _detail(failure if failure is not None else error, limit)
     elif skipped is not None:
         status = "Skipped"
-        detail = _text(skipped, limit)
+        detail = _detail(skipped, limit)
     elif rerun is not None:
         status = "Failed"
-        detail = _text(rerun, limit)
+        detail = _detail(rerun, limit)
     elif unsupported:
         status = "Blocked"
-        detail = "Unsupported result extension; inspect the source report."
+        detail = {"detail": "Unsupported result extension; inspect the source report."}
     else:
         status = "Passed"
-        detail = None
+        detail = {"detail": None}
     result = {
         "id": case.get("id"),
         "classname": case.get("classname"),
         "name": case.get("name") or "unnamed-test",
         "duration_seconds": float(case.get("time", "0") or 0),
         "status": status,
-        "detail": detail,
+        **detail,
     }
     if retry_nodes or unsupported:
         result["flaky"] = status == "Passed" and any(node.tag.startswith("flaky") for node in retry_nodes)
         result["failure_history"] = [
-            {"kind": node.tag, "detail": _text(node, limit),
-             "detail_truncated": len(_text(node, sys.maxsize) or "") > limit}
+            {"kind": node.tag, **_detail(node, limit)}
             for node in case if node.tag in RESULT_ELEMENTS - {"skipped"} or node in unsupported
         ]
     if unsupported:
@@ -69,13 +66,22 @@ def _case_result(case: ET.Element, limit: int) -> dict[str, Any]:
 
 def normalize_junit(path: Path, run_id: str, detail_limit: int = 4000) -> dict[str, Any]:
     root = ET.parse(path).getroot()
-    suites = list(root.iter("testsuite"))
+    suites = list(root.iterfind(".//{*}testsuite"))
+    if root.tag.rpartition("}")[2] == "testsuite":
+        suites.insert(0, root)
+    if not suites and root.tag.rpartition("}")[2] != "testsuites":
+        raise ValueError("no JUnit testsuite found")
 
     cases: list[dict[str, Any]] = []
     suite_names: list[str] = []
     for suite_index, suite in enumerate(suites, 1):
         suite_names.append(suite.get("name") or "unnamed-suite")
-        for case_index, case in enumerate(suite.findall("testcase"), 1):
+        for case_index, case in enumerate(suite.findall("{*}testcase"), 1):
+            # Strip the case namespace only, leaving unrelated vendor extensions distinct.
+            namespace, _, _ = case.tag.rpartition("}")
+            if namespace:
+                for node in case:
+                    node.tag = node.tag.removeprefix(namespace + "}")
             result = _case_result(case, detail_limit)
             result["source_locator"] = f"{path}#suite={suite_index}&case={case_index}"
             cases.append(result)
@@ -99,6 +105,7 @@ def normalize_junit(path: Path, run_id: str, detail_limit: int = 4000) -> dict[s
         "totals": totals,
         "cases": cases,
         "limitations": [
+            *([] if cases else ["No test cases collected; verify report format and test selection."]),
             "This normalized report is derived evidence and does not replace the source report.",
             "Version, environment, expected-source and authorization context must be recorded in RUN/EVD.",
             "Review output for secrets or sensitive data before retention or sharing.",

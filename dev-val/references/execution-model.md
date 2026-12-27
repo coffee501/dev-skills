@@ -30,7 +30,7 @@
 | `target` | 代码、构建、镜像、契约和配置版本 |
 | `environment` | 环境身份、拓扑版本、所有者和隔离级别 |
 | `data_conditions` | 数据集、敏感级别、生成与清理方式 |
-| `commands` | 入口、参数、工作目录、超时和执行顺序 |
+| `commands` | 命令执行时记录入口、参数、工作目录、超时和顺序。纯人工执行填 `[]`，在 `attempts` 记录操作者、步骤、时间、实际观察和证据位置 |
 | `limits` | 并发、速率、数据量、时长、资源和费用上限 |
 | `authorization` | 执行范围及高风险操作依据 |
 | `stop_conditions` | 错误率、资源、外部影响和人工停止条件 |
@@ -83,9 +83,11 @@
 
 规范化报告不得丢弃首次失败、跳过、错误、重试和原始定位器。规范化结果是派生证据，不替代原始报告。
 
+按来源格式选择解析方法。内置工具解析 JUnit XML 中的 `testsuite` 与直属 `testcase`，支持报告命名空间和嵌套套件。其他格式按来源核对用例与结果。未收集到用例时核查筛选和格式，不能计为通过。
+
 内置 JUnit 规范化器保留普通 `failure/error/skipped`，并识别 [Maven Surefire 的重试扩展](https://maven.apache.org/surefire/maven-surefire-plugin/examples/rerun-failing-tests.html)：`flakyFailure/flakyError` 表示重试后通过，最终状态仍为 `Passed`，同时记录 `flaky: true` 和按原文顺序排列的 `failure_history`；`rerunFailure/rerunError` 表示失败的重试，不能被当作无失败的通过。历史失败本身不机械推翻当前逐目标证据或正式例外的门禁结论。
 
-每个规范化用例的 `source_locator` 包含原始文件和从 1 开始的全局 testsuite 顺序、该 suite 的直接 testcase 顺序，便于回到完整记录。失败历史保留元素类型与包含嵌套 stackTrace、system-out/system-err 的有界详情；超出 `detail_limit` 时记录 `detail_truncated`，完整内容仍以原始文件为准。不识别但名称表明涉及 retry/rerun/flaky/failure/error 的用例扩展会列入 `unsupported_result_elements` 和报告 `limitations`，原本将被推断为通过的用例保持 `Blocked`，等待核对原始报告。`totals.blocked/flaky` 与这些可选字段是现有规范化格式的增量字段，不改变 EVD 或 GATE 状态模型。
+每个规范化用例的 `source_locator` 包含原始文件和从 1 开始的全局 testsuite 顺序、该 suite 的直接 testcase 顺序，便于回到完整记录。失败、错误、跳过及重试历史的详情包含嵌套的 stackTrace、system-out/system-err。`detail_truncated` 为真时，摘要已超过 `detail_limit` 被截断。若缺失部分影响判断，按 `source_locator` 回查原文后再说明差异，无法回查时明确证据缺口。不识别但名称表明涉及 retry/rerun/flaky/failure/error 的用例扩展会列入 `unsupported_result_elements` 和报告 `limitations`，原本将被推断为通过的用例保持 `Blocked`，等待核对原始报告。`totals.blocked/flaky` 与这些可选字段是现有规范化格式的增量字段，不改变 EVD 或 GATE 状态模型。
 
 ## 清理与终止
 

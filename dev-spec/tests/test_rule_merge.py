@@ -165,6 +165,35 @@ class RuleMergeTests(unittest.TestCase):
         path.write_text(json.dumps(self.evidence()), encoding="utf-8")
         return path
 
+    def test_external_rule_base_survives_merge_and_rejects_drift(self):
+        inc, gate, archive = self.increment(), self.gate(), self.archive()
+        snapshot = dict(system="catalog", locator="rules/active", digest="sha256:" + "c" * 64)
+        base = dict(rule_library_version="v3", external_snapshot=snapshot)
+        for item in (inc, gate, archive):
+            item["base"] = copy.deepcopy(base)
+        path = self.evidence_path()
+        def check():
+            return self.validator.validate_merge(inc, archive, self.impact(), gate, [path])
+        self.assertEqual(check(), [])
+        gate["base"]["external_snapshot"]["digest"] = "sha256:" + "d" * 64
+        self.assertIn("base", " ".join(check()))
+        for invalid in (dict(base, commit="a" * 40, repository="repo"),
+                        dict(base, external_snapshot=dict(snapshot, digest="latest")),
+                        dict(base, external_snapshot=dict(snapshot, locator="")),
+                        dict(base, rule_library_version="")):
+            inc["base"] = archive["base"] = gate["base"] = invalid
+            self.assertIn("base", " ".join(check()))
+
+    def test_pending_archive_distinguishes_external_snapshots(self):
+        allocator = self.validator._load("allocator", ROOT / "scripts" / "archive_rule_increment.py")
+        inc = self.increment()
+        inc["change"] = "CHG-PENDING-1"
+        snapshot = dict(system="catalog", locator="rule", digest="sha256:" + "a" * 64)
+        inc["base"] = dict(rule_library_version="v1", external_snapshot=snapshot)
+        first = allocator.derive_pending_archive_id(inc)
+        snapshot["digest"] = "sha256:" + "b" * 64
+        self.assertNotEqual(first, allocator.derive_pending_archive_id(inc))
+
     def test_merge_rechecks_upstream_bindings(self):
         path = self.evidence_path()
         for index, wrong in [(0, "REQ-999@v9"), (1, "RULE-017@v3")]:

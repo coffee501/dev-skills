@@ -106,6 +106,15 @@ class RuleCoordinationTests(unittest.TestCase):
                 self.data[step][field] = value
                 self.assertTrue(pending(self.data))
 
+    def test_external_base_requires_the_same_snapshot_at_every_step(self):
+        self.changed()
+        for step in ("proposal", "binding", "merge"):
+            self.data[step]["base"] = dict(rule_library_version="v1", external_snapshot=dict(
+                system="registry", locator="rules", digest="sha256:" + "a" * 64))
+        self.assertFalse(pending(self.data))
+        self.data["binding"]["base"]["external_snapshot"]["locator"] = "other"
+        self.assertTrue(pending(self.data))
+
     def test_exact_baseline_and_ordered_scope(self):
         self.changed()
         self.data["merge"]["base"]["commit"] = "b"*40

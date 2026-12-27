@@ -194,6 +194,26 @@ class EvidenceGateRegressions(unittest.TestCase):
         with patch.object(self.normalizer.ET, "parse", return_value=ET.ElementTree(ET.fromstring(xml))):
             return self.normalizer.normalize_junit(Path("memory.xml"), "RUN-1")
 
+    def test_junit_namespaces_preserve_nested_results_and_locations(self):
+        report = self.normalize_xml('''<testsuites xmlns="urn:report"><testsuite name="outer">
+          <testcase name="one"><skipped/></testcase>
+          <testsuite name="inner"><testcase name="two"><failure>broken</failure></testcase>
+          <testcase name="three"><flakyError>retry</flakyError></testcase></testsuite>
+        </testsuite></testsuites>''')
+        self.assertEqual([c["status"] for c in report["cases"]], ["Skipped", "Failed", "Passed"])
+        self.assertEqual(report["totals"]["flaky"], 1)
+        self.assertEqual(report["cases"][1]["source_locator"], "memory.xml#suite=2&case=1")
+
+    def test_junit_unrecognized_input_is_not_an_empty_run(self):
+        wrapped = self.normalize_xml('''<report><j:testsuite xmlns:j="urn:junit">
+          <j:testcase name="failed"><j:error/></j:testcase></j:testsuite></report>''')
+        self.assertEqual(wrapped["totals"]["failed"], 1)
+        with self.assertRaises(ValueError):
+            self.normalize_xml("<report><case result='failed'/></report>")
+        empty = self.normalize_xml("<testsuite/>")
+        self.assertEqual(empty["totals"]["tests"], 0)
+        self.assertIn("No test cases", " ".join(empty["limitations"]))
+
     def test_junit_flaky_success_preserves_first_failure_and_retry_metadata(self):
         for kind in ("flakyFailure", "flakyError"):
             with self.subTest(kind=kind):
@@ -246,6 +266,18 @@ class EvidenceGateRegressions(unittest.TestCase):
         self.assertEqual(len(case["failure_history"][0]["detail"]), 8)
         self.assertTrue(case["failure_history"][0]["detail_truncated"])
         self.assertEqual(case["source_locator"], "memory.xml#suite=1&case=1")
+
+    def test_shortened_case_details_are_identifiable_without_retry_history(self):
+        for kind in ("failure", "error", "skipped"):
+            for limit in (0, 3, 4):
+                with self.subTest(kind=kind, limit=limit):
+                    root = ET.fromstring(f'<testsuite><testcase><{kind} message="未保留值"/></testcase></testsuite>')
+                    with patch.object(self.normalizer.ET, "parse", return_value=ET.ElementTree(root)):
+                        report = self.normalizer.normalize_junit(Path("sample.xml"), "RUN-1", detail_limit=limit)
+                    case = report["cases"][0]
+                    self.assertEqual(case["detail"], "未保留值"[:limit])
+                    self.assertEqual(case.get("detail_truncated", False), limit < 4)
+                    self.assertEqual(case["source_locator"], "sample.xml#suite=1&case=1")
 
     def test_junit_standard_results_keep_existing_meaning(self):
         report = self.normalize_xml('''<testsuite name="s"><testcase name="pass"/>

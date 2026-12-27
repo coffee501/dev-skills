@@ -67,8 +67,15 @@ def _same_scope_identity(actual: Any, expected: Any) -> bool:
     return bool(keys) and all(actual[key] == expected[key] for key in keys)
 
 def _base(value: Any) -> bool:
+    if not _objects(value, ("rule_library_version",)):
+        return False
+    if "external_snapshot" in value:
+        if "commit" in value or "repository" in value:
+            return False
+        mappings = _load_validator(Path(__file__).with_name("validate_release_mappings.py"))
+        return not mappings.snapshot_errors(value["external_snapshot"])
     return (
-        _objects(value, ("repository", "commit", "rule_library_version"))
+        _objects(value, ("repository", "commit"))
         and GIT_COMMIT.fullmatch(str(value.get("commit", ""))) is not None
     )
 
@@ -145,7 +152,7 @@ def _increment_errors(document: Any) -> list[str]:
     if document.get("status") not in INCREMENT_STATUSES:
         errors.append("status is not a supported rule increment status")
     if not _base(document.get("base")):
-        errors.append("base must bind repository, immutable commit and rule_library_version")
+        errors.append("base requires rule_library_version and either repository with immutable commit or external_snapshot with system, locator and sha256 digest")
     if document.get("work_kind", "change") not in ("change", "baseline"):
         errors.append("work_kind must be change or baseline")
     if not baseline and not _candidate(document.get("candidate")):
@@ -225,15 +232,16 @@ def _increment_errors(document: Any) -> list[str]:
                 errors.append("confirmation.scope must cover every entry_scope.rule_id")
     return errors
 
-def _load_dev_val_validator():
-    suite_root = Path(__file__).resolve().parents[2]
-    path = suite_root / "dev-val" / "scripts" / "validate_artifact.py"
-    spec = importlib.util.spec_from_file_location("dev_val_artifact_validator", path)
+def _load_validator(path: Path):
+    spec = importlib.util.spec_from_file_location(path.stem, path)
     if spec is None or spec.loader is None:
         raise RuntimeError(f"unable to load {path}")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+def _load_dev_val_validator():
+    return _load_validator(Path(__file__).resolve().parents[2] / "dev-val/scripts/validate_artifact.py")
 
 def _gate_errors(document: Any, checked_at: datetime | None) -> list[str]:
     if not isinstance(document, dict):
