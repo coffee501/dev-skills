@@ -151,10 +151,45 @@ class DevDesignContractTests(unittest.TestCase):
                     self.assertEqual(invalid_references(declarations, registered), set())
 
     def test_outline_navigation_follows_numbered_sections(self):
-        for name in ("outline.md", "architecture-outline.md"):
+        for name in ("outline.md", "architecture-outline.md", "design-example.md"):
             with self.subTest(outline=name):
                 links, headings = numbered_navigation((REFS / name).read_text(encoding="utf-8"))
                 self.assertEqual(links, headings)
+
+    def test_example_is_routed_and_preserves_its_acceptance_mapping(self):
+        # Only this worked example has these IDs. Generated designs use project IDs.
+        example = REFS / "design-example.md"
+        self.assertIn(example, {path for path, _ in local_links(ROOT / "SKILL.md")})
+        body = guide_text(example.read_text(encoding="utf-8"))
+        expected = {
+            "AC-01": ("DET-01", "DVAL-02"),
+            "AC-02": ("DET-01", "DVAL-02"),
+            "AC-03": ("DET-01", "DVAL-01"),
+            "AC-04": ("DET-02", "DVAL-01"),
+        }
+        rows = [row for row in table_rows(body) if row[0] in expected]
+        self.assertCountEqual([row[0] for row in rows], list(expected))
+        for ac, *cells in rows:
+            with self.subTest(ac=ac):
+                self.assertCountEqual(re.findall(r"(?:DET|DVAL)-\d+", " ".join(cells)),
+                                      expected[ac])
+
+    def test_full_example_and_review_follow_detail_outline(self):
+        # Compare the suite's reference materials only, never project deliverables.
+        def top_sections(name):
+            text = guide_text((REFS / name).read_text(encoding="utf-8"))
+            return [value[1] for kind, value, _, _ in markdown_blocks(text)
+                    if kind == "heading" and value[0] == 2]
+
+        def numbered(name):
+            return [h for h in top_sections(name) if re.match(r"^\d+\. ", h)]
+
+        outline = numbered("outline.md")
+        self.assertTrue(outline)
+        self.assertEqual(numbered("design-example.md"), outline)
+        review = top_sections("review-checklist.md")
+        for heading in outline:
+            self.assertIn(heading.split(". ", 1)[1], review)
 
     def test_markdown_links_resolve_inside_suite(self):
         for source in ROOT.rglob("*.md"):
