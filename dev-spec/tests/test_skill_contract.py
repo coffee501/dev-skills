@@ -41,6 +41,22 @@ class DevSpecContractTests(unittest.TestCase):
         for path in ("capabilities/<能力>/rules.md", "changes/<archive-id>.md", "releases/<release-id>.json"):
             self.assertIn(".rules/" + path, self.library)
 
+    def test_constraint_scope_and_unlabeled_requirements(self) -> None:
+        scope = self.library.partition("## 业务约束的收录范围")[2].split("\n## ", 1)[0]
+        for term in ("业务结果", "默认值", "实现细节", "未确认", "不要求虚构流程"):
+            self.assertIn(term, scope)
+        handoff = (SUITE_ROOT / "dev-req/references/output-contracts.md").read_text(
+            encoding="utf-8"
+        ).partition("## 规则增量交付")[2]
+        for term in ("未单独编号", "原文位置", "版本化 AC"):
+            self.assertIn(term, handoff)
+
+    def test_query_constraints_have_a_non_sequential_example(self) -> None:
+        example = (ROOT / "references/library-example.md").read_text(encoding="utf-8")
+        query = example.partition("## 订单查询")[2].split("\n## ", 1)[0]
+        for term in ("本人", "默认", "明确指定", "RULE-", "REQ-", "AC-"):
+            self.assertIn(term, query)
+
     def test_flow_queries_and_rule_ownership(self) -> None:
         self.assertIn("rule-library.md#业务流程与规则", self.skill)
         self.assertIn("按流程查询", self.skill)
