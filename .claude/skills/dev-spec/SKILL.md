@@ -1,6 +1,6 @@
 ---
 name: dev-spec
-description: 按业务能力维护项目规则库，依据 Git 提交或外部快照查询指定版本的规则、预览或合入已确认的需求增量，并追溯规则历史。规则语义确认交给 dev-req。
+description: 按业务能力和业务流程维护项目规则库，依据 Git 提交或外部快照查询指定版本的流程与规则、预览或合入已确认的需求增量，并追溯规则历史。业务语义确认交给 dev-req。
 disable-model-invocation: false
 ---
 

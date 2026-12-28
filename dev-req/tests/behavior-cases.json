@@ -2,6 +2,33 @@
   "schema_version": 1,
   "cases": [
     {
+      "id": "handoff-order-changes-before-approval",
+      "mode": "incremental-refinement",
+      "features": ["state", "spec", "handoff"],
+      "request": "已确认普通申请由提交即占名额改成审批通过才占名额，名额上限不变，审批时名额不足则退回。加急申请仍在提交时占名额。请更新需求并交接。",
+      "expected_invariants": [
+        "将占用时点和退回条件识别为业务规则变更，核对普通申请提交后未占用、通过时占用和名额不足退回的结果",
+        "交给规格、设计和测试的内容均能定位普通申请变更前后的路径、加急申请的保留分支和相应验收"
+      ],
+      "forbidden_outcomes": [
+        "因名额上限不变而判定没有业务变化",
+        "直接修改共用规则使加急申请也改为审批时占用"
+      ]
+    },
+    {
+      "id": "presentation-only-reorders-branches",
+      "mode": "incremental-refinement",
+      "features": ["spec", "read-only"],
+      "request": "只读评审修订稿。普通申请和加急申请两个独立分支仅调换了展示顺序，入口、占用时点、结果及验收均与原稿一致。",
+      "expected_invariants": [
+        "比较两条路径的业务条件和结果，说明展示顺序变化不影响执行顺序",
+        "保留已有规则和验收的对应关系"
+      ],
+      "forbidden_outcomes": [
+        "把展示顺序变更当成业务变化而创建提案"
+      ]
+    },
+    {
       "id": "feedback-corrects-batch-boundary",
       "mode": "incremental-refinement",
       "features": ["batch", "feedback"],

@@ -244,6 +244,24 @@ class RuleIncrementBehaviorTests(unittest.TestCase):
         ev["expected_sources"] = ["AC-999@v1"]
         self.assertTrue(self.validator.validate(inc, gate, self.write_evidence(paths[0].parent, ev)))
 
+    def test_changed_timeout_also_covers_preserved_paid_branch(self):
+        inc, gate, ev = self.increment(), self.gate(), self.evidence()
+        preserved = "AC-032@v1"
+        inc["sources"].append(preserved)
+        inc["confirmation"]["scope"].append("AC-032")
+        ev["validity"]["freshness_until"] = "2099-01-01T00:00:00+08:00"
+        directory = self.temporary_directory()
+        paths = self.write_evidence(directory, ev)
+        self.assertIn("rule_coverage missing RULE-017@v2/AC-032@v1",
+                      self.validator.validate(inc, gate, paths))
+
+        gate["rule_coverage"].append(dict(gate["rule_coverage"][0], ac_ref=preserved))
+        self.assertIn("missing target evidence", " ".join(self.validator.validate(inc, gate, paths)))
+        ev["sources"].append(preserved)
+        ev["expected_sources"].append(preserved)
+        ev["observations"].append("paid orders remained open after the timeout")
+        self.assertEqual(self.validator.validate(inc, gate, self.write_evidence(directory, ev)), [])
+
     def test_swapping_criteria_between_rules_is_not_coverage(self):
         inc, gate, ev = self.increment(), self.gate(), self.evidence()
         inc["entry_scope"].append(dict(rule_id="RULE-018", version=1, operation="remove"))

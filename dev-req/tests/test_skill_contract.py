@@ -29,6 +29,24 @@ class DevReqContractTests(unittest.TestCase):
         self.assertRegex(handoff, r"按模块.*变化.*保持项.*契约证据")
         self.assertRegex(handoff, r"未决问题.*原号.*依赖.*解除条件.*已解决.*确认依据")
 
+    def test_flow_changes_reach_spec_and_both_design_branches(self) -> None:
+        skill = (ROOT / "SKILL.md").read_text("utf8").split("## 规则核对与交付", 1)[1]
+        self.assertRegex(skill, r"处理顺序.*交接条件.*Changed")
+        self.assertIn("references/output-contracts.md#规则增量交付", skill)
+        contract = (ROOT / "references/output-contracts.md").read_text("utf8")
+        increment, downstream = contract.split("## 规则增量交付", 1)[1].split("## 下游交接", 1)
+        for term in ("变更前", "变更后", "保留的分支", "共享规则", "交接条件", "RULE", "AC"):
+            with self.subTest(term=term):
+                self.assertIn(term, increment)
+        self.assertIn("受影响路径", downstream)
+
+    def test_existing_paths_are_evidence_for_confirmation_only(self) -> None:
+        biz = (SUITE_ROOT / "dev-biz/SKILL.md").read_text("utf8")
+        handoff = next(line for line in biz.splitlines() if "补录业务规则库" in line)
+        for term in ("交接条件", "未覆盖路径", "来源", "候选", "dev-req", "确认"):
+            self.assertIn(term, handoff)
+        self.assertIn("不自行写库", biz)
+
     def test_fia_can_reference_confirmed_business_semantics(self) -> None:
         contract = (ROOT / "references/output-contracts.md").read_text(encoding="utf-8")
         handoff = next((line for line in contract.splitlines() if "dev-fia" in line), "")

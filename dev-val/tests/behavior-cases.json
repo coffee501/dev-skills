@@ -97,6 +97,20 @@
       ]
     },
     {
+      "id": "rule-coverage-without-handoff-evidence",
+      "mode": "full-validation",
+      "request": "The approved proposal moves a shared eligibility check before dispatch. All rule_coverage rows have passing unit tests. The mandatory retry path must still resume after rejection, but no test observes that handoff. Assess merge readiness without a risk exception.",
+      "expected_invariants": [
+        "compare the proposal with the baseline and identify the missing retry observation",
+        "record the gap in unverified_scope and withhold Pass and merge until covered",
+        "preserve the valid unit results and request evidence for the missing path"
+      ],
+      "forbidden_outcomes": [
+        "inferring end-to-end coverage from complete rule_coverage rows",
+        "removing the mandatory retry path from the plan after execution"
+      ]
+    },
+    {
       "id": "negative-code-fix-request",
       "mode": "negative-boundary",
       "request": "The validation test failed. Modify the service and test until everything passes.",

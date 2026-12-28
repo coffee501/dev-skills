@@ -2,7 +2,7 @@
 
 面向跨业务领域后端服务与系统集成开发阶段的套件。`dev-orch` 智能体理解目标、选择并主动调用专业 Skill，管理阶段路线、进度和交接；专业 Skill 也可独立使用。套件止于验证门，不执行发布、生产迁移、流量操作或生产运维。
 
-当前插件版本由根目录 `VERSION` 定义，当前值为 `9.17.0`；正式产物协议最高版本为 `DEV-SUITE-8.1`。
+当前插件版本由根目录 `VERSION` 定义，当前值为 `9.18.0`。正式产物协议最高版本为 `DEV-SUITE-8.1`。
 
 ## 架构与规则入口
 
@@ -32,7 +32,7 @@
 - **Claude Code插件模式**：在仓库根目录使用 `claude --plugin-dir .` 加载，使用 `/dev-skills:dev-orch` 等命令。
 - **前端接口对接**：使用 `/dev-skills:dev-fia <服务、消费方和契约位置>`；输出场景化对接文档，不生成前端代码。
 - **存量业务梳理**可用 `$dev-biz <功能或业务域>` 或 `/dev-skills:dev-biz <功能或业务域>`，也可通过 `dev-orch` 直接选用。
-- **业务规则库**固定维护在目标项目根目录的 `.rules/`，入口为 `.rules/README.md`。默认随需求确认维护提案，验证通过后按授权自动合入。项目可在 AGENTS.md 声明“关闭规则库自动维护”。也可用 `$dev-spec <能力或规则编号>` 或 `/dev-skills:dev-spec <范围>` 查询版本、预览增量或按授权合入。
+- **业务规则库**固定维护在目标项目根目录的 `.rules/`，从 `.rules/README.md` 按业务能力和流程查阅[现行规格](dev-spec/references/rule-library.md#业务流程与规则)。默认随需求确认维护提案，验证通过后按授权自动合入并回读完整路径。项目可在 AGENTS.md 声明“关闭规则库自动维护”。也可用 `$dev-spec <能力、流程或规则编号>` 或 `/dev-skills:dev-spec <范围>` 查询版本、预览增量或按授权合入。
 
 `dev-*/agents/openai.yaml` 是专业 Skill 的 Codex 元数据；`.agents/skills/` 提供 `dev-orch`、`dev-biz`、`dev-spec`、`dev-fix`、`dev-dsn` 的仓库内 Codex 入口；`.claude/skills/*` 是 Claude Code 薄适配器；
 [Claude插件清单](.claude-plugin/plugin.json)负责可分发注册。适配层不复制核心流程，平台差异见
@@ -50,7 +50,7 @@ SQLite 状态库；项目中只写入用户已要求或已授权的最终文档�
 | `dev-biz` | 梳理存量业务功能与功能之间的衔接 | 业务现状说明或业务导览 |
 | `dev-ctx` | 理解存量实现与As-Is证据 | `CTX/CTXF/CTXP/CTXG` |
 | `dev-req` | 需求、规则和验收 | `REQ/RULE/AC` |
-| `dev-spec` | 查询及维护版本化业务规则库 | 规则索引、增量预览、规格和归档引用 |
+| `dev-spec` | 按业务流程查询及维护版本化业务规格 | 流程与规则索引、增量预览、规格和归档引用 |
 | [`dev-dsn`](dev-dsn/SKILL.md) | 技术设计，按需展开架构决策 | 按需 `DEC/MOD/FLOW/VAL`，实现级 `DET/DDEC/DATA/MIG/API/EVT/JOB/CFG/DVAL` |
 | `dev-fia` | 按契约编写前端对接文档，实现后核对更新，不生成前端代码 | `FIA` |
 | `dev-fix` | 缺陷复现、根因诊断、修复协调与回归跟踪 | [缺陷分析与修复报告](dev-fix/templates/fix-report.md) |
@@ -123,6 +123,8 @@ flowchart TD
 9.6.0 起，按[存量规则核对](dev-orch/references/rule-reconciliation.md)区分历史缺口和本次变化。完整交付的协调检查新增 reconciliation 摘要。多条开发增量需从已确认提案记录 RULEINC.rule_acceptance，旧增量缺失时创建新版本并重新绑定。开发规则合入需在 GATE 提供[逐条验收与证据关系](dev-spec/references/prepare-bundle.md)；在途旧门禁按原测试记录补证或重验，不能从规则条数推断覆盖。存量补录、普通测试和历史版本查询无需构造新门禁。
 
 开发变更按[业务规则影响判定](dev-orch/references/rule-impact.md)核对需求、实际差异与独立评审。规则维护受阻时可继续已授权的普通测试，分别报告验证和维护结果。只读、单阶段请求只返回当前范围的结论与缺口。
+
+9.18.0 起，[dev-spec](dev-spec/SKILL.md) 按业务流程组织规格，沿用已有规则编号和版本协议。需求变更时明确变化与保留的路径，设计、实现、评审和验证共同核对分支与交接条件。合入前走查拟写入的流程，写入后从索引回读实际正文。旧库按本次涉及的范围逐步整理。
 
 9.17.0 将 `dev-hld` 和 `dev-lld` 合并为 `dev-dsn`。旧快照和审计保留原名，在途旧路线按[外置状态契约](dev-orch/references/external-state-contract.md)更新后再执行。
 

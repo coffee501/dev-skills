@@ -41,6 +41,27 @@ class DevSpecContractTests(unittest.TestCase):
         for path in ("capabilities/<能力>/rules.md", "changes/<archive-id>.md", "releases/<release-id>.json"):
             self.assertIn(".rules/" + path, self.library)
 
+    def test_flow_queries_and_rule_ownership(self) -> None:
+        self.assertIn("rule-library.md#业务流程与规则", self.skill)
+        self.assertIn("按流程查询", self.skill)
+        section = self.library.partition("## 业务流程与规则")[2].split("\n## ", 1)[0]
+        for term in ("入口", "业务结果", "交接", "等待", "共享规则", "反查", "决策表", "旧库"):
+            with self.subTest(term=term):
+                self.assertIn(term, section)
+
+    def test_flow_delta_survives_proposal_and_merge(self) -> None:
+        impact = (SUITE_ROOT / "dev-orch/references/rule-impact.md").read_text(encoding="utf-8")
+        workflow = (ROOT / "references/merge-workflow.md").read_text(encoding="utf-8")
+        for text, terms in (
+            (impact, ("执行顺序", "交接条件", "Changed", "行为等价")),
+            (self.library, ("保留路径", "废止", "提案", "entry_scope", "版本化 AC")),
+            (workflow, ("拟合入", "写入后", "回读", "保留路径", "result_locations",
+                        "guard_results.index", "不得宣称")),
+        ):
+            for term in terms:
+                with self.subTest(term=term):
+                    self.assertIn(term, text)
+
     def test_merge_requires_current_pass_for_the_same_increment_scope(self) -> None:
         for text in (self.skill, self.library):
             self.assertIn("同一候选", text)
@@ -110,6 +131,7 @@ class DevSpecContractTests(unittest.TestCase):
         for entry in (agents, claude, self.skill):
             description = next(line for line in entry.splitlines() if line.startswith("description:"))
             self.assertIn("外部快照", description)
+            self.assertIn("业务流程", description)
         self.assertIn("../../../dev-spec/SKILL.md", agents)
         self.assertIn("${CLAUDE_SKILL_DIR}/../../../dev-spec/SKILL.md", claude)
         orchestrator = (SUITE_ROOT / "dev-orch" / "AGENT.md").read_text(encoding="utf-8")

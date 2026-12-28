@@ -50,6 +50,11 @@ class SkillContractTests(unittest.TestCase):
         self.assertRegex(workflow, r"增量.*必测.*共享契约.*回归.*候选.*环境.*有效证据")
         self.assertRegex(workflow, r"未覆盖.*unverified_scope.*不为 Pass")
 
+    def test_rule_coverage_cannot_mask_untested_handoffs(self) -> None:
+        checks = self.skill.split("## 业务规则", 1)[1].split("\n## ", 1)[0]
+        for term in ("提案", "交接", "保留分支", "rule_coverage", "unverified_scope", "阻塞合入"):
+            self.assertIn(term, checks)
+
     def test_fia_drift_handoff_includes_observed_evidence(self) -> None:
         workflow = (SKILL_ROOT / "references/validation-workflow.md").read_text(encoding="utf-8")
         handoff = next((line for line in workflow.splitlines() if "dev-fia" in line), "")
@@ -124,6 +129,7 @@ class SkillContractTests(unittest.TestCase):
             "flaky-retry-preserves-first-failure",
             "external-ci-evidence-import",
             "gate-with-expired-evidence",
+            "rule-coverage-without-handoff-evidence",
             "negative-code-fix-request",
             "complete-validation-produces-closure-gate",
         }

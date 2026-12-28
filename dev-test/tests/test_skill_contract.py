@@ -33,6 +33,12 @@ class DevTestContractTests(unittest.TestCase):
         self.assertRegex(skill, r"G1.*dev-dsn.*并行.*不等 G2 或 G3")
         self.assertRegex(skill, r"适用版本的 `FIA` 可补充前端或交互消费场景.*不能替代需求、机器契约")
 
+    def test_spec_regression_covers_paths_beyond_individual_rules(self) -> None:
+        skill = (TEST_ROOT / "SKILL.md").read_text(encoding="utf-8")
+        checks = skill.split("## 规则核对与交付", 1)[1].split("\n## ", 1)[0]
+        for term in ("基准", "提案", "保留分支", "共享规则", "交接", "回归", "rule_coverage"):
+            self.assertIn(term, checks)
+
     def test_skill_links_output_contract_and_validator(self) -> None:
         skill = (TEST_ROOT / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn("references/output-contracts.md", skill)
