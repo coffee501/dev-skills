@@ -49,6 +49,35 @@ class DevSpecContractTests(unittest.TestCase):
             with self.subTest(term=term):
                 self.assertIn(term, section)
 
+    def test_organization_applies_before_proposal_and_during_merge(self) -> None:
+        self.assertIn("先核对归属", self.skill)
+        section = self.library.partition("## 业务流程与规则")[2].split("\n## ", 1)[0]
+        for term in ("业务全貌", "已有能力", "独立的业务目标", "生命周期", "互斥", "优先级", "无需另建"):
+            with self.subTest(term=term):
+                self.assertIn(term, section)
+        workflow = (ROOT / "references/merge-workflow.md").read_text(encoding="utf-8")
+        checks = workflow.partition("## 合入检查")[2].split("\n## ", 1)[0]
+        for term in ("重复定义", "跨流程", "反查"):
+            self.assertIn(term, checks)
+
+    def test_evolved_example_is_navigable_without_change_history(self) -> None:
+        self.assertIn("(library-example.md)", self.library)
+        example = (ROOT / "references/library-example.md").read_text(encoding="utf-8")
+        current, separator, history = example.partition("## 演进说明")
+        self.assertTrue(separator)
+        self.assertIn("30 分钟", history)
+        self.assertNotIn("30 分钟", current)
+        sections = dict(re.findall(r"^## (.+?)\n([\s\S]*?)(?=^## |\Z)", current, re.M))
+        for source, target in (("业务全貌", "订单办理"), ("订单办理", "释放占用"),
+                               ("释放占用", "订单办理")):
+            self.assertIn(f"](#{target})", sections[source])
+        for anchor in re.findall(r"\]\(#([^)]+)\)", current):
+            self.assertIn(anchor, sections)
+        for term in ("15 分钟", "已支付", "主动取消", "超时关闭", "RULE-017"):
+            self.assertIn(term, sections["订单办理"])
+        self.assertIn("RULE-018", sections["订单办理"])
+        self.assertIn("RULE-018", sections["释放占用"])
+
     def test_flow_delta_survives_proposal_and_merge(self) -> None:
         impact = (SUITE_ROOT / "dev-orch/references/rule-impact.md").read_text(encoding="utf-8")
         workflow = (ROOT / "references/merge-workflow.md").read_text(encoding="utf-8")
