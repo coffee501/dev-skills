@@ -38,13 +38,11 @@ description: "根据需求和现有实现创建、完善或评审后端与系统
 
 ## 详细设计
 
-完整新编或重编时，先读[详细设计目录](references/outline.md)和[完整设计示例](references/design-example.md)。一级标题沿用目录中的通用设计职责，下级标题按项目的业务动作、程序对象和关键流程命名。按适用范围合并、重排或省略章节，已有项目模板可按职责对应。局部修订只查受影响部分。
+完整新编或重编时，先读[详细设计目录](references/outline.md)和[完整设计示例](references/design-example.md)。局部修订只查受影响部分，修改功能时从[功能详细设计](references/outline.md)进入。
 
 样例展开全部职责，便于对照复杂写入与简单读取的不同深度。不要照搬示例的章节数量、业务规则、技术机制或编号。
 
-按[设计单元指南](references/implementation-unit.md#从入口写到结果)逐个功能做程序级设计。每个 `DET` 交代程序落点、数据变换、判断与执行顺序。有 G2 时说明既定约束在本步骤如何生效。写到开发者无需重新设计核心机制，保留等效实现的选择空间。
-
-交付前按[行为与可读性检查](references/delivery.md#检查行为与可读性)回读实际成稿。完整重编还要用前稿核对编号含义、有效决策和实现反馈。发现缺口先修正并复查，未能查证的结论保留影响与解除条件。
+交付前按[行为与可读性检查](references/delivery.md)回读实际成稿。完整重编还要用前稿核对编号含义、有效决策和实现反馈。发现缺口先修正并复查，未能查证的结论保留影响与解除条件。
 
 ## 交付与依据
 
@@ -73,10 +71,11 @@ description: "根据需求和现有实现创建、完善或评审后端与系统
 | 场景 | 读取 |
 | --- | --- |
 | 完整文档、章节、用户可读输出 | [references/outline.md](references/outline.md) |
+| 编写或修订 `DET` | [设计单元指南](references/implementation-unit.md) |
 | 涉及旧调用、共享契约、数据迁移、下线或混合版本 | [references/change-compatibility.md](references/change-compatibility.md) |
 | 新增抽象、层、类、接口、扩展点或拆分 `DET` 和实施任务 | [复杂度与拆分治理](../dev-orch/references/complexity-governance.md) |
 | 评审、基线判断、最终去重和追踪检查 | [references/review-checklist.md](references/review-checklist.md) |
 
 ## 追踪与状态
 
-只做概要时止于概要任务。详细设计无架构变化时从 `AC` 直接追踪到 `DET`，按[追踪与状态](references/delivery.md#追踪与状态)关联落点、结果和验证依据。新增 `VAL/DVAL` 只规划为 `Planned`，不得自行宣布验证通过。
+只做概要时止于概要任务。详细设计无架构变化时从 `AC` 直接追踪到 `DET`，按[追踪与状态](references/delivery.md)关联落点、结果和验证依据。新增 `VAL/DVAL` 只规划为 `Planned`，不得自行宣布验证通过。

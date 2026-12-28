@@ -64,9 +64,9 @@ G3 分册从 `dependencies` 读取适用的直接设计上游。每个独立模�
 
 状态服务在认领、绑定运行和成功收尾时，按工作区、变更、节点取最近一次成功快照，核对依赖指纹和逐级设计输入。G2、G3 标记完成时，路线声明的设计类型或具体编号必须有对应输出，少交或同号多版返回 `INVALID_ARGUMENT`。每个输出的设计编号只能带一个正整数版本。若已登记制品，还要符合当前类型、版本和有效性。缺少、混用或过期返回 `STALE_INPUT`，可按阻塞或取消收尾。无类型声明且无版本输出的历史节点只校验完成和路线范围。`Completed` 不能代替正文评审或 G2/G3 确认。未声明设计依赖的直接 G3 独立执行。
 
-新写技术设计节点只用 `dev-dsn`，必须显式指定 `G2` 或 `G3`。两者可各自独立出现，是否先做 G2 按[设计深度与路线](orchestration-interface.md#技术设计深度与路线)决定。写入 8.x 正式路线时，拒绝适用的 G1 `dev-test` 与 `dev-dsn` 之间任一方向的直接或间接依赖。后续测试细化可以依赖技术契约。状态服务不推断设计深度。新写路线、工作项、控制对象责任方和交接端点不得使用[原设计技能名](artifact-contract.md#skill-缩写)，旧协议或简化载荷也不能绕过当前能力范围。
+新写技术设计节点只用 `dev-dsn`，必须显式指定 `G2` 或 `G3`。两者可各自独立出现，是否先做 G2 按[设计深度与路线](orchestration-interface.md)决定。写入 8.x 正式路线时，拒绝适用的 G1 `dev-test` 与 `dev-dsn` 之间任一方向的直接或间接依赖。后续测试细化可以依赖技术契约。状态服务不推断设计深度。新写路线、工作项、控制对象责任方和交接端点不得使用[原设计技能名](artifact-contract.md)，旧协议或简化载荷也不能绕过当前能力范围。
 
-8.x 正式路线中的 `dev-fia` 只用 G3 初稿或 G4 核对。适用的初稿与产品实施同时存在时，拒绝缺少核对、核对输入不全或对应出稿与实施串行的路线。具体关联规则见[前端对接与实现](orchestration-interface.md#前端对接与实现)。
+8.x 正式路线中的 `dev-fia` 只用 G3 初稿或 G4 核对。适用的初稿与产品实施同时存在时，拒绝缺少核对、核对输入不全或对应出稿与实施串行的路线。具体关联规则见[前端对接与实现](orchestration-interface.md)。
 
 Python 校验器仍按 7.x 解释历史记录。旧快照与审计按原身份可读，读取不触发迁移，也不赋予执行资格。需要继续时由 `dev-orch` 保留旧引用，依据当前设计判断建立后继路线，并核对受影响的工作项与依赖闭包。
 
@@ -95,7 +95,7 @@ Python 校验器仍按 7.x 解释历史记录。旧快照与审计按原身份�
 
 目标节点明确为 `NotApplicable` 时，状态服务拒绝 `work_prepare/work_claim/agent_run_bind` 和 `work_complete(status=Completed)`；非成功的 `Blocked/Failed/Cancelled` 收尾仍可进行。不适用结论由当前 LCV 提供，状态服务只执行该结论，不重新判定适用性，也不因依赖闭包中存在不适用节点就一概拒绝适用的目标节点。历史简化节点缺少 `applicability` 时沿用兼容读取及执行边界，不自动补造不适用结论。
 
-`work_get/work_list/agent_run_list` 提供中断后的任务与运行身份登记读取，不能证明宿主实际存活或停止；跨会话核验和不明运行的阻塞规则见[调度协议](orchestration-protocol.md#3-状态重建)。`work_claim` 必须提供当前版本，并将其响应中的 WIT `version` 作为本次认领身份。`agent_run_bind` 必须提供整数 `claim_version >= 1`，严格匹配当前 `Running` WIT 的版本、认领 Agent 和输入指纹；Run 的载荷保存 `claim_version` 和本次 `attempt`。`expected_version` 仍指待写入的 Run 对象版本，不能代替 WIT 的 `claim_version`。
+`work_get/work_list/agent_run_list` 提供中断后的任务与运行身份登记读取，不能证明宿主实际存活或停止；跨会话核验和不明运行的阻塞规则见[调度协议](orchestration-protocol.md)。`work_claim` 必须提供当前版本，并将其响应中的 WIT `version` 作为本次认领身份。`agent_run_bind` 必须提供整数 `claim_version >= 1`，严格匹配当前 `Running` WIT 的版本、认领 Agent 和输入指纹；Run 的载荷保存 `claim_version` 和本次 `attempt`。`expected_version` 仍指待写入的 Run 对象版本，不能代替 WIT 的 `claim_version`。
 
 `run_id` 只允许首次绑定，创建使用 `expected_version: 0`；已有 Run 无论状态如何均不得覆盖或重绑。重试可以复用宿主 Agent 上下文，但每次认领使用新的 `run_id` 和该次 `claim_version`；相同 Agent、输入指纹不代表相同认领，旧尝试的晚到绑定不得进入新尝试。
 

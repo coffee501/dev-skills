@@ -26,7 +26,7 @@
 | 正式执行批次 | `Planned → Ready → Running → Passed / Failed / Blocked / Aborted` |
 | 验证证据 | `Valid → Expired / Revoked` |
 
-实现单元的具体转换条件以 [IMP 专业模型](../../dev-impl/references/implementation-unit.md#imp-实现单元) 为准：解除阻塞只恢复记录的原状态；`Superseded` 必须引用后继 `IMP`；中止与替代均保留历史，不复用编号。
+实现单元的具体转换条件以 [IMP 专业模型](../../dev-impl/references/implementation-unit.md) 为准：解除阻塞只恢复记录的原状态；`Superseded` 必须引用后继 `IMP`；中止与替代均保留历史，不复用编号。
 
 状态权威必须分离：`dev-test` 管理 `AUT` 规格状态，`dev-impl` 通过
 `IMP(kind=test-automation)` 管理自动化代码的实现状态，`dev-val` 或项目质量责任方确认自动化门禁状态。
@@ -44,7 +44,7 @@
 | G4 | 实现与评审 | 设计输入有效；产品实现可构建且经过独立评审；适用的测试自动化实现可构建且经过独立评审，或仅在项目政策允许的低风险范围内记录评审不适用 | 产品实现 `IMP(kind=code/config/contract/migration)`、测试实现 `IMP(kind=test-automation)`、`BUILD/REV` 和实际变更 |
 | G5 | 验证门 | 必选 `TC`、环境、数据和候选版本就绪；每个必选用例具有人工执行路径，或关联 `AUT Ready` 及已构建、已评审的自动化实现 | `RUN/EVD/DEFECT` 和闭环 `GATE` |
 
-G2 和 G3 由同一 `dev-dsn` 负责，按[设计深度](orchestration-interface.md#技术设计深度与路线)分别评估。普通变更直接 G3，局部决策随 G3，不为缺省的 G2 创建占位或通过记录。系统性架构问题需先做概要时，正式路线待适用 G2 确认后再推进依赖它的 G3。仅交付概要或详细设计时，只评估约定范围。合并文档不合并阶段门批准权。多模块按适用范围、模块、产物版本分别记录工作项结果与确认依据。一个 G3 完成不能推断同阶段其他模块已完成。聚合前检查全部适用分册及跨模块契约，缺失、过期或仅有索引的部分保留缺口。
+G2 和 G3 由同一 `dev-dsn` 负责，按[设计深度](orchestration-interface.md)分别评估。普通变更直接 G3，局部决策随 G3，不为缺省的 G2 创建占位或通过记录。系统性架构问题需先做概要时，正式路线待适用 G2 确认后再推进依赖它的 G3。仅交付概要或详细设计时，只评估约定范围。合并文档不合并阶段门批准权。多模块按适用范围、模块、产物版本分别记录工作项结果与确认依据。一个 G3 完成不能推断同阶段其他模块已完成。聚合前检查全部适用分册及跨模块契约，缺失、过期或仅有索引的部分保留缺口。
 
 测试设计与技术设计并行启动。`dev-test` 在G1基于 `REQ/RULE/AC` 建立 `TSC/TC Draft`，从适用的设计中吸收架构、契约、数据和
 `VAL/DVAL` 持续细化；稳定的自动化需求形成 `AUT Ready` 后，由G4的 `dev-impl` 实现测试代码，并由 `dev-cr`

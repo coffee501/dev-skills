@@ -3,7 +3,7 @@
 本协议供调度 Agent 或承担同等职责的主会话按需读取。它定义如何使用 Dev Skills 协调多阶段工作，不改变
 `artifact-contract.md`、`lifecycle-state-model.md`、`handoff-contract.md` 和 `invalidation-rules.md` 的语义。
 
-路线与执行投影的结构和边界以 [生命周期路线与执行投影契约](orchestration-interface.md) 为准。`dev-dsn` 给出的[设计深度和依据](orchestration-interface.md#技术设计深度与路线)只决定技术设计分支的适用阶段，不预派 G2、G3 两个任务。
+路线与执行投影的结构和边界以 [生命周期路线与执行投影契约](orchestration-interface.md) 为准。`dev-dsn` 给出的[设计深度和依据](orchestration-interface.md)只决定技术设计分支的适用阶段，不预派 G2、G3 两个任务。
 
 所有调度中间状态遵循 `external-state-contract.md`，保存在项目外部。项目目录只接收用户明确确认的最终产物。
 
@@ -85,7 +85,7 @@ Codex 或 Claude Code 提供原生子 Agent 时，调度器应使用最浅的充
 
 ### 前端对接与实现并行
 
-有前端对接需求时按[对接路线](orchestration-interface.md#前端对接与实现)派发独立的 `dev-fia`。已有契约只需出文档时直接调用。完整路线按以下顺序处理。
+有前端对接需求时按[对接路线](orchestration-interface.md)派发独立的 `dev-fia`。已有契约只需出文档时直接调用。完整路线按以下顺序处理。
 
 1. 适用接口契约明确后，将同一版本的 `API/EVT` 或机器契约交给 G3 `dev-fia` 与已授权的 G4 产品 `dev-impl`，并行出稿和实施。二者分别负责文档和代码，测试细化可同步推进。实施尚未获准时先出稿，不能据此扩大授权。
 2. 初稿和对应实现完成后，另建 G4 `dev-fia` 核对任务，绑定当前 FIA、契约、IMP、构建与实际差异证据。核对可与 `dev-cr` 并行，不等待评审结论，也不代替独立评审。正式调度分别绑定 `WIT`，轻量调度保留同样的输入和责任边界。

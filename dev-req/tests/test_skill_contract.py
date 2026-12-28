@@ -32,7 +32,7 @@ class DevReqContractTests(unittest.TestCase):
     def test_flow_changes_reach_spec_and_both_design_branches(self) -> None:
         skill = (ROOT / "SKILL.md").read_text("utf8").split("## 规则核对与交付", 1)[1]
         self.assertRegex(skill, r"处理顺序.*交接条件.*Changed")
-        self.assertIn("references/output-contracts.md#规则增量交付", skill)
+        self.assertIn("[规则增量交付](references/output-contracts.md)", skill)
         contract = (ROOT / "references/output-contracts.md").read_text("utf8")
         increment, downstream = contract.split("## 规则增量交付", 1)[1].split("## 下游交接", 1)
         for term in ("变更前", "变更后", "保留的分支", "共享规则", "交接条件", "RULE", "AC"):

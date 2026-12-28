@@ -58,7 +58,7 @@ class DevSpecContractTests(unittest.TestCase):
             self.assertIn(term, query)
 
     def test_flow_queries_and_rule_ownership(self) -> None:
-        self.assertIn("rule-library.md#业务流程与规则", self.skill)
+        self.assertIn("[业务流程与规则](references/rule-library.md)", self.skill)
         self.assertIn("按流程查询", self.skill)
         section = self.library.partition("## 业务流程与规则")[2].split("\n## ", 1)[0]
         for term in ("入口", "业务结果", "交接", "等待", "共享规则", "反查", "决策表", "旧库"):

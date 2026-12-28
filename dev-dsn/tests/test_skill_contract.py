@@ -125,7 +125,10 @@ class DevDesignContractTests(unittest.TestCase):
             visited.add(page)
             pending.extend(target for target, _ in local_links(page)
                            if target.is_relative_to(REFS) and target.suffix == ".md")
-        self.assertEqual(set(REFS.glob("*.md")) - visited, set())
+        # The business-specific example is only for manual review cases.
+        example = REFS / "unit-example.md"
+        self.assertIn(example, {path for path, _ in local_links(ROOT / "tests/design-review-cases.md")})
+        self.assertEqual(set(REFS.glob("*.md")) - visited, {example})
 
     def test_delivery_guides_link_shared_protocols(self):
         for guide in ("architecture-delivery.md", "delivery.md"):
@@ -149,6 +152,27 @@ class DevDesignContractTests(unittest.TestCase):
                     body, = parts[title]
                     declarations = re.split(r"^###\s", body, maxsplit=1, flags=re.M)[0]
                     self.assertEqual(invalid_references(declarations, registered), set())
+
+    def test_design_unit_guidance_is_routed_through_outline(self):
+        guide = "implementation-unit.md"
+        entries = [fragment for target, fragment in local_links(ROOT / "SKILL.md")
+                   if target == REFS / guide]
+        self.assertEqual(entries, [""])
+
+        outline = sections(guide_text((REFS / "outline.md").read_text(encoding="utf-8")))
+        principles, = outline["使用原则"]
+        detail, = outline["3. 功能详细设计"]
+        flow, = outline["4. 关键流程、状态与异常处理"]
+        self.assertIn(f"[设计单元边界]({guide})", principles)
+        self.assertIn(f"[按行为确定设计深度]({guide})", principles)
+        self.assertIn(guide, link_targets(detail))
+        self.assertIn(guide, link_targets(flow))
+        guide_text_body = guide_text((REFS / guide).read_text(encoding="utf-8"))
+        toc, = sections(guide_text_body)["目录"]
+        for title in ("最小设计模板", "处理流程", "异常、事务与并发", "安全与可观测性", "质量检查"):
+            with self.subTest(title=title):
+                self.assertIn(f"[{title}]({guide})", detail)
+                self.assertIn(f"[{title}](#", toc)
 
     def test_outline_navigation_follows_numbered_sections(self):
         for name in ("outline.md", "architecture-outline.md", "design-example.md"):
@@ -190,6 +214,16 @@ class DevDesignContractTests(unittest.TestCase):
         review = top_sections("review-checklist.md")
         for heading in outline:
             self.assertIn(heading.split(". ", 1)[1], review)
+
+    def test_suite_cross_file_links_avoid_chinese_fragments(self):
+        patterns = ("*.md", "dev-*/**/*.md", "docs/**/*.md", ".agents/**/*.md", ".claude/**/*.md")
+        invalid = []
+        for pattern in patterns:
+            for source in SUITE_ROOT.glob(pattern):
+                for target, fragment in local_links(source):
+                    if target != source and target.suffix == ".md" and re.search(r"[一-鿿]", fragment):
+                        invalid.append((source.relative_to(SUITE_ROOT), fragment))
+        self.assertEqual(invalid, [])
 
     def test_markdown_links_resolve_inside_suite(self):
         for source in ROOT.rglob("*.md"):

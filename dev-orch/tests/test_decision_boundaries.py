@@ -59,7 +59,7 @@ class DecisionBoundaries(unittest.TestCase):
                              "../../dev-orch/references/document-header.md")
         self.check_terms("dev-dsn/references/architecture-outline.md",
                          "../../dev-orch/references/document-header.md")
-        self.check_terms("README.md", "dev-orch/references/document-header.md#文档产物设计原则")
+        self.check_terms("README.md", "[文档产物设计原则](dev-orch/references/document-header.md)")
         self.check_terms("dev-orch/references/document-header.md",
                          "## 文档写作核心原则", "## 通用表达原则", "清晰优先于去重，业务完整性优先于篇幅精简",
                          "预期本身", "遗漏", "矛盾", "偏差",

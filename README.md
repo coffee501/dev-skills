@@ -17,7 +17,7 @@
 | 责任转移时传什么、谁接收 | [交接协议](dev-orch/references/handoff-contract.md) |
 | 输入变化后哪些结果需要复审 | [失效传播规则](dev-orch/references/invalidation-rules.md) |
 | 如何区分通用方法与项目业务规则 | [技能通用性原则](dev-orch/references/document-header.md) |
-| 如何评审需求、设计等产物的生成规则，帮助 AI 与开发者在编码前发现偏差 | [文档产物设计原则](dev-orch/references/document-header.md#文档产物设计原则) |
+| 如何评审需求、设计等产物的生成规则，帮助 AI 与开发者在编码前发现偏差 | [文档产物设计原则](dev-orch/references/document-header.md) |
 | 专业产物的身份、版本和共同字段 | [产物协议](dev-orch/references/artifact-contract.md)与各专业 Skill 的增量规则 |
 | 宿主工具不同或状态服务不可用时如何执行 | [平台映射](dev-orch/references/platform-mapping.md)与[外置状态契约](dev-orch/references/external-state-contract.md) |
 
@@ -32,7 +32,7 @@
 - **Claude Code插件模式**：在仓库根目录使用 `claude --plugin-dir .` 加载，使用 `/dev-skills:dev-orch` 等命令。
 - **前端接口对接**：使用 `/dev-skills:dev-fia <服务、消费方和契约位置>`；输出场景化对接文档，不生成前端代码。
 - **存量业务梳理**可用 `$dev-biz <功能或业务域>` 或 `/dev-skills:dev-biz <功能或业务域>`，也可通过 `dev-orch` 直接选用。
-- **业务规则库**固定维护在目标项目根目录的 `.rules/`，从 `.rules/README.md` 按业务能力和场景查阅[现行规格](dev-spec/references/rule-library.md#业务流程与规则)。默认随需求确认维护提案，验证通过后按授权自动合入并回读完整路径。项目可在 AGENTS.md 声明“关闭规则库自动维护”。也可用 `$dev-spec <能力、场景、流程或规则编号>` 或 `/dev-skills:dev-spec <范围>` 查询版本、预览增量或按授权合入。
+- **业务规则库**固定维护在目标项目根目录的 `.rules/`，从 `.rules/README.md` 按业务能力和场景查阅[现行规格](dev-spec/references/rule-library.md)。默认随需求确认维护提案，验证通过后按授权自动合入并回读完整路径。项目可在 AGENTS.md 声明“关闭规则库自动维护”。也可用 `$dev-spec <能力、场景、流程或规则编号>` 或 `/dev-skills:dev-spec <范围>` 查询版本、预览增量或按授权合入。
 
 `dev-*/agents/openai.yaml` 是专业 Skill 的 Codex 元数据；`.agents/skills/` 提供 `dev-orch`、`dev-biz`、`dev-spec`、`dev-fix`、`dev-dsn` 的仓库内 Codex 入口；`.claude/skills/*` 是 Claude Code 薄适配器；
 [Claude插件清单](.claude-plugin/plugin.json)负责可分发注册。适配层不复制核心流程，平台差异见
@@ -41,7 +41,7 @@
 Claude Code 的 `dev-orch` Agent 只管理控制状态，专业代码或文档工作由独立 `dev-specialist` Agent 执行并登记；Codex 主会话按实际工具权限执行或分派专业任务。具体能力边界见[平台映射](dev-orch/references/platform-mapping.md)。
 
 调度中间状态须保存在项目外。插件内置的 `dev_state` MCP 使用 `${CLAUDE_PLUGIN_DATA}` 或 `DEV_SKILLS_STATE_HOME` 保存
-SQLite 状态库；项目中只写入用户已要求或已授权的最终文档、代码、配置或迁移产物。主数据库及可写辅助文件统一接受外置路径和文件别名检查，状态目录须受信任；检查时点及并发替换边界见[外置状态契约](dev-orch/references/external-state-contract.md#存储边界)。状态服务需要 Node.js 22.5 或更高版本。
+SQLite 状态库；项目中只写入用户已要求或已授权的最终文档、代码、配置或迁移产物。主数据库及可写辅助文件统一接受外置路径和文件别名检查，状态目录须受信任；检查时点及并发替换边界见[外置状态契约](dev-orch/references/external-state-contract.md)。状态服务需要 Node.js 22.5 或更高版本。
 
 ## 模块
 
@@ -126,11 +126,11 @@ flowchart TD
 
 10.5.0 起，`dev-dsn` 统一[详细设计目录](dev-dsn/references/outline.md)、[完整设计样例](dev-dsn/references/design-example.md)与评审清单的章节名称和职责。一级标题概括设计职责，下级标题按业务组织，章节可按需合并或省略。重编时逐项核对验收结果和历史编号的含义。
 
-10.4.0 起，`dev-dsn` 将复杂步骤中的独立判断拆开呈现，用图表区分调用顺序和共享数据的读写关系。[交付前走查](dev-dsn/references/delivery.md#检查行为与可读性)检查分支是否容易定位、各入口能否独立走通。
+10.4.0 起，`dev-dsn` 将复杂步骤中的独立判断拆开呈现，用图表区分调用顺序和共享数据的读写关系。[交付前走查](dev-dsn/references/delivery.md)检查分支是否容易定位、各入口能否独立走通。
 
 10.3.0 起，`dev-dsn` 的[详细设计](dev-dsn/references/outline.md)按关键流程组织跨功能协作、状态变化和异常恢复。事务、并发、可靠性与权限控制随相关步骤和契约说明，公共机制按需集中定义，评审仍逐项核对适用要求。
 
-10.2.0 起，`dev-spec` 按业务能力和场景维护已确认的[业务约束](dev-spec/references/rule-library.md#业务约束的收录范围)，`dev-req` 交接时也核对未单独编号的约束。`dev-dsn` 用流程图和判定表说明设计主路径与异常分支。
+10.2.0 起，`dev-spec` 按业务能力和场景维护已确认的[业务约束](dev-spec/references/rule-library.md)，`dev-req` 交接时也核对未单独编号的约束。`dev-dsn` 用流程图和判定表说明设计主路径与异常分支。
 
 10.1.0 完善了业务规则的归属判断和跨流程一致性检查。维护规则库时，按业务职责、流程目标和判断条件区分复用与新增。参见[多轮变更示例](dev-spec/references/library-example.md)。
 
