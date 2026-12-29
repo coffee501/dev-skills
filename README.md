@@ -2,7 +2,7 @@
 
 面向跨业务领域后端服务与系统集成开发阶段的套件。`dev-orch` 智能体理解目标、选择并主动调用专业 Skill，管理阶段路线、进度和交接；专业 Skill 也可独立使用。套件止于验证门，不执行发布、生产迁移、流量操作或生产运维。
 
-当前插件版本由根目录 `VERSION` 定义，当前值为 `10.6.0`。正式产物协议最高版本为 `DEV-SUITE-8.1`。
+当前插件版本由根目录 `VERSION` 定义，当前值为 `10.7.0`。正式产物协议最高版本为 `DEV-SUITE-8.1`。
 
 ## 架构与规则入口
 
@@ -30,7 +30,7 @@
 - **Codex**：使用 `$dev-orch <任务>` 在普通主会话加载智能体核心；专业 Skill 仍可独立调用。`.codex/agents/dev-orch.toml` 用于派生智能体配置。
 - **Claude Code项目模式**：在本仓库或保留 `.claude/skills` 结构的项目中启动，使用 `/dev-orch` 等命令。
 - **Claude Code插件模式**：在仓库根目录使用 `claude --plugin-dir .` 加载，使用 `/dev-skills:dev-orch` 等命令。
-- **前端接口对接**：使用 `/dev-skills:dev-fia <服务、消费方和契约位置>`；输出场景化对接文档，不生成前端代码。
+- **前端接口对接** 使用 `/dev-skills:dev-fia <服务、消费方和契约位置>`，默认按[菜单文档模板](dev-fia/references/outline.md)输出，每个菜单一份，不生成前端代码。
 - **存量业务梳理**可用 `$dev-biz <功能或业务域>` 或 `/dev-skills:dev-biz <功能或业务域>`，也可通过 `dev-orch` 直接选用。
 - **业务规则库**固定维护在目标项目根目录的 `.rules/`，从 `.rules/README.md` 按业务能力和场景查阅[现行规格](dev-spec/references/rule-library.md)。默认随需求确认维护提案，验证通过后按授权自动合入并回读完整路径。项目可在 AGENTS.md 声明“关闭规则库自动维护”。也可用 `$dev-spec <能力、场景、流程或规则编号>` 或 `/dev-skills:dev-spec <范围>` 查询版本、预览增量或按授权合入。
 
@@ -123,6 +123,8 @@ flowchart TD
 9.6.0 起，按[存量规则核对](dev-orch/references/rule-reconciliation.md)区分历史缺口和本次变化。完整交付的协调检查新增 reconciliation 摘要。多条开发增量需从已确认提案记录 RULEINC.rule_acceptance，旧增量缺失时创建新版本并重新绑定。开发规则合入需在 GATE 提供[逐条验收与证据关系](dev-spec/references/prepare-bundle.md)；在途旧门禁按原测试记录补证或重验，不能从规则条数推断覆盖。存量补录、普通测试和历史版本查询无需构造新门禁。
 
 开发变更按[业务规则影响判定](dev-orch/references/rule-impact.md)核对需求、实际差异与独立评审。规则维护受阻时可继续已授权的普通测试，分别报告验证和维护结果。只读、单阶段请求只返回当前范围的结论与缺口。
+
+10.7.0 起，`dev-fia` 默认按[七章菜单模板](dev-fia/references/outline.md)编写前端对接文档，每个菜单一份。按需补充操作资格、非展示字段、联动与异常恢复。合并[契约来源与证据核实](dev-fia/references/contract-sources.md)说明，统一按[就绪检查](dev-fia/references/readiness-checklist.md)评估联调条件。
 
 10.6.0 起，`dev-dsn` 的[概要设计](dev-dsn/references/architecture-outline.md)按模块职责、数据归属和协作约束组织，列出十类核心图示的生成条件。[详细设计](dev-dsn/references/outline.md)说明程序、契约和处理步骤。可对照批量改名的[概要示例](dev-dsn/references/architecture-example.md)与[详设示例](dev-dsn/references/design-example.md)，核对两个阶段的图示粒度与评审重点。
 

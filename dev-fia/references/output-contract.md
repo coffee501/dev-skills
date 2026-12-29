@@ -65,11 +65,11 @@
 }
 ```
 
-上述版本化引用和基线确认要求落实已有主规范，对 7.1、8.0、8.1 的当前 `ReadyForReview/Baselined` 校验一致生效，不新增协议状态或反推历史结论。历史产物仍可读取并保留原快照；旧记录缺少必要信息时，不自动补造版本、范围或确认依据，也不静默改变历史状态。重新声明当前可评审或基线资格前，责任方须补证并产生新版本；无法补证时保留缺口，不能仅以旧版校验曾通过作为当前资格依据。`Draft/NeedsReview` 等非就绪状态允许保留待补齐的契约引用。
+7.1、8.0、8.1 重新声明 `ReadyForReview/Baselined` 时适用相同的版本化引用、场景关联、语义缺口和基线确认要求。保留历史快照及原状态，不凭旧校验结论推断当前资格。缺少版本、范围、场景映射、缺口信息或确认依据时，由责任方补证并生成新版本，不能补造。无法补证时保留缺口，`Draft/NeedsReview` 允许保留待补齐的契约引用。
 
-场景关联和语义缺口结构同样用于当前资格校验：历史快照无需改写；重新声明就绪资格时补齐场景映射及缺口信息并生成新版本。
+## 联调记录
 
-`readiness.assessment` 使用 `NotAssessed/Ready/ConditionallyReady/Blocked`。存在开放 P0 语义缺口时不得标记 `Ready`。
+`readiness.assessment` 使用 `NotAssessed/Ready/ConditionallyReady/Blocked`。依据[就绪检查](readiness-checklist.md)填写。校验器会拒绝带阻塞项或开放 P0 的 `Ready`，不会判定 P1 是否适用、已解决或已获授权接受。即使结构校验通过，也须单独核实这些条件。
 
 `ConditionallyReady` 的 `readiness.conditions` 必须包含至少一个条件对象，每项包含非空字符串
 `condition`（约束）、`scope`（允许联调及排除范围）、`owner`（责任人）、`release_criteria`（解除标准）。

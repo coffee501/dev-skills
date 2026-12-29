@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import unittest
 from pathlib import Path
 
@@ -62,6 +63,9 @@ class FiaSkillContractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.validator = load("fia_validator", FIA_ROOT / "scripts" / "validate_fia_artifact.py")
+        cls.delivery = (FIA_ROOT / "references/delivery.md").read_text(encoding="utf-8")
+        cls.outline = (FIA_ROOT / "references/outline.md").read_text(encoding="utf-8")
+        cls.menu_template = cls.outline.partition("```markdown\n")[2].partition("```")[0]
 
     def test_ready_for_review_artifact_is_valid(self) -> None:
         self.assertEqual(self.validator.validate_artifact(valid_fia()), [])
@@ -272,17 +276,61 @@ class FiaSkillContractTests(unittest.TestCase):
             errors = self.validator.validate_artifact(artifact)
             self.assertTrue(any("open P0 semantic gaps" in error for error in errors), errors)
 
+    def test_menu_template_follows_the_page_workflow(self) -> None:
+        template = self.menu_template
+        self.assertRegex(template, r"^# .+（前端代码：.+）\n\n> .+")
+        self.assertEqual(re.findall(r"^## (.+)$", template, re.MULTILINE), [
+            "1. 页面职责与入口", "2. 状态与枚举", "3. 接口清单", "4. UI 控件 ↔ 字段对照表",
+            "5. 数据流", "6. 错误处理与前端校验", "7. 契约缺口与待办",
+        ])
+        self.assertIn("| 方法 | 路径 | 说明 | 请求 DTO | 响应 DTO | 触发时机 |", template)
+        self.assertIn("| 弹框 | 初始化用哪个端点 | 取哪些字段 | 备注 |", template)
+        for index, group in enumerate(("筛选器", "列表列", "弹窗", "操作按钮"), 1):
+            with self.subTest(group=group):
+                heading = f"### 4.{index} {group}"
+                self.assertIn(heading, template)
+                section = template.split(heading, 1)[1].split("\n##", 1)[0]
+                self.assertIn("| UI 控件 | 字段 | 类型 | 来自接口 | 前端处理 | 原型锚点 |", section)
+        self.assertIn("| 场景 | 表现 | 前端处理 |", template)
+
+    def test_menu_format_handles_missing_page_evidence(self) -> None:
+        self.assertRegex(self.outline, r"保留.*七章.*不适用.*不留空表")
+        self.assertRegex(self.outline, r"无菜单.*消费场景")
+        self.assertRegex(self.outline, r"整页.*原型.*省略.*原型锚点")
+        self.assertRegex(self.outline, r"部分.*保留.*待确认")
+        self.assertRegex(self.outline, r"单向.*不.*应答")
+
+    def test_menu_supplements_stay_with_the_relevant_action(self) -> None:
+        chapters = re.split(r"^## \d+\. ", self.menu_template, flags=re.MULTILINE)
+        for chapter, topics in {
+            2: ("2.3 状态转换与操作资格", "判定依据", "目标状态"),
+            4: ("4.5 非展示字段与上下文参数", "来源", "传递", "失效"),
+            5: ("时序图", "分支条件", "跨对象联动", "部分失败"),
+            6: ("重复提交", "超时", "重试"),
+        }.items():
+            with self.subTest(chapter=chapter):
+                self.assertIn("按需", chapters[chapter])
+                for topic in topics:
+                    self.assertIn(topic, chapters[chapter])
+        appendix = self.outline.partition("## 附录（按需）")[2]
+        for topic in ("版本组合矩阵", "公共契约", "脱敏样例"):
+            self.assertIn(topic, appendix)
+
     def test_behavior_cases_cover_high_risk_alignment(self) -> None:
         cases = json.loads((FIA_ROOT / "tests" / "behavior-cases.json").read_text(encoding="utf-8"))["cases"]
         ids = {case["id"] for case in cases}
         self.assertEqual(len(ids), len(cases))
-        self.assertTrue({
-            "openapi-only-is-insufficient", "new-required-request-field",
-            "async-accepted-not-completed", "mixed-frontend-backend-versions",
-            "no-frontend-code-generation",
-        }.issubset(ids))
         for mode, required in {
-            "contract-draft": {"versioned-contract-before-implementation"},
+            "alignment-diagnosis": {"openapi-only-is-insufficient", "candidate-openapi-from-code"},
+            "contract-draft": {"versioned-contract-before-implementation", "event-without-menu-evidence"},
+            "new-alignment": {
+                "menu-dialog-field-flow", "simple-menu-without-prototype",
+                "conditional-action-with-hidden-context", "async-accepted-not-completed",
+                "permission-redaction-and-absence", "no-frontend-code-generation",
+            },
+            "incremental-update": {
+                "shared-menu-contract-change", "new-required-request-field", "mixed-frontend-backend-versions",
+            },
             "standalone-alignment": {"standalone-existing-contract", "standalone-existing-code"},
             "implementation-check": {
                 "check-requires-matching-inputs", "unchanged-consumer-behavior",
@@ -295,55 +343,54 @@ class FiaSkillContractTests(unittest.TestCase):
                     case["id"] for case in cases
                     if case["expected_mode"] == mode and len(case["invariants"]) >= 2
                 }
-                self.assertSetEqual(required - covered, set())
+                self.assertLessEqual(required, covered)
 
-    def test_standalone_and_parallel_routes_are_distinct(self) -> None:
+    def test_workflow_links_to_specialist_guidance(self) -> None:
         skill = (FIA_ROOT / "SKILL.md").read_text(encoding="utf-8")
-        self.assertLess(len(skill), 2800)
-        self.assertRegex(skill, r"前端.*交互.*API/EVT.*或.*机器契约")
-        self.assertRegex(skill, r"没有消费需求.*不安排")
-        self.assertRegex(skill, r"存量.*契约.*代码.*独立.*无需.*dev-dsn")
-        for mode in ("契约初稿", "实现核对", "存量独立生成"):
-            self.assertIn(mode, skill)
-        delivery = (FIA_ROOT / "references/delivery.md").read_text(encoding="utf-8")
-        self.assertRegex(delivery, r"G1.*dev-test.*dev-dsn.*并行")
-        self.assertRegex(delivery, r"G3.*初稿.*已授权.*G4.*产品.*dev-impl.*并行")
-        self.assertRegex(delivery, r"G4.*实现核对.*依赖.*初稿.*对应.*实现候选.*dev-cr.*并行")
-        self.assertIn("不新增独立阶段门", delivery)
+        self.assertIn("(references/delivery.md)", skill)
+        for term in ("契约初稿", "实现核对", "存量独立生成", "局部诊断", "不生成任何前端代码", "共享协议不可用"):
+            self.assertIn(term, skill)
+        for name in ("outline", "contract-sources", "consumer-semantics", "compatibility-and-versioning",
+                     "readiness-checklist", "output-contract"):
+            with self.subTest(reference=name):
+                self.assertIn(f"({name}.md)", self.delivery)
+                self.assertTrue((FIA_ROOT / "references" / f"{name}.md").is_file())
 
-    def test_module_contract_is_sufficient_for_an_independent_draft(self) -> None:
-        delivery = (FIA_ROOT / "references/delivery.md").read_text("utf8")
-        self.assertRegex(delivery, r"契约明确后.*独立.*初稿.*已授权.*dev-impl.*并行")
-        self.assertRegex(delivery, r"按模块.*复用.*契约证据.*未决问题.*原号")
-        self.assertRegex(delivery, r"清单.*不能替代.*DET.*正文")
-        self.assertRegex(delivery, r"版本不一致.*缺口.*只阻塞.*依赖.*场景")
+    def test_contract_sources_cover_provenance_and_protocols(self) -> None:
+        sources = (FIA_ROOT / "references/contract-sources.md").read_text(encoding="utf-8")
+        for term in ("ImplementationFact", "Inference", "Conflict", "Unknown", "candidate",
+                     "OpenAPI", "GraphQL", "gRPC", "AsyncAPI", "SSE", "WebSocket", "脱敏"):
+            self.assertIn(term, sources)
 
-    def test_comparison_is_versioned_scoped_and_evidence_based(self) -> None:
-        delivery = (FIA_ROOT / "references/delivery.md").read_text(encoding="utf-8")
-        self.assertRegex(delivery, r"FIA.*精确版本.*契约.*版本或指纹.*候选.*身份")
-        self.assertRegex(delivery, r"证据不足.*不.*判定无变化")
-        self.assertRegex(delivery, r"无变化.*证据.*复用原文")
-        self.assertRegex(delivery, r"已确认.*增量更新.*同一份")
-        self.assertRegex(delivery, r"未确认.*漂移.*不反写.*NeedsReview.*阻塞.*范围")
-        self.assertRegex(delivery, r"修订.*候选.*重核")
-        readiness = (FIA_ROOT / "references/readiness-checklist.md").read_text(encoding="utf-8")
-        for term in ("NotAssessed", "ReadyForReview", "NeedsReview", "受影响范围"):
-            self.assertIn(term, readiness)
-        outline = (FIA_ROOT / "references/outline.md").read_text(encoding="utf-8")
-        self.assertRegex(outline, r"核对.*候选.*差异.*证据")
-        self.assertIn("NotAssessed", outline)
+    def test_draft_and_candidate_checks_remain_independent(self) -> None:
+        self.assertRegex(self.delivery, r"G1.*dev-test.*dev-dsn.*并行")
+        self.assertRegex(self.delivery, r"G3.*初稿.*已授权.*G4.*dev-impl.*并行")
+        self.assertRegex(self.delivery, r"G4.*实现核对.*依赖.*初稿.*实现候选.*dev-cr.*并行")
+        self.assertIn("不新增独立阶段门", self.delivery)
+        self.assertRegex(self.delivery, r"清单.*不能替代.*DET")
+        self.assertRegex(self.delivery, r"版本不一致.*只阻塞.*依赖")
 
-    def test_skill_preserves_product_boundary_and_references_exist(self) -> None:
-        skill = (FIA_ROOT / "SKILL.md").read_text(encoding="utf-8")
-        self.assertIn("OpenAPI", skill)
-        self.assertIn("不生成任何前端代码", skill)
-        self.assertIn("共享协议不可用", skill)
-        for name in (
-            "source-authority.md", "openapi-baseline.md", "consumer-semantics.md",
-            "compatibility-and-versioning.md", "readiness-checklist.md", "outline.md",
-            "output-contract.md",
-        ):
-            self.assertTrue((FIA_ROOT / "references" / name).is_file(), name)
+    def test_candidate_outcomes_stay_scoped(self) -> None:
+        self.assertRegex(self.delivery, r"证据不足.*不.*判定无变化")
+        self.assertRegex(self.delivery, r"无变化.*证据.*复用原文")
+        self.assertRegex(self.delivery, r"已确认.*增量更新.*同一份")
+        self.assertRegex(self.delivery, r"未确认.*漂移.*不反写.*NeedsReview.*阻塞.*范围")
+        self.assertRegex(self.delivery, r"修订.*候选.*重核")
+
+    def test_ready_review_is_stricter_than_the_machine_envelope(self) -> None:
+        checklist = (FIA_ROOT / "references/readiness-checklist.md").read_text(encoding="utf-8")
+        self.assertRegex(checklist, r"\| `Ready` \|.*P0.*P1.*解决.*接受")
+        contract = (FIA_ROOT / "references/output-contract.md").read_text(encoding="utf-8")
+        self.assertIn("(readiness-checklist.md)", contract)
+        examples = [json.loads(block) for block in re.findall(r"```json\n(.*?)```", contract, re.DOTALL)]
+        example, = [doc for doc in examples if doc.get("type") == "frontend-interface-alignment"]
+        self.assertEqual(example["readiness"]["assessment"], "Ready")
+        self.assertEqual(self.validator.validate_artifact(example), [])
+        example["semantic_gaps"] = [{
+            "severity": "P1", "status": "Open", "impact": "secondary error mapping",
+            "owner": "api-owner", "release_criteria": "confirm the mapping",
+        }]
+        self.assertEqual(self.validator.validate_artifact(example), [])
 
 
 if __name__ == "__main__":

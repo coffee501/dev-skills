@@ -2,6 +2,31 @@
   "schema_version": 1,
   "cases": [
     {
+      "id": "simple-menu-without-prototype",
+      "expected_mode": "new-alignment",
+      "invariants": ["keep seven chapter headings for a read-only menu and explain inapplicable chapters briefly", "when no prototype exists, note this once and omit the anchor column from all control tables", "omit empty tables, unsupported dialogs, extra diagrams and unused appendices"]
+    },
+    {
+      "id": "conditional-action-with-hidden-context",
+      "expected_mode": "new-alignment",
+      "invariants": ["with a partial prototype keep known anchors and flag only missing ones", "distinguish eligibility branches for the same status and trace non-visible version and task identifiers from source to use and expiry", "show async acceptance and finality in sequence, identify effects on each object after partial failure, and preserve unknown outcomes after timeout without assuming safe retries"]
+    },
+    {
+      "id": "shared-menu-contract-change",
+      "expected_mode": "incremental-update",
+      "invariants": ["review each affected menu and reachable client and service version combination", "reference a common version matrix and shared contract while preserving local exceptions and recovery conditions", "use unnumbered appendices only when needed and retain the seven menu chapters"]
+    },
+    {
+      "id": "menu-dialog-field-flow",
+      "expected_mode": "new-alignment",
+      "invariants": ["keep list, detail and submit actions in the same menu document", "trace the selected row to the dialog initialization operation and map its response fields to submit parameters", "when a nullable field cannot distinguish two eligibility states, flag the ambiguity on the button and in the gap list instead of inferring permission"]
+    },
+    {
+      "id": "event-without-menu-evidence",
+      "expected_mode": "contract-draft",
+      "invariants": ["organize the consumer scenario around its channel, direction, message fields and observable outcome", "omit unsupported UI tables and never invent a menu, route, prototype anchor or synchronous response"]
+    },
+    {
       "id": "versioned-contract-before-implementation",
       "expected_mode": "contract-draft",
       "invariants": ["a frontend or interactive consumer needs the versioned API, EVT or machine contract", "G1 test design stays parallel to design", "the G3 draft and authorized G4 product implementation do not wait for each other", "the draft grants neither implementation authorization nor integration readiness"]
