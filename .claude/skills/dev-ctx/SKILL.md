@@ -1,6 +1,6 @@
 ---
 name: dev-ctx
-description: 根据代码和证据梳理现有后端与集成行为。
+description: 按业务场景梳理现有功能，结合业务规则和实现证据解释处理条件、结果与例外。支持业务导览、技术路径追踪、局部问答和可复用上下文。
 disable-model-invocation: true
 ---
 

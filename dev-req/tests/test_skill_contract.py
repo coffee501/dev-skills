@@ -41,11 +41,11 @@ class DevReqContractTests(unittest.TestCase):
         self.assertIn("受影响路径", downstream)
 
     def test_existing_paths_are_evidence_for_confirmation_only(self) -> None:
-        biz = (SUITE_ROOT / "dev-biz/SKILL.md").read_text("utf8")
-        handoff = next(line for line in biz.splitlines() if "补录业务规则库" in line)
+        ctx = (SUITE_ROOT / "dev-ctx/SKILL.md").read_text("utf8")
+        handoff = next(line for line in ctx.splitlines() if "补录业务规则库" in line)
         for term in ("交接条件", "未覆盖路径", "来源", "候选", "dev-req", "确认"):
             self.assertIn(term, handoff)
-        self.assertIn("不自行写库", biz)
+        self.assertIn("不自行写库", ctx)
 
     def test_fia_can_reference_confirmed_business_semantics(self) -> None:
         contract = (ROOT / "references/output-contracts.md").read_text(encoding="utf-8")

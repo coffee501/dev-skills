@@ -16,11 +16,11 @@ EXPECTED_LIFECYCLE_SKILLS = {
     "dev-ctx", "dev-fix", "dev-req", "dev-dsn", "dev-impl", "dev-cr",
     "dev-fia", "dev-test", "dev-val",
 }
-EXPECTED_SKILLS = EXPECTED_LIFECYCLE_SKILLS | {"dev-biz", "dev-spec"}
+EXPECTED_SKILLS = EXPECTED_LIFECYCLE_SKILLS | {"dev-spec"}
 CONTROL_SKILLS = {"dev-orch"}
 EXECUTION_SKILLS = {"dev-impl", "dev-val"}
 EXPLICIT_ONLY_SKILLS = EXECUTION_SKILLS | {"dev-ctx"}
-RETIRED_COMPONENTS = {"dev-hld", "dev-lld", "dev-lc", "dev-lifecycle", "dev-rel", "dev-ops"}
+RETIRED_COMPONENTS = {"dev-hld", "dev-lld", "dev-lc", "dev-lifecycle", "dev-rel", "dev-ops", "dev-biz"}
 EXPECTED_ROUTE_STAGES = {"G0", "G1", "G2", "G3", "G4", "G5"}
 COMMON_FIELDS = {
     "protocol_version", "id", "type", "change", "version", "status", "owner",
@@ -36,7 +36,8 @@ EXPECTED_ORCHESTRATION_CASES = {
     "handoff-rejection-replan", "input-version-invalidation", "depth-limit-fallback",
     "external-state-unavailable", "promotion-boundary", "frontend-consumer-alignment",
     "codex-session-coordinate", "codex-native-unavailable", "missing-lifecycle-route", "business-understanding-direct",
-    "rule-specification-direct", "design-architecture-only", "design-detail-only", "design-local-decision",
+    "feature-context-direct", "business-question-direct", "rule-specification-direct",
+    "design-architecture-only", "design-detail-only", "design-local-decision",
     "existing-contract-direct",
 }
 
@@ -96,11 +97,11 @@ def validate_suite(root: Path = SUITE_ROOT) -> list[str]:
         "dev-orch/references/outline.md",
         ".codex/agents/dev-orch.toml",
         ".claude/agents/dev-specialist.md",
-        ".agents/skills/dev-biz/SKILL.md",
+        ".agents/skills/dev-ctx/SKILL.md",
+        ".agents/skills/dev-ctx/agents/openai.yaml",
         ".agents/skills/dev-spec/SKILL.md",
         ".agents/skills/dev-orch/SKILL.md",
         ".agents/skills/dev-orch/agents/openai.yaml",
-        "dev-biz/references/outline.md",
         "dev-orch/references/rule-impact.md",
         "dev-orch/references/rule-reconciliation.md",
         "dev-orch/scripts/check_rule_coordination.py",
@@ -131,6 +132,8 @@ def validate_suite(root: Path = SUITE_ROOT) -> list[str]:
         "dev-impl/tests/test_skill_contract.py",
         "dev-req/references/outline.md",
         "dev-ctx/references/outline.md",
+        "dev-ctx/references/business-analysis.md",
+        "dev-ctx/references/completeness.md",
         "dev-fia/references/outline.md",
         "dev-cr/references/outline.md",
         "dev-impl/references/outline.md",
@@ -652,7 +655,9 @@ def validate_suite(root: Path = SUITE_ROOT) -> list[str]:
             ("design-architecture-only", "dev-dsn"),
             ("design-detail-only", "dev-dsn"),
             ("existing-contract-direct", "dev-fia"),
-            ("business-understanding-direct", "dev-biz"),
+            ("business-understanding-direct", "dev-ctx"),
+            ("feature-context-direct", "dev-ctx"),
+            ("business-question-direct", "dev-ctx"),
             ("rule-specification-direct", "dev-spec"),
         ):
             case = indexed.get(case_id, {})

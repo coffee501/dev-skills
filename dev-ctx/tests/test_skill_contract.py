@@ -12,13 +12,12 @@ SUITE_ROOT = ROOT.parent
 class DevCtxContractTests(unittest.TestCase):
     def test_routine_execution_and_reuse(self):
         skill = (Path(__file__).resolve().parents[1] / "SKILL.md").read_text(encoding="utf-8")
-        for term in ['复用有效证据', '定向解释直接']:
+        for term in ['复用', '局部问答', '业务导览', '技术路径', '功能深度分析']:
             self.assertIn(term, skill)
 
     def test_existing_rule_discovery_and_handoffs(self) -> None:
         obligations = {
-            "dev-biz": ("未登记", "只读"),
-            "dev-ctx": ("规则到行为", "行为到规则", "未覆盖"),
+            "dev-ctx": ("规则到行为", "行为到规则", "未覆盖", "未登记"),
             "dev-req": ("存量补录", "废止", "替代规则"),
             "dev-impl": ("Unchanged", "历史偏差"),
             "dev-cr": ("双向", "废止", "历史偏差"),

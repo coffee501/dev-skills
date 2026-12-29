@@ -15,6 +15,12 @@ class DevSpecContractTests(unittest.TestCase):
         cls.skill = (ROOT / "SKILL.md").read_text(encoding="utf-8")
         cls.library = (ROOT / "references" / "rule-library.md").read_text(encoding="utf-8")
 
+    def test_backfill_links_to_context_and_requirements(self) -> None:
+        for skill in ("dev-ctx", "dev-req"):
+            reference = f"../{skill}/SKILL.md"
+            self.assertIn(f"]({reference})", self.skill)
+            self.assertTrue((ROOT / reference).is_file())
+
     def test_efficiency_and_safety(self):
         for term in ['只读查询', '复用有效绑定', '沿用同一份', 'references/merge-workflow.md']:
             self.assertIn(term, self.skill)

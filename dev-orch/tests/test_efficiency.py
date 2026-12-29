@@ -1,4 +1,5 @@
 """Offline regression checks. Exact token estimates use scripts/measure_context.mjs."""
+import json
 from pathlib import Path
 import unittest
 
@@ -44,7 +45,7 @@ class EfficiencyTests(unittest.TestCase):
 
     def test_entry_budget(self):
         paths = list(ROOT.glob("dev-*/SKILL.md")) + [ROOT / "dev-orch/AGENT.md"]
-        self.assertEqual(len(paths), 12)
+        self.assertEqual(len(paths), 11)
         self.assertLessEqual(sum(len(read(p)) for p in paths), 40500)
 
     def test_handoff_and_reuse_limits(self):
@@ -60,6 +61,16 @@ class EfficiencyTests(unittest.TestCase):
         for path in ("dev-val/SKILL.md", "dev-orch/references/rule-impact.md"):
             with self.subTest(path=path):
                 self.assertIn("仅重算门禁不触发合入", read(path))
+
+    def test_direct_queries_do_not_require_a_lifecycle_route(self):
+        cases = json.loads(read("dev-orch/tests/orchestration-cases.json"))["cases"]
+        by_id = {case["id"]: case for case in cases}
+        for case_id in ("business-understanding-direct", "feature-context-direct",
+                        "business-question-direct", "rule-specification-direct"):
+            case = by_id[case_id]
+            self.assertEqual(case["mode"], "direct")
+            self.assertIsNone(case["lifecycle_route_ref"])
+            self.assertEqual(len(case["route"]), 1)
 
     def test_professional_details_remain_reachable(self):
         for skill, ref in (("impl", "design-probe"), ("val", "validation-workflow"),

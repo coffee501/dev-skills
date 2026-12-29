@@ -39,7 +39,7 @@ class RouteCapabilityTests(unittest.TestCase):
     def test_current_routes_reject_retired_unknown_control_and_malformed_skills(self) -> None:
         for protocol in ("DEV-SUITE-8.0", "DEV-SUITE-8.1"):
             for skill in (
-                "dev-lc", "dev-lifecycle", "dev-rel", "dev-ops", "dev-hld", "dev-lld",
+                "dev-lc", "dev-lifecycle", "dev-rel", "dev-ops", "dev-hld", "dev-lld", "dev-biz",
                 "dev-orch", "dev-unknown", "", None, [], {}, 1,
             ):
                 with self.subTest(protocol=protocol, skill=skill):
@@ -196,7 +196,7 @@ class RouteCapabilityTests(unittest.TestCase):
         exists = Path.exists
         relatives = [
             relative
-            for name in ("dev-lc", "dev-lifecycle", "dev-rel", "dev-ops", "dev-hld", "dev-lld")
+            for name in ("dev-lc", "dev-lifecycle", "dev-rel", "dev-ops", "dev-hld", "dev-lld", "dev-biz")
             for relative in (
                 name, f".claude/skills/{name}", f".agents/skills/{name}", f".codex/skills/{name}",
                 f".claude/commands/{name}.md",
@@ -225,13 +225,13 @@ class RouteCapabilityTests(unittest.TestCase):
                 errors = self.suite.validate_suite(SUITE_ROOT)
             self.assertTrue(any(registry in error for error in errors), errors)
 
-    def test_registered_direct_skills_are_rejected_as_formal_lifecycle_nodes(self) -> None:
-        for skill in ("dev-biz", "dev-spec"):
-            self.assertIn(skill, self.suite.EXPECTED_SKILLS)
-            for protocol in ("DEV-SUITE-8.0", "DEV-SUITE-8.1"):
-                with self.subTest(skill=skill, protocol=protocol):
-                    errors = self.lifecycle.validate_artifact(self.view(skill=skill, stage="G0", protocol=protocol))
-                    self.assertTrue(any(".skill" in error for error in errors), errors)
+    def test_context_retains_g0_and_only_specification_stays_direct_only(self) -> None:
+        self.assertEqual(self.suite.EXPECTED_SKILLS - self.suite.EXPECTED_LIFECYCLE_SKILLS, {"dev-spec"})
+        for protocol in ("DEV-SUITE-8.0", "DEV-SUITE-8.1"):
+            with self.subTest(protocol=protocol):
+                self.assertEqual(self.lifecycle.validate_artifact(self.view("dev-ctx", "G0", protocol)), [])
+                errors = self.lifecycle.validate_artifact(self.view("dev-spec", "G0", protocol))
+                self.assertTrue(any(".skill" in error for error in errors), errors)
 
 
 if __name__ == "__main__":

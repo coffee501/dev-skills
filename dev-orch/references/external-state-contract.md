@@ -58,7 +58,7 @@ devstate://workspace/{workspace_id}/change/{change_id}/{object_type}/{object_id}
 
 正式写入的控制对象在 `payload.protocol_version` 中声明协议版本。状态服务在写入 8.1 CHG 时拒绝 LCV 专属字段，在写入带路线的 8.x LCV 时检查节点结构、依赖图及 G3/G4/G5 约束；设计探针只允许 8.1。带阶段字段的路线缺少协议版本时拒绝写入。存量简化载荷仍可按原边界读取。完整信封和专业内容校验由对应校验器与 Skill 负责，责任方确认不由状态服务推断。
 
-8.x 正式路线的专业节点限定为 `dev-ctx/dev-fix/dev-req/dev-dsn/dev-fia/dev-impl/dev-cr/dev-test/dev-val`，阶段限定为 `G0` 至 `G5`。正式诊断 `dev-fix` 位于 G0。`dev-orch` 是控制入口，`dev-biz` 和 `dev-spec` 在正式路线外执行。
+8.x 正式路线的专业节点限定为 `dev-ctx/dev-fix/dev-req/dev-dsn/dev-fia/dev-impl/dev-cr/dev-test/dev-val`，阶段限定为 `G0` 至 `G5`。正式诊断 `dev-fix` 位于 G0。`dev-orch` 是控制入口，`dev-spec` 在正式路线外执行。`dev-ctx` 可承担 G0 上下文核实。仅需业务导览、功能现状说明或局部问答时用 `direct`，无需建立正式状态。
 
 G3 分册从 `dependencies` 读取适用的直接设计上游。每个独立模块用稳定且不同的 `node_id`。例如 G2 声明 `expected_outputs: ["DEC","MOD-order"]`，完成时提供 `outputs: ["DEC-core@v2","MOD-order@v1"]`，每个依赖它的 G3 在 `input_versions` 精确引用这两个版本。公共约定可用上游 G3 的 `DATA/API` 引用。按实际共享范围拆分节点，避免无关模块互相等待。
 

@@ -333,10 +333,12 @@ class SuiteContractTests(unittest.TestCase):
         invariants = " ".join(item for case in cases.values() for item in case["invariants"])
         self.assertNotRegex(invariants, r"LC")
         self.assertEqual(cases["single-stage-direct-route"]["mode"], "direct")
-        business = cases["business-understanding-direct"]
-        self.assertEqual(business["mode"], "direct")
-        self.assertEqual(business["route"], ["dev-biz"])
-        self.assertFalse(business["route_change_requested"])
+        for case_id in ("business-understanding-direct", "feature-context-direct", "business-question-direct"):
+            with self.subTest(case_id=case_id):
+                business = cases[case_id]
+                self.assertEqual(business["mode"], "direct")
+                self.assertEqual(business["route"], ["dev-ctx"])
+                self.assertFalse(business["route_change_requested"])
         specification = cases["rule-specification-direct"]
         self.assertEqual(specification["mode"], "direct")
         self.assertEqual(specification["route"], ["dev-spec"])
@@ -369,7 +371,7 @@ class SuiteContractTests(unittest.TestCase):
                     self.assertIsNone(case["lifecycle_route_ref"])
                 else:
                     self.assertTrue(case["lifecycle_route_ref"])
-                    self.assertNotIn("dev-biz", case["route"])
+                    self.assertNotIn("dev-spec", case["route"])
             self.assertIsInstance(case["route_change_requested"], bool)
             self.assertNotIn("dev-orch", case["route"])
         self.assertTrue(cases["handoff-rejection-replan"]["route_change_requested"])

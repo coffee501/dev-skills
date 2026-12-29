@@ -18,14 +18,15 @@ class DecisionBoundaries(unittest.TestCase):
                          "证据缺口", "逐笔审批", "默认结果", "解除条件")
 
     def test_scoped_design_and_evidence_reuse(self):
-        for name, detail in (("dev-test", "AUT Ready"), ("dev-fia", "ConditionallyReady"),
-                             ("dev-biz", None)):
+        for name, detail in (("dev-test", "AUT Ready"), ("dev-fia", "ConditionallyReady")):
             with self.subTest(name=name):
                 skill = self.check_terms(f"{name}/SKILL.md", "仅补", "版本")
                 if detail:
                     self.assertIn("references/delivery.md", skill)
                     self.check_terms(f"{name}/references/delivery.md", detail)
                     self.assertLess(len(skill), 2800)
+
+        self.check_terms("dev-ctx/SKILL.md", "rule-reconciliation.md", "dev-spec", "dev-req")
 
     def test_evidence_boundaries(self):
         for skill in ("spec", "val"):
@@ -97,7 +98,7 @@ class DecisionBoundaries(unittest.TestCase):
     def test_delivery_guides_keep_decisions_in_context(self):
         # Avoid prescribing a common report layout across different stages.
         for path, obsolete in (
-            ("biz/references/outline.md", "同一条业务逻辑在最相关的章节写一次"),
+            ("ctx/references/outline.md", "同一条业务逻辑在最相关的章节写一次"),
             ("req/references/outline.md", "未决结果只引用原问题号"),
             ("fix/references/report-contract.md", "保留全部章节"),
         ):

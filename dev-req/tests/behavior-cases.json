@@ -2,6 +2,20 @@
   "schema_version": 1,
   "cases": [
     {
+      "id": "reverse-context-rule-backfill",
+      "mode": "reverse-discovery",
+      "features": ["spec", "handoff"],
+      "request": "按 dev-ctx 的功能深度分析补录两条遗漏规则。普通申请提交时占用名额有当前版本适用的业务负责人确认记录。加急申请也在提交时占用，仅有代码和运行记录。",
+      "expected_invariants": [
+        "核实并复用普通申请的确认依据，将已确认部分交 dev-spec 补录",
+        "保留加急申请的现状证据和候选状态，向责任方核实其业务口径"
+      ],
+      "forbidden_outcomes": [
+        "把两条路径的相同实现当成相同的业务确认",
+        "因加急申请待确认而阻塞普通申请的独立补录"
+      ]
+    },
+    {
       "id": "handoff-order-changes-before-approval",
       "mode": "incremental-refinement",
       "features": ["state", "spec", "handoff"],

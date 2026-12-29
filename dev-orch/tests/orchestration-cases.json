@@ -16,10 +16,30 @@
       "mode": "direct",
       "lifecycle_route_ref": null,
       "route_change_requested": false,
-      "route": ["dev-biz"],
+      "route": ["dev-ctx"],
       "parallel_groups": [],
       "requires_explicit_authorization": false,
-      "invariants": ["selects dev-biz when the user asks for a current business feature explanation", "ends after delivering a sourced business explanation without creating lifecycle state"]
+      "invariants": ["selects dev-ctx for a developer's introduction to an existing business domain", "ends after delivering a sourced business overview without creating lifecycle state"]
+    },
+    {
+      "id": "feature-context-direct",
+      "mode": "direct",
+      "lifecycle_route_ref": null,
+      "route_change_requested": false,
+      "route": ["dev-ctx"],
+      "parallel_groups": [],
+      "requires_explicit_authorization": false,
+      "invariants": ["uses one dev-ctx task to explain a feature's business branches and their implementation together", "links observed outcomes to evidence without treating them as confirmed rules or requiring a formal CTX"]
+    },
+    {
+      "id": "business-question-direct",
+      "mode": "direct",
+      "lifecycle_route_ref": null,
+      "route_change_requested": false,
+      "route": ["dev-ctx"],
+      "parallel_groups": [],
+      "requires_explicit_authorization": false,
+      "invariants": ["answers a local question about current behavior with sources and remaining uncertainty", "does not expand the question into a full audit, specification update or lifecycle route"]
     },
     {
       "id": "rule-specification-direct",

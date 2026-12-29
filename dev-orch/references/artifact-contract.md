@@ -12,7 +12,7 @@
 
 | 当前名称 | 缩写含义 | 原名称 |
 | --- | --- | --- |
-| `dev-ctx` | Development Context | `project-understanding` |
+| `dev-ctx` | Development Context（业务与实现现状） | `project-understanding`，并入原 `dev-biz` 的业务分析能力 |
 | `dev-req` | Requirements | `dev-requirements` |
 | `dev-dsn` | Design（技术设计） | 合并原 `dev-hld`（早期 `dev-overview`）和 `dev-lld`（早期 `dev-details`） |
 | `dev-fia` | Frontend Interface Alignment | 新增 |
@@ -23,6 +23,8 @@
 | `dev-orch` | Lifecycle Governance and Orchestration | 合并原 `dev-lifecycle` 与跨平台调度入口 |
 
 `DEV-SUITE-2.0` 起只在新产物、交接和提示中使用当前名称。历史资料中的原名称按本表解释，不批量改写已有外部证据。
+
+业务导览、功能现状说明和局部答复可直接交付，无需正式产物编号。历史业务说明可作为来源，只有按[上下文包](../../dev-ctx/references/context-package.md)核实范围、版本、证据和有效性后，才可用于形成 `Ready CTX`。
 
 技术设计合并后，原名仅用于读取旧快照与审计。新写设计责任方只用 `dev-dsn`，正式路线按[设计深度](orchestration-interface.md)使用 G2 或 G3。沿用既有产物类型、编号、状态和版本引用，不因入口变化重编号、补造决策或确认阶段门。
 

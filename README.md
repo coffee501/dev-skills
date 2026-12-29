@@ -31,10 +31,10 @@
 - **Claude Code项目模式**：在本仓库或保留 `.claude/skills` 结构的项目中启动，使用 `/dev-orch` 等命令。
 - **Claude Code插件模式**：在仓库根目录使用 `claude --plugin-dir .` 加载，使用 `/dev-skills:dev-orch` 等命令。
 - **前端接口对接** 使用 `/dev-skills:dev-fia <服务、消费方和契约位置>`，默认按[菜单文档模板](dev-fia/references/outline.md)输出，每个菜单一份，不生成前端代码。
-- **存量业务梳理**可用 `$dev-biz <功能或业务域>` 或 `/dev-skills:dev-biz <功能或业务域>`，也可通过 `dev-orch` 直接选用。
+- **理解现有业务与实现**可用 `$dev-ctx <功能、业务域或问题>` 或 `/dev-skills:dev-ctx <功能、业务域或问题>`，也可通过 `dev-orch` 选用。
 - **业务规则库**固定维护在目标项目根目录的 `.rules/`，从 `.rules/README.md` 按业务能力和场景查阅[现行规格](dev-spec/references/rule-library.md)。默认随需求确认维护提案，验证通过后按授权自动合入并回读完整路径。项目可在 AGENTS.md 声明“关闭规则库自动维护”。也可用 `$dev-spec <能力、场景、流程或规则编号>` 或 `/dev-skills:dev-spec <范围>` 查询版本、预览增量或按授权合入。
 
-`dev-*/agents/openai.yaml` 是专业 Skill 的 Codex 元数据；`.agents/skills/` 提供 `dev-orch`、`dev-biz`、`dev-spec`、`dev-fix`、`dev-dsn` 的仓库内 Codex 入口；`.claude/skills/*` 是 Claude Code 薄适配器；
+`dev-*/agents/openai.yaml` 是专业 Skill 的 Codex 元数据。`.agents/skills/` 提供 `dev-orch`、`dev-ctx`、`dev-spec`、`dev-fix`、`dev-dsn` 的仓库内 Codex 入口。`.claude/skills/*` 是 Claude Code 薄适配器。
 [Claude插件清单](.claude-plugin/plugin.json)负责可分发注册。适配层不复制核心流程，平台差异见
 [工具兼容规则](dev-orch/references/tool-compatibility.md)。
 
@@ -47,8 +47,7 @@ SQLite 状态库；项目中只写入用户已要求或已授权的最终文档�
 
 | 模块 | 责任 | 主要产物 |
 | --- | --- | --- |
-| `dev-biz` | 梳理存量业务功能与功能之间的衔接 | 业务现状说明或业务导览 |
-| `dev-ctx` | 理解存量实现与As-Is证据 | `CTX/CTXF/CTXP/CTXG` |
+| [`dev-ctx`](dev-ctx/SKILL.md) | 梳理现有业务、功能衔接与实现证据 | 业务导览、功能深度分析、技术路径或局部问答，按需提供 `CTX/CTXF/CTXP/CTXG` |
 | `dev-req` | 需求、规则和验收 | `REQ/RULE/AC` |
 | `dev-spec` | 按能力和场景查询及维护版本化业务约束 | 场景与规则索引、增量预览、规格和归档引用 |
 | [`dev-dsn`](dev-dsn/SKILL.md) | 技术设计，按需展开架构决策 | 按需 `DEC/MOD/FLOW/VAL`，实现级 `DET/DDEC/DATA/MIG/API/EVT/JOB/CFG/DVAL` |
@@ -64,7 +63,7 @@ SQLite 状态库；项目中只写入用户已要求或已授权的最终文档�
 
 ## 推荐主线
 
-需要了解既有业务时，可以单独运行 `dev-biz`。说明中的已确认结论、来源和待确认问题可作为后续研发工作的背景资料。
+只想了解现状时，可单独运行 `dev-ctx`。熟悉业务域时先看功能如何衔接。深入一个功能时，沿同一场景对照业务条件、实现依据和实际结果。只查一条技术路径或一个局部问题时，直接回答所问范围。
 
 ```mermaid
 flowchart TD
