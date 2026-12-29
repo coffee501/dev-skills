@@ -51,7 +51,7 @@ description: "设计风险驱动、可追踪的后端与系统集成测试用例
 
 ## 参考文件
 
-- 完整设计或文档结构：读取 [references/outline.md](references/outline.md)。
+- 完整文档遵循[测试设计目录](references/outline.md)和[公共头部与更改记录规范](../dev-orch/references/document-header.md)。
 - 已有功能变更、缺陷修复、迁移、下线、混合版本和回归选择：读取 [references/compatibility-regression.md](references/compatibility-regression.md)。
 - 安全、性能、可靠性、容量、容灾、合规、敏感数据、多租户、外部暴露、可观测性或不可逆副作用：读取 [references/non-functional-testing.md](references/non-functional-testing.md)。
 - 正式 `TC/AUT/TDP/TD/TENV/TCOND/TSC` JSON：读取 [references/output-contracts.md](references/output-contracts.md)。

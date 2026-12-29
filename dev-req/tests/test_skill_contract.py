@@ -118,15 +118,10 @@ class DevReqContractTests(unittest.TestCase):
             for number in re.findall(r"第\s*(\d+)\s*章", (ROOT / path).read_text("utf8")):
                 self.assertIn(number, numbers, path)
 
-    def test_change_history_is_fixed_in_chapter_zero(self):
+    def test_chapter_zero_only_contains_header_and_navigation(self):
         outline = (ROOT / "references/outline.md").read_text("utf8")
         front = outline.split("## 0. 产物信息", 1)[1].split("## 1. ", 1)[0]
-        self.assertEqual(re.findall(r"^### 更改记录$", front, re.M), ["### 更改记录"])
-        self.assertIn("文档基本信息 → 待确认事项 → 更改记录 → 目录", front)
-        self.assertIn("| 文档版本 | 更改日期 | 更改范围 | 更改内容 | 更改依据 |", front)
-        for term in ("首版", "保留历史", "不重复追加", "不补造"):
-            self.assertIn(term, front)
-        self.assertIn("更改记录", (ROOT / "SKILL.md").read_text("utf8"))
+        self.assertIn("文档基本信息 → 待确认事项 → 目录", front)
 
     def test_main_flow_can_be_read_on_its_own(self):
         outline = (ROOT / "references/outline.md").read_text("utf8")

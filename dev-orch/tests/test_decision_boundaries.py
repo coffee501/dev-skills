@@ -54,11 +54,6 @@ class DecisionBoundaries(unittest.TestCase):
                     self.assertRegex(args[index + 1], r'^"<[^>]+>"$')
 
     def test_shared_document_guidance(self):
-        for skill in ("req", "dsn", "test"):
-            self.check_terms(f"dev-{skill}/references/outline.md",
-                             "../../dev-orch/references/document-header.md")
-        self.check_terms("dev-dsn/references/architecture-outline.md",
-                         "../../dev-orch/references/document-header.md")
         self.check_terms("README.md", "[文档产物设计原则](dev-orch/references/document-header.md)")
         self.check_terms("dev-orch/references/document-header.md",
                          "## 文档写作核心原则", "## 通用表达原则", "清晰优先于去重，业务完整性优先于篇幅精简",
@@ -66,6 +61,25 @@ class DecisionBoundaries(unittest.TestCase):
                          "允许必要的重复", "保持口径一致",
                          "沿用原编号", "REQ-Q-", "HLD-Q-", "LLD-Q-", "TEST-Q-",
                          "证据缺口", "人工决策", "未确认")
+
+    def test_change_history_has_one_shared_definition(self):
+        target = "dev-orch/references/document-header.md"
+        guide = (ROOT / target).read_text(encoding="utf8")
+        _, history = guide.split("\n## 更改记录\n")
+        columns = "| 文档版本 | 更改日期 | 更改范围 | 更改内容 | 更改依据 |"
+        self.assertEqual(history.count(columns), 1)
+        for term in ("首版", "草案", "最后一节", "所有附录之后", "合册", "分册",
+                     "保留历史", "不补造", "不追加", "更新日期"):
+            self.assertIn(term, history)
+        for path in ("dev-req/SKILL.md", "dev-dsn/SKILL.md", "dev-test/SKILL.md",
+                     "dev-req/references/outline.md", "dev-dsn/references/architecture-outline.md",
+                     "dev-dsn/references/outline.md", "dev-test/references/outline.md"):
+            with self.subTest(path=path):
+                text = (ROOT / path).read_text(encoding="utf8")
+                prefix = "../" if path.endswith("SKILL.md") else "../../"
+                self.assertIn(f"更改记录规范]({prefix}{target})", text)
+                self.assertNotIn(columns, text)
+                self.assertNotRegex(text, r"(?m)^#+ 更改记录$")
 
     def test_pre_coding_guidance_is_scoped_by_purpose(self):
         guide = (ROOT / "dev-orch/references/document-header.md").read_text(encoding="utf8")

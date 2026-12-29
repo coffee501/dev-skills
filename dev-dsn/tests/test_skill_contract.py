@@ -181,6 +181,24 @@ class DevDesignContractTests(unittest.TestCase):
                 links, headings = numbered_navigation((REFS / name).read_text(encoding="utf-8"))
                 self.assertEqual(links, headings)
 
+    def test_examples_follow_shared_change_history(self):
+        shared = (SHARED / "document-header.md").read_text(encoding="utf-8")
+        template, = sections(shared)["更改记录"]
+        columns = next(line for line in template.splitlines() if line.startswith("|"))
+        for name in ("design-example.md", "architecture-example.md"):
+            with self.subTest(example=name):
+                text = (REFS / name).read_text(encoding="utf-8")
+                headings = re.findall(r"^## (.+)$", text, re.M)
+                self.assertEqual(headings[-1], "更改记录")
+                parts = sections(text)
+                history, = parts["更改记录"]
+                self.assertIn("[更改记录](#更改记录)", parts["目录"][0])
+                self.assertIn(columns, history)
+                rows = list(table_rows(history))
+                self.assertTrue(rows)
+                info = dict(table_rows(parts["文档基本信息"][0]))
+                self.assertEqual(rows[-1][:2], (info["文档版本"], info["更新日期"]))
+
     def test_architecture_diagram_guide_maps_conditions_to_the_reference_chapters(self):
         # Check the authoring guide only. A project may combine or reuse diagrams.
         text = guide_text((REFS / "architecture-outline.md").read_text(encoding="utf-8"))

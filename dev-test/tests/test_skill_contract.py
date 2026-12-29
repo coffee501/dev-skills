@@ -44,6 +44,10 @@ class DevTestContractTests(unittest.TestCase):
         self.assertIn("references/output-contracts.md", skill)
         self.assertIn("scripts/validate_test_artifact.py", skill)
 
+    def test_regression_list_does_not_replace_change_history(self) -> None:
+        delivery = (TEST_ROOT / "references/delivery.md").read_text("utf8")
+        self.assertRegex(delivery, r"变更与回归清单.*不能替代.*更改记录")
+
     def test_regression_trace_allows_detail_without_architecture(self) -> None:
         references = TEST_ROOT / "references"
         delivery = (references / "delivery.md").read_text(encoding="utf-8")
