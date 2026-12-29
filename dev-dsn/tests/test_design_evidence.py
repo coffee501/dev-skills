@@ -54,8 +54,10 @@ class DesignEvidence(unittest.TestCase):
             {"file": name, "section": section, "contracts": [
                 {"entry": entry, "column": column, "fields": fields}]}
             for name, section, entry, column in [
-                ("概要.md", "读取", "read", 3), ("订单.md", "导入", "import", 2)]]
-        self.arch = "# 读取\n入口 | 入 | 出\n---|---|---\nread | q:Query | ids:Key[]、note:Text?"
+                ("读取详设.md", "读取", "read", 3), ("订单.md", "导入", "import", 2)]]
+        reader = self.base / "读取详设.md"
+        contract = "# 读取\n入口 | 入 | 出\n---|---|---\nread | q:Query | ids:Key[]、note:Text?"
+        reader.write_text(contract, encoding="utf-8")
         self.detail = ("# 导入\n|方法|入|出|\n|---|---|---|\n"
                        "|importAll|ids:Key[]、note:Text?|ok:Bool|\n"
                        "|`import` (v2)|`note: Text?`、ids : Key[]|ids:Key[]、note:Text?|")
@@ -69,7 +71,7 @@ class DesignEvidence(unittest.TestCase):
                 self.detail = original
         self.detail += "\n|import|ids:Key[]、note:Text?|ok:Bool|"
         self.assertTrue(self.errors(rules))
-        self.arch = self.arch.replace("note:Text?", "note:Text")
+        reader.write_text(contract.replace("note:Text?", "note:Text"), encoding="utf-8")
         self.assertIn("note:Text?", " ".join(self.errors(rules[:1])))
 
     def test_invalid_contract_checklists_fail_closed(self):
@@ -279,37 +281,44 @@ class DesignEvidence(unittest.TestCase):
         self.assertEqual(list(headings), ["查询", "结果", "写入"])
         self.assertEqual([part.strip() for part in headings["结果"]], ["空列表", "已提交"])
 
-    def test_architecture_maps_reads_and_writes_to_their_own_programs(self):
-        self.arch = """# 文档库
-## 功能开发清单
-| 需求 | 功能 | 程序对象 |
+    def test_architecture_covers_capabilities_and_shared_guarantees_without_programs(self):
+        original = """# 文档库
+## 功能与模块
+| 需求 | 能力 | 责任模块 |
 | --- | --- | --- |
-| REQ-001 | 检索 | SearchIndex |
-| REQ-002 | 归档 | ArchiveHandler |
-## 检索
-SearchIndex 按阅读范围过滤，再按文档去重分页，无匹配返回空列表。
-## 归档
-ArchiveHandler 验证归属，存入归档版本，同时写入索引事件，失败保留原版本。
+| REQ-001 | 检索 | 查询域 |
+| REQ-002 | 归档 | 档案域 |
+## 版本可见性
+档案域是版本唯一写入方。归档生效后通知查询域。
+索引同步失败时仍可检索旧版本，由查询域负责恢复。
 """
         rules = [
-            {"file": "概要.md", "section": "功能开发清单",
-             "rows": [["REQ-001", "检索", "SearchIndex"], ["REQ-002", "归档", "ArchiveHandler"]]},
-            {"file": "概要.md", "section": "检索",
-             "ordered": ["SearchIndex", "按阅读范围过滤", "去重分页", "空列表"]},
-            {"file": "概要.md", "section": "归档",
-             "ordered": ["ArchiveHandler", "验证归属", "归档版本", "索引事件", "失败保留原版本"]},
+            {"file": "概要.md", "section": "功能与模块",
+             "rows": [["REQ-001", "检索", "查询域"], ["REQ-002", "归档", "档案域"]]},
+            {"file": "概要.md", "section": "版本可见性",
+             "requires": ["档案域是版本唯一写入方", "仍可检索旧版本", "由查询域负责恢复"],
+             "ordered": ["归档生效", "通知查询域"]},
         ]
-        original = self.arch
+        self.arch = original
+        self.detail = ""
         self.assertEqual(self.errors(rules), [])
+        self.detail = original
         for broken in (
-            original.replace("检索 | SearchIndex", "检索 | ArchiveHandler"),
-            original.split("## 检索")[0],
-            original.replace("按阅读范围过滤，再按文档去重分页", "去重分页后按阅读范围过滤"),
-            original.replace("失败保留原版本", "失败待定") + "\n## 历史方案\n失败保留原版本",
+            original.replace("检索 | 查询域", "检索 | 档案域"),
+            original.split("## 版本可见性")[0],
+            original.replace("归档生效后通知查询域", "通知查询域后归档生效"),
+            original.replace("唯一写入方", "读取方"),
+            original.replace("由查询域负责恢复", "恢复待定") + "\n## 历史方案\n由查询域负责恢复",
         ):
             with self.subTest(broken=broken):
                 self.arch = broken
                 self.assertTrue(self.errors(rules))
+
+    def test_detail_cannot_substitute_an_architecture_promise_for_implementation(self):
+        self.assertEqual(self.errors(), [])
+        self.detail = self.detail.replace("若子单量合计不等于原量则回滚", "保证拆单守恒")
+        self.assertEqual(self.errors(self.rules[:2]), [])
+        self.assertTrue(self.errors(self.rules[2:]))
 
     def test_table_only_wrong_identity_and_moved_algorithm(self):
         original = self.detail
@@ -418,6 +427,25 @@ ArchiveHandler 验证归属，存入归档版本，同时写入索引事件，�
         for bad in ([], None, [[]], "a", [["id"]], [[None, 1]], [["id", " "]], ["id", "NN"]):
             self.assertTrue(self.errors([dict(base, rows=bad)]))
         self.assertTrue(self.errors([dict(base, rows=[["a", "b"]], diagram="flowchart")]))
+
+    def test_rename_examples_distinguish_module_results_from_program_steps(self):
+        refs = ROOT / "references"
+        self.arch = (refs / "architecture-example.md").read_text(encoding="utf-8")
+        self.detail = (refs / "design-example.md").read_text(encoding="utf-8")
+        rules = [
+            {"file": "概要.md", "section": "2. 系统边界与总体架构", "diagram": "flowchart",
+             "requires": ["M -->|唯一写入方| S", "Q -->|只读已提交结果| S"]},
+            {"file": "概要.md", "section": "4. 核心流程与模块协作", "diagram": "sequenceDiagram",
+             "requires": ["M-->>W: 整批冲突", "M-->>W: 结果待核实"]},
+            {"file": "订单.md", "section": "批量改名期间读取条目", "diagram": "sequenceDiagram",
+             "ordered": ["事务内更新 A", "独立读取 A", "B 版本冲突", "回滚本批", "再次请求 A"]},
+        ]
+        self.assertEqual(self.errors(rules), [])
+        self.arch = self.arch.replace("M-->>W: 结果待核实", "M-->>W: 修改失败")
+        self.assertTrue(self.errors(rules[:2]))
+        self.assertEqual(self.errors(rules[2:]), [])
+        self.detail = self.detail.replace("W->>S: 回滚本批", "W->>S: 保证整批生效")
+        self.assertTrue(self.errors(rules[2:]))
 
     def test_sequence_checks_order_inside_diagram_only(self):
         self.arch = self.arch.split("## 模块任务")[0]

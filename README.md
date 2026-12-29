@@ -2,7 +2,7 @@
 
 面向跨业务领域后端服务与系统集成开发阶段的套件。`dev-orch` 智能体理解目标、选择并主动调用专业 Skill，管理阶段路线、进度和交接；专业 Skill 也可独立使用。套件止于验证门，不执行发布、生产迁移、流量操作或生产运维。
 
-当前插件版本由根目录 `VERSION` 定义，当前值为 `10.5.0`。正式产物协议最高版本为 `DEV-SUITE-8.1`。
+当前插件版本由根目录 `VERSION` 定义，当前值为 `10.6.0`。正式产物协议最高版本为 `DEV-SUITE-8.1`。
 
 ## 架构与规则入口
 
@@ -123,6 +123,8 @@ flowchart TD
 9.6.0 起，按[存量规则核对](dev-orch/references/rule-reconciliation.md)区分历史缺口和本次变化。完整交付的协调检查新增 reconciliation 摘要。多条开发增量需从已确认提案记录 RULEINC.rule_acceptance，旧增量缺失时创建新版本并重新绑定。开发规则合入需在 GATE 提供[逐条验收与证据关系](dev-spec/references/prepare-bundle.md)；在途旧门禁按原测试记录补证或重验，不能从规则条数推断覆盖。存量补录、普通测试和历史版本查询无需构造新门禁。
 
 开发变更按[业务规则影响判定](dev-orch/references/rule-impact.md)核对需求、实际差异与独立评审。规则维护受阻时可继续已授权的普通测试，分别报告验证和维护结果。只读、单阶段请求只返回当前范围的结论与缺口。
+
+10.6.0 起，`dev-dsn` 的[概要设计](dev-dsn/references/architecture-outline.md)按模块职责、数据归属和协作约束组织，列出十类核心图示的生成条件。[详细设计](dev-dsn/references/outline.md)说明程序、契约和处理步骤。可对照批量改名的[概要示例](dev-dsn/references/architecture-example.md)与[详设示例](dev-dsn/references/design-example.md)，核对两个阶段的图示粒度与评审重点。
 
 10.5.0 起，`dev-dsn` 统一[详细设计目录](dev-dsn/references/outline.md)、[完整设计样例](dev-dsn/references/design-example.md)与评审清单的章节名称和职责。一级标题概括设计职责，下级标题按业务组织，章节可按需合并或省略。重编时逐项核对验收结果和历史编号的含义。
 

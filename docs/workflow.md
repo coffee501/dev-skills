@@ -175,10 +175,12 @@ flowchart TD
 
 | 范围 | 设计内容与交付依据 |
 | --- | --- |
-| G2 概要 | 按[概要设计指南](../dev-dsn/references/architecture.md)梳理现状与目标差异、职责和依赖，追踪 `DEC/MOD/FLOW/VAL`。按需选用[概要目录](../dev-dsn/references/architecture-outline.md)，依据[概要交付](../dev-dsn/references/architecture-delivery.md)检查基线条件 |
+| G2 概要 | 按[概要设计指南](../dev-dsn/references/architecture.md)说明整体技术方案，把每项能力对应到责任模块，沿核心场景核对协作、数据权威和失败后果。按[概要目录](../dev-dsn/references/architecture-outline.md)组织，依据[概要交付](../dev-dsn/references/architecture-delivery.md)核对 `DEC/MOD/FLOW/VAL`、模块级详设输入及约束 |
 | G3 详细 | 沿调用链说明[实现单元](../dev-dsn/references/implementation-unit.md)、核心方法、数据读写、契约、并发、异常、迁移与回滚。按[详细目录](../dev-dsn/references/outline.md)组织内容，依据[详细交付](../dev-dsn/references/delivery.md)核对 AC、实现落点、可观察结果和验证点 |
 
-普通需求直接交付完整详细设计。局部决策可合册为《技术设计说明书》。复杂项目按概要、公共约定和模块详细设计分册。每个模块从任务索引进入具体 `DET` 正文或有效的原设计引用。复杂流程保留跨对象状态联动、核心算法、失败路径与验证依据。
+用批量改名对照两个阶段。[概要示例](../dev-dsn/references/architecture-example.md)说明谁决定整批是否生效、并发读取能看到什么。[详设示例](../dev-dsn/references/design-example.md)给出条件更新、回滚和返回结果。程序级开发计划随 G3 交付。已有架构能够满足要求时直接交付详设。
+
+局部决策可合册为《技术设计说明书》。复杂项目可按概要、公共约定和模块详细设计分册。详设从模块任务进入具体 `DET` 正文或有效的原设计引用，保留跨对象状态联动、核心算法、失败路径与验证依据。
 
 各模块可以独立调度，共用同一版架构输入。按[状态契约](../dev-orch/references/external-state-contract.md)核实设计上游的实际版本。按模块汇总交付范围，避免将某一册完成当作全部完成。合册时分别标明各部分的基线状态，内部细化沿用编号和版本引用，不创建同一技能给自己的 HOF。只做详细设计时，未决架构问题只阻塞受影响部分，说明解除条件。业务结果缺失交回 `dev-req`，不以技术取舍代定业务规则。
 

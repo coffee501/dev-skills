@@ -161,8 +161,8 @@ class DevDesignContractTests(unittest.TestCase):
 
         outline = sections(guide_text((REFS / "outline.md").read_text(encoding="utf-8")))
         principles, = outline["使用原则"]
-        detail, = outline["3. 功能详细设计"]
-        flow, = outline["4. 关键流程、状态与异常处理"]
+        detail, = outline["3. 功能处理逻辑"]
+        flow, = outline["4. 执行时序、状态转换与异常处理"]
         self.assertIn(f"[设计单元边界]({guide})", principles)
         self.assertIn(f"[按行为确定设计深度]({guide})", principles)
         self.assertIn(guide, link_targets(detail))
@@ -175,10 +175,73 @@ class DevDesignContractTests(unittest.TestCase):
                 self.assertIn(f"[{title}](#", toc)
 
     def test_outline_navigation_follows_numbered_sections(self):
-        for name in ("outline.md", "architecture-outline.md", "design-example.md"):
+        for name in ("outline.md", "architecture-outline.md", "design-example.md",
+                     "architecture-example.md"):
             with self.subTest(outline=name):
                 links, headings = numbered_navigation((REFS / name).read_text(encoding="utf-8"))
                 self.assertEqual(links, headings)
+
+    def test_architecture_diagram_guide_maps_conditions_to_the_reference_chapters(self):
+        # Check the authoring guide only. A project may combine or reuse diagrams.
+        text = guide_text((REFS / "architecture-outline.md").read_text(encoding="utf-8"))
+        parts = sections(text)
+        guide, = parts["核心图示与生成条件"]
+        toc, = parts["目录"]
+        self.assertNotIn("#核心图示与生成条件", link_targets(toc))
+        chapters, _ = numbered_navigation(text)
+        expected = {
+            "系统上下文图": 2, "总体架构图": 2, "部署架构图": 2,
+            "模块划分与依赖图": 3, "核心业务流程图": 4, "关键交互时序图": 4,
+            "核心状态图": 4, "概念或逻辑 ER 图": 5, "数据流图": 5, "架构演进图": 7,
+        }
+        rows = list(table_rows(guide))
+        self.assertCountEqual([row[0] for row in rows], expected.keys())
+        for name, chapter, condition, focus in rows:
+            with self.subTest(diagram=name):
+                self.assertEqual(link_targets(chapter), ["#" + chapters[expected[name] - 1]])
+                self.assertTrue(condition and focus)
+
+    def test_diagram_boundaries_are_available_to_authors_and_reviewers(self):
+        text = guide_text((REFS / "outline.md").read_text(encoding="utf-8"))
+        boundary, = sections(text)["概要与详细设计的图示边界"]
+        rows = list(table_rows(boundary))
+        self.assertCountEqual([row[0] for row in rows],
+                              ["架构图", "模块图", "流程图", "时序图", "状态图", "ER 图", "类图"])
+        for diagram, overview, detail in rows:
+            with self.subTest(diagram=diagram):
+                self.assertTrue(overview and detail)
+                self.assertNotEqual(overview, detail)
+        for prefix, heading in (("architecture-", "6. 图示选择与图文一致性"),
+                                ("", "图示边界与实现一致性")):
+            checklist = REFS / f"{prefix}review-checklist.md"
+            review, = sections(guide_text(checklist.read_text(encoding="utf-8")))[heading]
+            self.assertIn(f"{prefix}outline.md", link_targets(review))
+
+    def test_architecture_example_matches_reference_outline_and_links_to_detail(self):
+        # Compare suite materials only. Project documents can merge or reorder chapters.
+        outline, _ = numbered_navigation((REFS / "architecture-outline.md").read_text(encoding="utf-8"))
+        example = REFS / "architecture-example.md"
+        example_links, _ = numbered_navigation(example.read_text(encoding="utf-8"))
+        self.assertEqual(len(outline), 8)
+        self.assertEqual(example_links, outline)
+        self.assertIn(example, {target for target, _ in local_links(REFS / "architecture.md")})
+        self.assertIn(REFS / "design-example.md", {target for target, _ in local_links(example)})
+
+    def test_architecture_example_assigns_each_acceptance_condition_to_its_owner(self):
+        overview = guide_text((REFS / "architecture-example.md").read_text(encoding="utf-8"))
+        assignments = [
+            (ac, module)
+            for row in table_rows(overview)
+            for ac in re.findall(r"\bAC-\d+\b", row[0])
+            for module in re.findall(r"\bMOD-\d+\b", " ".join(row[1:]))
+        ]
+        self.assertCountEqual(assignments, [
+            ("AC-01", "MOD-01"), ("AC-02", "MOD-01"),
+            ("AC-03", "MOD-01"), ("AC-04", "MOD-02"),
+        ])
+        for prefix in ("FLOW", "DEC", "VAL"):
+            self.assertRegex(overview, rf"\b{prefix}-\d+\b")
+        self.assertNotRegex(overview, r"\b(?:DET|DATA|API|DDEC|DVAL)-\d+\b")
 
     def test_example_is_routed_and_preserves_its_acceptance_mapping(self):
         # Only this worked example has these IDs. Generated designs use project IDs.
@@ -209,11 +272,11 @@ class DevDesignContractTests(unittest.TestCase):
             return [h for h in top_sections(name) if re.match(r"^\d+\. ", h)]
 
         outline = numbered("outline.md")
-        self.assertTrue(outline)
+        self.assertEqual(len(outline), 9)
         self.assertEqual(numbered("design-example.md"), outline)
         review = top_sections("review-checklist.md")
-        for heading in outline:
-            self.assertIn(heading.split(". ", 1)[1], review)
+        titles = [heading.split(". ", 1)[1] for heading in outline]
+        self.assertEqual([title for title in review if title in titles], titles)
 
     def test_suite_cross_file_links_avoid_chinese_fragments(self):
         patterns = ("*.md", "dev-*/**/*.md", "docs/**/*.md", ".agents/**/*.md", ".claude/**/*.md")
