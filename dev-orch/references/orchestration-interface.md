@@ -14,7 +14,7 @@
 
 ## 技术设计深度与路线
 
-技术设计与测试设计均适用时，G1 需求基线是两个并行分支的共同输入。若路线内含需求节点，`dev-test` 的 G1 草案节点与 `dev-dsn` 的首个适用节点分别依赖它。已有有效基线时可直接引用。G1 测试草案与适用的 `dev-dsn` 节点之间不得有任一方向的直接或间接依赖。G2 → G3 仅约束技术设计分支。
+技术设计与测试设计均适用时，G1 需求基线是两个并行分支的共同输入。8.1 路线内有适用的 dev-req 时，dev-dsn 与 G1 dev-test 各自直接或间接依赖相应需求。不同范围沿用已有基线时，可在对应节点的 `entry_conditions` 引用版本化 `REQ-id@v1`，核实其范围、版本和确认依据。同一分支的后续节点可沿依赖复用，范围变化时重新核实。没有需求节点时直接复用有效输入，不补占位节点。G1 测试草案与适用的 dev-dsn 节点不得彼此直接或间接依赖。G2 → G3 仅约束技术设计分支。
 
 执行时在同一批次启动两项工作，`parallel_groups` 仅用于执行投影。后续依赖具体契约的测试细化可引用设计结果，不回写为草案的前置条件。恢复旧路线发现串行依赖时，通过 `route_change_request` 建立后继路线。
 
@@ -45,15 +45,17 @@
 | G3 `dev-fia` 初稿 | 适用 `API/EVT` 或机器契约明确、版本可引用即启动。与已授权且输入就绪的 G4 产品 `dev-impl` 互不依赖 | 场景化 FIA 初稿或复用的有效版本 |
 | G4 `dev-fia` 核对 | 直接依赖一个适用的 G3 初稿和该范围内一个或多个 G4 产品 `dev-impl` 节点。两侧都完成后派发，可与 `dev-cr` 并行 | 同一 FIA 的核对结果、适用版本、实际差异证据与剩余风险 |
 
-契约已有有效版本时直接引用。仅当契约确需新设计才能明确时才依赖相应设计节点。初稿与对应产品实现之间也不得有间接依赖。路线同时含初稿和产品实现时，每份初稿都需安排核对，按接口范围关联候选，不等待无关实现。设计探针和仅交付 `IMP(kind=test-automation)` 的测试实现不充当产品候选。无需实施时可止于初稿。
+契约已有有效版本时直接引用。仅当契约确需新设计才能明确时才依赖相应设计节点。初稿与对应产品实现之间也不得有间接依赖。路线同时含初稿和产品实现时，每份初稿都需安排核对，按接口范围关联候选，不等待无关实现。设计探针和仅交付 `IMP(kind=test-automation)` 的测试实现不充当产品候选。无需实施时可止于初稿。8.1 路线含初稿时，G4 实现须区分产品和纯测试自动化。产品节点在 `expected_outputs` 声明 `IMP`、产品类型（如 `IMP(kind=code)`）或产品 IMP 编号，不能只列 BUILD。执行时仍须核对实际产品身份及版本。
 
 ## 路线快照
 
+8.1 正式节点按职责选择阶段。dev-ctx、dev-fix 在 G0 核实事实或诊断，dev-req 在 G1，dev-dsn 在 G2/G3，dev-test 在 G1 起草、G2/G3 按需细化，dev-fia 在 G3/G4，产品和自动化 dev-impl、dev-cr 在 G4，正式 dev-val 在 G5。G3 的 dev-impl 和 dev-val 仅用于下述设计验证。独立查询、增量核实、引用历史证据与汇总不必新建阶段节点。
+
 当前路线使用 `lifecycle_route_ref`、`route_version` 和输入摘要或指纹；LCV 是阶段、依赖和门禁的权威。8.1 CHG 只保存变更上下文，当前路线和门禁按变更编号从 Current LCV 读取。每个 `LCV.route` 节点至少有稳定且唯一的 `node_id`、`stage`、`skill`、`applicability`、`dependencies`、`entry_conditions`、`expected_outputs` 和 `stop_conditions`。`dependencies` 只引用同一路线内的 `node_id`，依赖图必须无环图。`NotApplicable` 节点说明 `applicability_reason`。
 
-评审节点标记为 `NotApplicable` 时，还须提供 `applicability_decision`，包含非空 `owner` 和非空 `basis`、`residual_risks`、`invalidates_when` 列表。每个适用的产品或测试自动化 `dev-impl` 节点必须沿依赖图到达对应 `dev-cr` 节点；适用 `dev-val` 的正式 G5 节点依赖全部适用 `dev-cr` 节点。符合条件的候选由调度动作自动分派独立评审任务。
+评审节点标记为 `NotApplicable` 时，还须提供 `applicability_decision`，包含非空 `owner` 和非空 `basis`、`residual_risks`、`invalidates_when` 列表。每个适用的产品或测试自动化 `dev-impl` 节点必须沿依赖图到达对应 `dev-cr` 节点；适用 `dev-val` 的正式 G5 节点依赖全部适用 `dev-cr` 节点。符合条件的候选由调度动作自动分派独立评审任务。 8.1 正式 G5 还须能沿依赖追到路线内全部适用的 G4 实施候选。豁免评审时直接依赖实施或其有效后继。仅验证已有候选时核实外部输入，无需重建实施路线。
 
-8.1 `LCV.route` 中，G3 设计探针节点使用 `route_kind: design-probe`、`skill: dev-impl`、`design_refs` 中的版本化 `DVAL`，`expected_outputs` 仅为 `probe-evidence`；后继 G3 `dev-val` 节点使用 `route_kind: design-validation`，关联同一 `DVAL`，仅输出 `RUN/EVD`。其结果用于设计决策，不进入产品 `IMP/BUILD` 或正式 G5。
+8.1 `LCV.route` 中，G3 设计探针节点使用 `route_kind: design-probe`、`skill: dev-impl`、`design_refs` 中的版本化 `DVAL`，`expected_outputs` 仅为 `probe-evidence`；后继 G3 `dev-val` 节点使用 `route_kind: design-validation`，关联同一 `DVAL`，仅输出 `RUN/EVD`。其结果用于设计决策，不进入产品 `IMP/BUILD` 或正式 G5。 两端都要核对，不能留下孤立探针或无对应探针的设计验证。复用探针时引用真实来源和版本，单独导入历史证据无需创建执行节点。
 
 路线节点不得含 `agent`、`parallel_groups`、`attempt`、`runtime_status` 或 `work_item_id`；这些属于执行投影。若输入缺失，使用明确的 `LCV-PENDING-*` 草案；依据不足时报告 `lifecycle_route_status: missing`，不得生成权威任务图。
 

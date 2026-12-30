@@ -86,7 +86,7 @@
      --gate GATE.json --evidence EVD-001.json ...
    ```
 
-   门禁的 `applies_to.target` 和 `applies_to.environment` 必须与增量一致。若采用结构化标识，使用 `locator` 加 `version` 或 `digest`，证据须与对应的定位及版本或摘要匹配。证据显式声明的 `candidate_version` 必须与候选一致，每份证据的 `run_ref` 必须列在门禁的 `run_refs` 中。合入前校验同时检查证据在门禁评估时和本次校验时的有效期。证据版本的 `updated_at` 不得晚于门禁评估时间；复核已合入记录时，以原门禁评估时间检查证据和风险接受的有效期。时间字段本身不能证明证据未被篡改，历史可信性仍依赖不可变版本或可信归档。归档的 `guard_results` 必须记录 `increment_gate`、`index`、`archive` 三项，三项均须为 `Pass`。
+   门禁的 `applies_to.target` 和 `applies_to.environment` 必须与增量一致。若采用结构化标识，使用 `locator` 加 `version` 或 `digest`，证据须与对应的定位及版本或摘要匹配。新证据在 `applies_to.candidate_version` 绑定当前候选，旧证据沿用可核实的等价绑定，显式声明的 `candidate_version` 必须与候选一致，每份证据的 `run_ref` 必须列在门禁的 `run_refs` 中。合入前校验同时检查证据在门禁评估时和本次校验时的有效期。证据版本的 `updated_at` 不得晚于门禁评估时间；复核已合入记录时，以原门禁评估时间检查证据和风险接受的有效期。时间字段本身不能证明证据未被篡改，历史可信性仍依赖不可变版本或可信归档。归档的 `guard_results` 必须记录 `increment_gate`、`index`、`archive` 三项，三项均须为 `Pass`。
 5. 归档记录关联 `CHG` 或项目来源、`RULEINC`、受影响条目、变更原因和差异摘要、确认依据、基准版本、结果定位、适用候选和验证证据。补录没有产品实现时记录证据与不适用原因。已归档的 OpenSpec 增量可直接引用。待提交记录用结果路径和条目定位，不预填将包含归档记录的提交哈希；提交完成后以实际 Git 版本查询，避免自引用。历史正文由 Git 或外部规格源保存。归档文件使用项目内唯一 `archive-id` 命名并记录该身份及其版本；有权威 `CHG` 时优先使用其身份，只有 `CHG-PENDING-*` 时分配并持久化项目范围身份，记录基准、候选和增量身份，`CHG` 仅作为记录字段或别名。平行会话产生相同临时编号时，不得覆盖既有记录，也不得把相同编号当成相同归档身份。
 6. 写入前准备并预检 `Prepared HOF` 或等价项目影响通知，正文回读通过后复核同一份通知并交接。`sources` 引用合并后的 `RULEINC@vN`；`inputs` 列出受影响规则及版本；`invalidated` 按影响评估结果列出需要复审的 `DEC/DET/IMP/TC/EVD/GATE` 候选；`preserved_behavior` 列出明确不受影响的行为；`expected_outputs` 写出重评或重验产物。通知还必须分别列出已知消费者和未知消费者覆盖边界；没有已知消费者时必须用明确的空边界声明说明检索范围，不能省略该字段。影响传播交由 `dev-orch` 沿失效矩阵处理。技术设计受影响时，由 `dev-dsn` 复审相关设计并判断是否需要调整架构决策。通知未创建或未登记时，合入结果只能标为“文档已写入、传播待完成”，不得宣称下游已失效或已恢复。
 

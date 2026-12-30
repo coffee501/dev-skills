@@ -87,15 +87,23 @@ def _timestamp(value: Any) -> bool:
     )
 
 
-def _has_content(value: Any, *, allow_scalar: bool = False) -> bool:
+EXPECTED_FIELDS = {"expected_results", "expected_outcomes", "assertions"}
+SCALAR_FIELDS = EXPECTED_FIELDS | {"classes", "data_definition", "stability", "observation"}
+
+
+def _has_content(value: Any, field: str) -> bool:
     """Require each listed item to contain evidence, allowing optional object fields."""
     if isinstance(value, str):
         return bool(value.strip())
     if isinstance(value, list):
-        return bool(value) and all(_has_content(item, allow_scalar=allow_scalar) for item in value)
+        return bool(value) and all(_has_content(item, field) for item in value)
     if isinstance(value, dict):
-        return any(_has_content(item, allow_scalar=allow_scalar) for item in value.values())
-    return allow_scalar and isinstance(value, (bool, int, float))
+        # An explicitly named result is a literal JSON value, even when null or empty.
+        if field in EXPECTED_FIELDS and value.keys() & {"value", "expected", "outcome"}:
+            return True
+        return any(_has_content(item, field) for key, item in value.items()
+                   if key not in {"note", "notes", "comment", "comments"})
+    return field in SCALAR_FIELDS and isinstance(value, (bool, int, float))
 
 
 def validate_artifact(document: Any) -> list[str]:
@@ -103,7 +111,7 @@ def validate_artifact(document: Any) -> list[str]:
         return ["artifact must be a JSON object"]
 
     artifact_type = document.get("type")
-    rule = RULES.get(artifact_type)
+    rule = RULES.get(artifact_type) if isinstance(artifact_type, str) else None
     if rule is None:
         return [f"unsupported artifact type: {artifact_type!r}"]
 
@@ -111,11 +119,13 @@ def validate_artifact(document: Any) -> list[str]:
     missing = sorted((COMMON | rule["required"]) - document.keys())
     if missing:
         errors.append(f"missing fields: {', '.join(missing)}")
-    if document.get("protocol_version") not in SUPPORTED_PROTOCOLS:
+    protocol = document.get("protocol_version")
+    if not isinstance(protocol, str) or protocol not in SUPPORTED_PROTOCOLS:
         errors.append("unsupported protocol_version")
     if not isinstance(document.get("id"), str) or not document["id"].startswith(rule["prefix"]):
         errors.append(f"id must start with {rule['prefix']}")
-    if document.get("status") not in TEST_STATUSES:
+    status = document.get("status")
+    if not isinstance(status, str) or status not in TEST_STATUSES:
         errors.append(f"invalid status for {artifact_type}")
     for field in ("change", "owner"):
         if not isinstance(document.get(field), str) or not document[field].strip():
@@ -125,24 +135,32 @@ def validate_artifact(document: Any) -> list[str]:
     if not _timestamp(document.get("updated_at")):
         errors.append("updated_at must be an ISO-8601 timestamp with timezone")
 
-    if document.get("status") == "Ready":
-        for field in sorted(rule.get("ready_required", set())):
-            allow_scalar = field in {"expected_results", "expected_outcomes", "assertions",
-                                     "classes", "data_definition", "stability", "observation"}
+    if status == "Ready":
+        for field in sorted(rule["ready_required"]):
             value = document.get(field)
-            if not isinstance(value, (str, list, dict)) or not _has_content(value, allow_scalar=allow_scalar):
+            if not isinstance(value, (str, list, dict)) or not _has_content(value, field):
                 errors.append(f"Ready {artifact_type} requires {field}")
+        if artifact_type == "test-case":
+            if not isinstance(document.get("name"), str) or not document["name"].strip():
+                errors.append("Ready test-case requires a non-empty name")
+            for field in ("preconditions", "data_refs", "cleanup", "automation_refs"):
+                if field == "automation_refs" and document.get("execution_method") == "Automated":
+                    continue
+                value = document.get(field)
+                if value != [] and not _has_content(value, field):
+                    errors.append(f"Ready test-case requires {field} content or [] when not applicable")
 
+    if artifact_type in ("test-case", "test-scenario") and document.get("priority") not in (
+        "Critical", "High", "Medium", "Low"
+    ):
+        errors.append(f"{artifact_type} priority must be Critical/High/Medium/Low")
     if artifact_type == "test-case":
-        if document.get("priority") not in {"Critical", "High", "Medium", "Low"}:
-            errors.append("test-case priority must be Critical/High/Medium/Low")
-        if document.get("execution_method") not in {"Manual", "AutomationCandidate", "Automated"}:
+        if document.get("execution_method") not in ("Manual", "AutomationCandidate", "Automated"):
             errors.append("test-case execution_method must be Manual/AutomationCandidate/Automated")
-        if document.get("execution_method") == "Automated" and not _has_content(document.get("automation_refs")):
+        if document.get("execution_method") == "Automated" and not _has_content(
+            document.get("automation_refs"), "automation_refs"
+        ):
             errors.append("Automated test-case requires automation_refs")
-
-    if artifact_type == "test-scenario" and document.get("priority") not in {"Critical", "High", "Medium", "Low"}:
-        errors.append("test-scenario priority must be Critical/High/Medium/Low")
 
     return errors
 

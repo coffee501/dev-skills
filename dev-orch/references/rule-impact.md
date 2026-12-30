@@ -4,6 +4,8 @@
 
 按[业务约束的收录范围](../../dev-spec/references/rule-library.md)对照基准与目标。查询范围、默认值、匹配方式等已确认的业务行为变化，即使没有独立规则编号或流程变化，也判 Changed。涉及流程时，从受影响的入口沿分支核对执行顺序、交接条件、状态和业务结果。共享规则要反查其他使用路径。即使单项条件不变，新增必经步骤也判 Changed。仅重排文档且有行为等价依据时判 Unchanged。路径衔接缺证时按 Unknown 处理。
 
+比较的是已确认的业务要求。仅修复实现偏差、恢复原有有效规则时，规则影响为 Unchanged，保留原 Drifted 及修复前后的证据，无需重新提案。目标语义改变时判 Changed，无法确认原规则是否仍适用时判 Unknown。
+
 | 判定 | 必要依据与动作 |
 | --- | --- |
 | Changed | 新增、修改、废止或适用范围变化。逐项对应规则、验收场景、实现位置及测试证据，检查遗漏和多实现。 |
@@ -28,6 +30,8 @@
 汇总完整开发交付且需求、实现和评审都适用时，可用 `python dev-orch/scripts/check_rule_coordination.py` 从标准输入核对已有证据摘要。按同一候选和范围回查各阶段依据后再传入，前期提案无需预知候选。顶层提供 `candidate`、`scope`、`reconciliation` 与 `assessments`。后者分别以 `dev-req`、`dev-impl` 和 `dev-cr` 为键，各自记录同一 `candidate`、`scope` 及独立的 `impact` 和 `basis`。
 
 完整开发交付摘要的 reconciliation 按当前候选和范围回查变更前基准，basis 定位核对依据。rules、behaviors 分别摘自独立清单，checks 须覆盖两侧所有项目。同一行为不能同时列为已匹配和缺失，例外分支须用独立路径标识。Aligned 和 Drifted 须同时指出规则和行为，Missing 只列行为，Obsolete 至少列规则，Unknown 至少列待查的一侧。未解决项只有具备不影响本次的证据、显式 affects_current=false、owner 和 follow_up 时才不阻塞。输出 follow_ups 仍列出这些问题。确无业务路径时三张列表均为空并给出 not_applicable 理由，不能用空清单表示尚未调查。此摘要供协调脚本使用，单阶段工作无需创建文件。
+
+对本次已修复的 Drifted，保留 `affects_current=true`，在该检查项的 `resolution` 中用 `candidate`、`scope` 绑定本次候选和范围，用 `basis` 定位复核证据。匹配后无需再列为待跟进项。
 
 Changed 还需 proposal、binding、merge、propagation 四项，各含相同 candidate、scope 和已核验成功的 basis 引用。以下字段从各自证据独立摘录，不从同一记录复制补齐。
 

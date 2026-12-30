@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -35,6 +36,19 @@ class RouteCapabilityTests(unittest.TestCase):
                 "dependencies": [], "entry_conditions": [], "expected_outputs": [], "stop_conditions": [],
             }],
         }
+
+    def test_shared_route_cases(self):
+        fixtures = json.loads(Path(__file__).with_name("route-cases.json").read_text(encoding="utf-8"))
+        for case in fixtures["cases"]:
+            with self.subTest(case=case["name"]):
+                view = self.view(protocol=case.get("protocol", "DEV-SUITE-8.1"))
+                view["route"] = [
+                    {**view["route"][0], "node_id": key, **fixtures["nodes"][key],
+                     **case.get("override", {}).get(key, {})}
+                    for key in case["use"]
+                ]
+                errors = self.lifecycle.validate_artifact(view)
+                self.assertEqual(not errors, case["valid"], errors)
 
     def test_current_routes_reject_retired_unknown_control_and_malformed_skills(self) -> None:
         for protocol in ("DEV-SUITE-8.0", "DEV-SUITE-8.1"):
@@ -138,7 +152,7 @@ class RouteCapabilityTests(unittest.TestCase):
         for protocol in ("DEV-SUITE-8.0", "DEV-SUITE-8.1"):
             view = self.view("dev-fia", "G3", protocol)
             draft = dict(view["route"][0], node_id="draft")
-            impl = dict(draft, node_id="impl", stage="G4", skill="dev-impl")
+            impl = dict(draft, node_id="impl", stage="G4", skill="dev-impl", expected_outputs=["IMP"])
             review = dict(impl, node_id="review", skill="dev-cr", dependencies=["impl"])
             check = dict(draft, node_id="check", stage="G4", dependencies=["draft", "impl"])
             for route in ([draft], [impl, review], [draft, impl, check, review],

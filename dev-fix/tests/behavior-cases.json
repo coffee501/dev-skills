@@ -173,5 +173,54 @@
     "expected": "验证失败",
     "check": "同时保留失败证据和阻塞项，不以受阻或部分通过覆盖已知失败",
     "guide": "references/regression-verification.md"
+  },
+  {
+    "id": "FIX-26",
+    "scenario": "现场拒绝时仍出现部分写入。缩减后仍拒绝但未写入。",
+    "expected": "还原能暴露部分写入的关键条件",
+    "check": "不能凭相同返回值认定复现，核对同次执行的初态、终态及触发机制",
+    "guide": "references/reproduction.md"
+  },
+  {
+    "id": "FIX-27",
+    "scenario": "AC 明确要求整批拒绝且不得部分生效，当前 DET 规定保留已处理项，实现与 DET 一致。",
+    "expected": "dev-dsn",
+    "check": "指出同一失败条件下设计与已确认需求的冲突，不按旧设计关闭或直接改代码",
+    "guide": "references/defect-classification.md"
+  },
+  {
+    "id": "FIX-28",
+    "scenario": "原假设为空格处理错误。无空格的重复项和后置空项也使前项生效，单个合法带空格项按约定成功。",
+    "expected": "排除仅由空格处理造成的解释，核对写入与整批判定的先后",
+    "check": "区分触发和根因，不在缺少执行路径依据时断言具体写入位置",
+    "guide": "references/root-cause-analysis.md"
+  },
+  {
+    "id": "FIX-29",
+    "scenario": "候选 B 只修正常规入口，回放仍可触发原缺陷。候选 C 修复两入口但拒绝此前允许的合法单项。",
+    "expected": "分别指出同源漏修与新增回归",
+    "check": "分开记录各候选的原问题和保留行为，不合并不同候选证据",
+    "guide": "references/regression-verification.md"
+  },
+  {
+    "id": "FIX-30",
+    "scenario": "同一共享判定错误可从两个入口触发。提案在各调用方复制特判，现有共享规则可修正且所有调用方预期一致。",
+    "expected": "优先在共享责任位置恢复规则",
+    "check": "解释为何覆盖两个入口，保留合法行为，避免复制补丁及无关重构",
+    "guide": "references/fix-strategy.md"
+  },
+  {
+    "id": "FIX-31",
+    "scenario": "候选已经阻止新增错误，历史错误记录仍被消费者读取，尚无历史处置授权。",
+    "expected": "分别报告新增错误、存量影响与恢复缺口",
+    "check": "不修改历史数据，不宣称整体恢复或关闭",
+    "guide": "references/impact-analysis.md"
+  },
+  {
+    "id": "FIX-32",
+    "scenario": "只询问局部判断错误原因，已有明确契约、失败样本和可核实的唯一错误分支，未要求正式报告。",
+    "expected": "在答复中简报",
+    "check": "不新增报告文件，不启动实施、历史二分或无关实验",
+    "guide": "references/report-contract.md"
   }
 ]

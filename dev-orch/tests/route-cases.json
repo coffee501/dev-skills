@@ -1,0 +1,38 @@
+{
+  "nodes": {
+    "req": {"skill":"dev-req","stage":"G1"},
+    "outline": {"skill":"dev-dsn","stage":"G2","entry_conditions":["REQ-other@v2"]},
+    "design": {"skill":"dev-dsn","stage":"G3","dependencies":["req"]},
+    "draft": {"skill":"dev-test","stage":"G1","dependencies":["req"]},
+    "code": {"skill":"dev-impl","stage":"G4","expected_outputs":["IMP","BUILD"]},
+    "review": {"skill":"dev-cr","stage":"G4","dependencies":["code"]},
+    "waiver": {"skill":"dev-cr","stage":"G4","dependencies":["code"],"applicability":"NotApplicable","applicability_reason":"low risk","applicability_decision":{"owner":"qa","basis":["policy"],"residual_risks":["local coverage"],"invalidates_when":["scope changed"]}},
+    "gate": {"skill":"dev-val","stage":"G5","dependencies":["code"]},
+    "probe": {"skill":"dev-impl","stage":"G3","route_kind":"design-probe","design_refs":["DVAL-X@v1"],"expected_outputs":["probe-evidence"]},
+    "observe": {"skill":"dev-val","stage":"G3","route_kind":"design-validation","design_refs":["DVAL-X@v1"],"expected_outputs":["RUN","EVD"],"dependencies":["probe"]},
+    "fia": {"skill":"dev-fia","stage":"G3"},
+    "check": {"skill":"dev-fia","stage":"G4","dependencies":["fia","code"]}
+  },
+  "cases": [
+    {"name":"parallel","valid":true,"use":["req","draft","design"]},
+    {"name":"inherited-baseline","valid":true,"use":["req","outline","design"],"override":{"design":{"dependencies":["outline"]}}},
+    {"name":"unversioned-baseline","valid":false,"use":["req","outline","design"],"override":{"outline":{"entry_conditions":["REQ-other"]},"design":{"dependencies":["outline"]}}},
+    {"name":"legacy-product","protocol":"DEV-SUITE-8.0","valid":true,"use":["code","review","fia","check"],"override":{"code":{"expected_outputs":[]}}},
+    {"name":"ambiguous-product","valid":false,"use":["code","review","fia"],"override":{"code":{"expected_outputs":["BUILD"]}}},
+    {"name":"automation-only","valid":true,"use":["code","review","fia"],"override":{"code":{"expected_outputs":["IMP(kind=test-automation)","BUILD"]}}},
+    {"name":"missing-draft-input","valid":false,"use":["req","draft","design"],"override":{"draft":{"dependencies":[]}}},
+    {"name":"missing-design-input","valid":false,"use":["req","design"],"override":{"design":{"dependencies":[]}}},
+    {"name":"existing-baseline","valid":true,"use":["req","design"],"override":{"design":{"dependencies":[],"entry_conditions":["REQ-other@v2"]}}},
+    {"name":"wrong-stage","valid":false,"use":["req"],"override":{"req":{"stage":"G5"}}},
+    {"name":"invalid-type","valid":false,"use":["req"],"override":{"req":{"applicability":[]}}},
+    {"name":"probe-pair","valid":true,"use":["probe","observe"]},
+    {"name":"orphan-validation","valid":false,"use":["observe"],"override":{"observe":{"dependencies":[]}}},
+    {"name":"ordinary-gate-at-design","valid":false,"use":["gate"],"override":{"gate":{"stage":"G3","dependencies":[],"expected_outputs":["GATE"]}}},
+    {"name":"review-exemption","valid":true,"use":["code","waiver","gate"]},
+    {"name":"unbound-gate","valid":false,"use":["code","waiver","gate"],"override":{"gate":{"dependencies":[]}}},
+    {"name":"existing-candidate","valid":true,"use":["gate"],"override":{"gate":{"dependencies":[]}}},
+    {"name":"product","valid":true,"use":["code","review","fia","check"]},
+    {"name":"build-only","valid":false,"use":["code","review","fia","check"],"override":{"code":{"expected_outputs":["BUILD"]}}},
+    {"name":"empty-product","valid":false,"use":["code","review","fia","check"],"override":{"code":{"expected_outputs":[]}}}
+  ]
+}

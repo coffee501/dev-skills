@@ -28,7 +28,7 @@
 `validation-run` 使用 `RUN-` 前缀，状态为 `Planned / Ready / Running / Passed / Failed / Blocked / Aborted`。
 
 - `objective` 与 `test_refs` 来自批准的目标和用例。`limits` 记录获准的超时、并发等限制。
-- `commands` 列出实际执行的命令摘要。纯人工执行填 `[]`，在 `attempts` 记录步骤和观察。保留首次执行及每次重试。
+- `commands` 列出实际执行的命令摘要。纯人工执行填 `[]`，在 `attempts` 记录步骤和观察。`Passed/Failed` 的 `attempts` 必须是非空列表，逐次用文本或对象保留首次执行及每次重试的实际记录。命令计划或备注不能代替执行。全部尝试均为 Skipped 或 NotRun 时不得报 Passed/Failed。确认范围须有实质内容，空白列表项无效。
 - `cleanup` 记录清理状态和残留。不得预填清理完成。
 
 ## EVD
@@ -36,7 +36,7 @@
 `validation-evidence` 使用 `EVD-` 前缀，状态为 `Valid / Expired / Revoked`。
 
 - 从实际运行和测试计划取得 `run_ref`、`test_refs` 和 `expected_sources`。按上文绑定被测对象、环境和 `sources`。
-- `observations` 记录实际观察，`raw_locators` 指向可回查的原始记录。有效证据两者均为非空列表。观察可用文本或有内容的结构化数据，定位可用非空文本或含非空 `locator` 的对象。
+- `observations` 记录实际观察，`raw_locators` 指向可回查的原始记录。有效证据两者均为非空列表。实测空值用 `actual` 显式表达，观察和定位规则见[证据模型](evidence-model.md)。
 - `validity` 记录时效与失效条件。按实际情况记录完整性信息 `integrity` 和脱敏情况 `redaction`，不虚构摘要或核验结果。
 
 ## DEFECT

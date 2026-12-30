@@ -611,10 +611,29 @@ test("G1 test drafts and technical design are independent, later test refinement
   } finally { fx.close(); }
 });
 
+const routeCases = JSON.parse(readFileSync(new URL("../../dev-orch/tests/route-cases.json", import.meta.url), "utf8"));
+for (const item of routeCases.cases) {
+  test("shared lifecycle route: " + item.name, () => {
+    const fx = fixture();
+    try {
+      const route = item.use.map((id) => {
+        const node = routeCases.nodes[id];
+        return routeNode(id, node.stage, node.skill, [], { ...node, ...item.override?.[id] });
+      });
+      const put = () => fx.store.lifecyclePut({
+        ...fx.common, lifecycle_id: "LCV-SHARED", status: "Current", expected_version: 0,
+        payload: { protocol_version: item.protocol ?? "DEV-SUITE-8.1", route },
+      });
+      if (item.valid) assert.equal(put().version, 1);
+      else assert.throws(put, { code: "INVALID_ROUTE" });
+    } finally { fx.close(); }
+  });
+}
+
 function frontendRoute() {
   return [
     routeNode("draft", "G3", "dev-fia"),
-    routeNode("impl", "G4", "dev-impl"),
+    routeNode("impl", "G4", "dev-impl", [], { expected_outputs: ["IMP"] }),
     routeNode("check", "G4", "dev-fia", ["draft", "impl"]),
     routeNode("review", "G4", "dev-cr", ["impl"]),
   ];

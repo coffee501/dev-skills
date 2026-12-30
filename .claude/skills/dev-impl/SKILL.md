@@ -1,6 +1,6 @@
 ---
 name: dev-impl
-description: 依据已确认设计实施后端与集成变更，提供可追踪构建证据和人类可读实现交付摘要。
+description: 将已确认需求和适用的详细设计落实为可运行、可验证、易维护的后端与集成代码。支持新功能、存量修改、已定位缺陷修复和测试自动化实现。
 disable-model-invocation: true
 ---
 

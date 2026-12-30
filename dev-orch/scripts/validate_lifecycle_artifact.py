@@ -89,23 +89,31 @@ def _route_capability_errors(index: int, skill: Any, stage: Any, *, summary: boo
     return errors
 
 
-def _product_implementation(node: dict) -> bool:
+def _product_implementation(node: dict, legacy: bool) -> bool:
     if node.get("skill") != "dev-impl" or node.get("stage") != "G4":
         return False
     outputs = node.get("expected_outputs")
     if not isinstance(outputs, list):
         return False
     implementations = [item for item in outputs if isinstance(item, str) and item.startswith("IMP")]
-    return not implementations or any(item != "IMP(kind=test-automation)" for item in implementations)
+    if legacy and not implementations:
+        return True
+    return any(re.fullmatch(r"IMP(?:-[A-Za-z0-9._:-]+(?:@v[1-9][0-9]*)?|\(kind=(?:code|config|contract|migration)\))?", item)
+               for item in implementations)
 
 
-def _fia_route_errors(details, dependencies, ancestors) -> list[str]:
+def _fia_route_errors(details, dependencies, ancestors, legacy):
     active = {key: node for key, node in details.items() if node.get("applicability") == "Applicable"}
     drafts = {key for key, node in active.items() if node.get("skill") == "dev-fia" and node.get("stage") == "G3"}
-    products = {key for key, node in active.items() if _product_implementation(node)}
+    products = {key for key, node in active.items() if _product_implementation(node, legacy)}
     covered = set()
     errors = []
     for key, node in active.items():
+        if (drafts and not legacy and node.get("skill") == "dev-impl" and node.get("stage") == "G4"
+                and key not in products and not (
+                    isinstance(node.get("expected_outputs"), list)
+                    and "IMP(kind=test-automation)" in node["expected_outputs"])):
+            errors.append(f"{key} must declare product or test-automation IMP alongside dev-fia")
         if node.get("skill") != "dev-fia" or node.get("stage") != "G4":
             continue
         inputs = set(dependencies.get(key, []))
@@ -241,6 +249,13 @@ def validate_artifact(document: Any) -> list[str]:
                     stage = node.get("stage")
                     errors.extend(_route_capability_errors(index, skill, stage))
                     route_kind = node.get("route_kind")
+                    if document.get("protocol_version") == "DEV-SUITE-8.1":
+                        allowed = {
+                            "dev-ctx": ("G0",), "dev-req": ("G1",), "dev-test": ("G1", "G2", "G3"),
+                            "dev-val": ("G3",) if route_kind == "design-validation" else ("G5",),
+                        }
+                        if isinstance(skill, str) and skill in allowed and stage not in allowed[skill]:
+                            errors.append(f"route[{index}].stage invalid for {skill}: expected {allowed[skill]}")
                     if "route_kind" in node and document.get("protocol_version") != "DEV-SUITE-8.1":
                         errors.append(f"route[{index}].route_kind requires 8.1")
                         route_kind = None
@@ -270,7 +285,7 @@ def validate_artifact(document: Any) -> list[str]:
                     forbidden_route_fields = sorted(ORCHESTRATION_ONLY_ROUTE_FIELDS & node.keys())
                     if forbidden_route_fields:
                         errors.append(f"route[{index}] contains orchestration-only fields: {', '.join(forbidden_route_fields)}")
-                    if node.get("applicability") not in {"Applicable", "NotApplicable"}:
+                    if node.get("applicability") not in ("Applicable", "NotApplicable"):
                         errors.append(f"route[{index}].applicability must be Applicable or NotApplicable")
                     if node.get("applicability") == "NotApplicable" and not _non_empty(node.get("applicability_reason")):
                         errors.append(f"route[{index}].applicability_reason is required when NotApplicable")
@@ -362,14 +377,27 @@ def validate_artifact(document: Any) -> list[str]:
                         or (node.get("skill") == "dev-test" and node.get("stage") == "G1")
                     )
                 }
+                requirements = {key for key, node in route_details.items()
+                                if node.get("skill") == "dev-req" and node.get("applicability") == "Applicable"}
                 for node_id, skill in design_branches.items():
-                    for dependency in ancestors(node_id) & design_branches.keys():
+                    inputs = route_details[node_id].get("entry_conditions")
+                    upstream = ancestors(node_id)
+                    # Each upstream branch is checked separately, including its baseline.
+                    if (document.get("protocol_version") == "DEV-SUITE-8.1" and requirements
+                            and requirements.isdisjoint(upstream)
+                            and not any(design_branches.get(key) == skill for key in upstream)
+                            and not (isinstance(inputs, list) and any(
+                                isinstance(ref, str) and re.fullmatch(r"REQ-[A-Za-z0-9._:-]+@v[1-9][0-9]*", ref)
+                                for ref in inputs))):
+                        errors.append(f"{node_id} requires a dev-req dependency or versioned REQ baseline")
+                    for dependency in upstream & design_branches.keys():
                         if design_branches[dependency] != skill:
                             errors.append(
                                 f"G1 dev-test and dev-dsn must be independent: {node_id} depends on {dependency}"
                             )
 
-                errors.extend(_fia_route_errors(route_details, route_nodes, ancestors))
+                errors.extend(_fia_route_errors(route_details, route_nodes, ancestors,
+                                                document.get("protocol_version") == "DEV-SUITE-8.0"))
                 applicable_impls = {
                     node_id for node_id, node in route_details.items()
                     if node.get("skill") == "dev-impl" and node.get("applicability") == "Applicable"
@@ -398,24 +426,20 @@ def validate_artifact(document: Any) -> list[str]:
                     if route_details[node_id].get("applicability") == "Applicable"
                 }
 
-                for probe_id in design_probes:
-                    probe_refs = {
-                        ref for ref in route_details[probe_id].get("design_refs", [])
-                        if isinstance(ref, str) and DVAL_REF.fullmatch(ref)
-                    } if isinstance(route_details[probe_id].get("design_refs"), list) else set()
-                    if not any(
-                        probe_id in ancestors(validation_id)
-                        and probe_refs.intersection(
-                            ref for ref in route_details[validation_id].get("design_refs", [])
-                            if isinstance(ref, str)
-                        )
-                        for validation_id in design_validations
-                        if isinstance(route_details[validation_id].get("design_refs"), list)
-                    ):
-                        errors.append(
-                            f"design-probe route node {probe_id} must lead to a G3 dev-val design-validation "
-                            "node for the same DVAL"
-                        )
+                def dvals(key):
+                    refs = route_details[key].get("design_refs")
+                    return {ref for ref in refs if isinstance(ref, str) and DVAL_REF.fullmatch(ref)} \
+                        if isinstance(refs, list) else set()
+
+                paired = set()
+                for check in design_validations:
+                    matches = {probe for probe in design_probes & ancestors(check) if dvals(probe) & dvals(check)}
+                    if not matches:
+                        errors.append(f"design-validation {check} requires a preceding design-probe for the same DVAL")
+                    paired.update(matches)
+                for probe_id in design_probes - paired:
+                    errors.append(f"design-probe route node {probe_id} must lead to a G3 dev-val design-validation "
+                                  "node for the same DVAL")
 
                 for node_id in applicable_impls:
                     if route_details[node_id].get("stage") != "G4":
@@ -439,7 +463,12 @@ def validate_artifact(document: Any) -> list[str]:
                         and node.get("stage") == "G5"
                         and node.get("applicability") == "Applicable"
                     ):
-                        missing_reviews = sorted(applicable_reviews - ancestors(node_id))
+                        dependencies = ancestors(node_id)
+                        if document.get("protocol_version") == "DEV-SUITE-8.1":
+                            missing_impls = sorted(applicable_impls - dependencies)
+                            if missing_impls:
+                                errors.append(f"G5 dev-val must depend on candidate dev-impl nodes: {missing_impls}")
+                        missing_reviews = sorted(applicable_reviews - dependencies)
                         if missing_reviews:
                             errors.append(
                                 f"applicable G5 dev-val route node {node_id} must depend on all applicable "

@@ -2,7 +2,7 @@
 
 面向跨业务领域后端服务与系统集成开发阶段的套件。`dev-orch` 智能体理解目标、选择并主动调用专业 Skill，管理阶段路线、进度和交接；专业 Skill 也可独立使用。套件止于验证门，不执行发布、生产迁移、流量操作或生产运维。
 
-当前插件版本由根目录 `VERSION` 定义，当前值为 `10.7.0`。正式产物协议最高版本为 `DEV-SUITE-8.1`。
+当前插件版本由根目录 `VERSION` 定义，当前值为 `10.8.0`。正式产物协议最高版本为 `DEV-SUITE-8.1`。
 
 ## 架构与规则入口
 
@@ -122,6 +122,8 @@ flowchart TD
 9.6.0 起，按[存量规则核对](dev-orch/references/rule-reconciliation.md)区分历史缺口和本次变化。完整交付的协调检查新增 reconciliation 摘要。多条开发增量需从已确认提案记录 RULEINC.rule_acceptance，旧增量缺失时创建新版本并重新绑定。开发规则合入需在 GATE 提供[逐条验收与证据关系](dev-spec/references/prepare-bundle.md)；在途旧门禁按原测试记录补证或重验，不能从规则条数推断覆盖。存量补录、普通测试和历史版本查询无需构造新门禁。
 
 开发变更按[业务规则影响判定](dev-orch/references/rule-impact.md)核对需求、实际差异与独立评审。规则维护受阻时可继续已授权的普通测试，分别报告验证和维护结果。只读、单阶段请求只返回当前范围的结论与缺口。
+
+10.8.0 起，按[各技能设计原则](docs/skill-design-principles.md)统一需求、设计、实现、评审、测试、验证和修复的交接。局部修复可复用有效预期与复现证据。8.1 [正式路线](dev-orch/references/orchestration-interface.md)加强需求依赖、设计探针和候选校验。含前端对接初稿的路线须在 G4 实现节点声明产品或测试自动化 IMP。
 
 10.7.0 起，`dev-fia` 提供[前端对接指南](dev-fia/references/outline.md)，按消费场景组织内容。按需补充操作资格、非展示字段、联动与异常恢复。合并[契约来源与证据核实](dev-fia/references/contract-sources.md)说明，统一按[就绪检查](dev-fia/references/readiness-checklist.md)评估联调条件。
 

@@ -220,7 +220,7 @@ test("MCP starts FIA alongside two implementations and reconciles only the compl
     const common = { workspace_id: workspace.workspace_id, change_id: "CHG-FIA", actor: "dev-orch", source: "test" };
     const node = (node_id, skill, dependencies = []) => ({
       node_id, skill, stage: node_id === "draft" ? "G3" : "G4", applicability: "Applicable",
-      dependencies, entry_conditions: [], expected_outputs: [], stop_conditions: [],
+      dependencies, entry_conditions: [], expected_outputs: skill === "dev-impl" ? ["IMP", "BUILD"] : [], stop_conditions: [],
     });
     const route = [
       node("draft", "dev-fia"), node("read", "dev-impl"), node("write", "dev-impl"),
@@ -230,6 +230,7 @@ test("MCP starts FIA alongside two implementations and reconciles only the compl
       ...common, lifecycle_id: "LCV-FIA", expected_version: 0, status: "Current",
       payload: { protocol_version: "DEV-SUITE-8.1", route },
     });
+    assert.equal(lifecycle.version, 1);
     const prepare = async (node_id, inputs = []) => {
       const work = { ...common, work_item_id: "WIT-" + node_id };
       const prepared = await call("work_prepare", {

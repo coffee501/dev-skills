@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate DEV-SUITE-7.x and 8.0 code-review artifacts."""
+"""Validate DEV-SUITE-7.x and 8.x code-review artifacts."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ COMMON = {
     "sources", "applies_to", "risks", "evidence", "updated_at",
 }
 SUPPORTED_PROTOCOLS = {"DEV-SUITE-7.0", "DEV-SUITE-7.1", "DEV-SUITE-8.0", "DEV-SUITE-8.1"}
+PROTOCOLS_8 = ("DEV-SUITE-8.0", "DEV-SUITE-8.1")
 REQUIRED = {
     "review_scope", "base", "head", "imp_refs", "build_refs", "requirement_refs", "design_refs",
     "test_refs", "files_reviewed", "generated_or_external", "findings", "required_actions",
@@ -43,7 +44,8 @@ def _has_reference(value: Any) -> bool:
     if isinstance(value, list):
         return bool(value) and all(_has_reference(item) for item in value)
     if isinstance(value, dict):
-        return any(_has_reference(item) for item in value.values())
+        return any(_has_reference(item) for key, item in value.items()
+                   if key not in {"note", "notes", "description", "comment", "status", "label"})
     return _non_empty_string(value)
 
 
@@ -65,6 +67,14 @@ def _validate_finding(finding: Any, index: int, document: dict[str, Any], errors
     if not isinstance(status, str) or status not in FINDING_STATUSES:
         errors.append(f"{field}.status must be Open, Addressed, AcceptedRisk, Invalid, or Superseded")
         return
+
+    if (document.get("protocol_version") in PROTOCOLS_8
+            and document.get("status") in ("Blocked", "ChangesRequested")
+            and status == "Open" and severity in ("P0", "P1")
+            and not _has_reference(finding.get("finding_ref"))):
+        for key in ("location", "trigger", "impact", "evidence", "remediation"):
+            if not _has_reference(finding.get(key)):
+                errors.append(f"{field}.{key} is required unless finding_ref identifies the full finding")
 
     if status in {"Addressed", "Invalid", "Superseded"}:
         resolution = finding.get("resolution")
@@ -111,6 +121,27 @@ def _validate_finding(finding: Any, index: int, document: dict[str, Any], errors
             errors.append(f"{field}.risk_acceptance requires valid calendar timestamps")
 
 
+def _check_successors(findings: list, document: dict, errors: list[str]) -> None:
+    """Follow local successors once. Other reviews require separate evidence."""
+    review_id = document.get("id")
+    version = str(document.get("version")).removeprefix("v")
+    edges = {}
+    for finding in findings:
+        if not isinstance(finding, dict) or finding.get("status") != "Superseded":
+            continue
+        start, target = finding.get("id"), finding.get("superseded_by")
+        if _non_empty_string(start) and _non_empty_string(target):
+            edges[start] = target.removeprefix(f"{review_id}@v{version}/")
+    for start in list(edges):
+        node = start
+        path = set()
+        while node in edges:
+            path.add(node)
+            node = edges.pop(node)
+        if node in path:
+            errors.append(f"superseded_by cycle at finding {node}")
+
+
 def _validate_actor(value: Any, field: str, errors: list[str]) -> dict[str, str] | None:
     if not isinstance(value, dict):
         errors.append(f"{field} must be an object")
@@ -126,17 +157,19 @@ def validate_artifact(document: Any) -> list[str]:
         return ["artifact must be a JSON object"]
     errors: list[str] = []
     missing = sorted((COMMON | REQUIRED) - document.keys())
-    if document.get("protocol_version") in {"DEV-SUITE-8.0", "DEV-SUITE-8.1"}:
+    protocol = document.get("protocol_version")
+    if protocol in PROTOCOLS_8:
         missing.extend(sorted(REQUIRED_8_0 - document.keys()))
     if missing:
         errors.append("missing required fields: " + ", ".join(sorted(set(missing))))
-    if document.get("protocol_version") not in SUPPORTED_PROTOCOLS:
+    if not isinstance(protocol, str) or protocol not in SUPPORTED_PROTOCOLS:
         errors.append("protocol_version must be one of: DEV-SUITE-7.0, DEV-SUITE-7.1, DEV-SUITE-8.0, DEV-SUITE-8.1")
     if document.get("type") != "code-review":
         errors.append("type must be code-review")
     if not isinstance(document.get("id"), str) or not re.fullmatch(r"REV-(?:PENDING-)?[A-Za-z0-9][A-Za-z0-9._-]*", document["id"]):
         errors.append("id must be a non-empty REV identifier")
-    if document.get("status") not in STATUSES:
+    status = document.get("status")
+    if not isinstance(status, str) or status not in STATUSES:
         errors.append("invalid code-review status")
     if not _timestamp(document.get("updated_at")):
         errors.append("updated_at must be an ISO-8601 timestamp with timezone")
@@ -161,11 +194,23 @@ def validate_artifact(document: Any) -> list[str]:
                 errors.append(f"duplicate finding id: {finding['id']}")
             finding_ids.add(finding["id"])
     open_high = [f for f in findings if isinstance(f, dict) and f.get("severity") in ("P0", "P1") and f.get("status", "Open") == "Open"]
-    status = document.get("status")
+    _check_successors(findings, document, errors)
+    limitations = document.get("limitations")
+    if not isinstance(limitations, list):
+        errors.append("limitations must be a list")
+    else:
+        for index, item in enumerate(limitations):
+            if _non_empty_string(item):
+                continue
+            if not isinstance(item, dict) or not item or not isinstance(item.get("blocking", False), bool):
+                errors.append(f"limitations[{index}] must be text or a non-empty object with optional boolean blocking")
+            elif status == "Approved" and item.get("blocking"):
+                errors.append("Approved review must not contain blocking limitations")
+
     reviewer: dict[str, str] | None = None
     implementation_actors: list[dict[str, str]] = []
     independence: dict[str, Any] | None = None
-    if document.get("protocol_version") in {"DEV-SUITE-8.0", "DEV-SUITE-8.1"}:
+    if protocol in PROTOCOLS_8:
         reviewer = _validate_actor(document.get("reviewer"), "reviewer", errors)
         raw_actors = document.get("implementation_actors")
         if not isinstance(raw_actors, list):
@@ -181,7 +226,7 @@ def validate_artifact(document: Any) -> list[str]:
             errors.append("independence must be an object")
         else:
             independence = raw_independence
-            if independence.get("status") not in INDEPENDENCE_STATUSES:
+            if not isinstance(independence.get("status"), str) or independence["status"] not in INDEPENDENCE_STATUSES:
                 errors.append("independence.status must be Independent, CompensatingControls, or NotEstablished")
             basis = independence.get("basis")
             if not isinstance(basis, list) or not basis or not all(_non_empty_string(item) for item in basis):
@@ -193,12 +238,10 @@ def validate_artifact(document: Any) -> list[str]:
     if status == "Approved":
         if open_high:
             errors.append("Approved review must not contain open P0/P1 findings")
-        for field in ("base", "head", "files_reviewed", "evidence"):
+        for field in ("review_scope", "base", "head", "files_reviewed", "evidence"):
             if not _has_reference(document.get(field)):
                 errors.append(f"Approved review requires non-empty {field}")
-        if any(isinstance(item, dict) and item.get("blocking") for item in document.get("limitations", [])):
-            errors.append("Approved review must not contain blocking limitations")
-        if document.get("protocol_version") in {"DEV-SUITE-8.0", "DEV-SUITE-8.1"}:
+        if protocol in PROTOCOLS_8:
             if not implementation_actors:
                 errors.append("Approved review requires at least one implementation actor")
             if independence is not None:

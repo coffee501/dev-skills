@@ -54,6 +54,15 @@ def _has_reference(value: Any) -> bool:
     return isinstance(value, str) and bool(value.strip())
 
 
+def _has_review_reference(value: Any) -> bool:
+    if isinstance(value, list):
+        return bool(value) and all(_has_review_reference(item) for item in value)
+    if isinstance(value, dict):
+        return any(isinstance(value.get(key), str) and value[key].strip()
+                   for key in ("ref", "id", "url", "uri", "path", "review_ref", "review_id"))
+    return isinstance(value, str) and bool(value.strip())
+
+
 def validate_artifact(document: Any) -> list[str]:
     if not isinstance(document, dict):
         return ["artifact must be a JSON object"]
@@ -84,7 +93,12 @@ def validate_artifact(document: Any) -> list[str]:
     if artifact_type == "implementation":
         if document.get("kind") not in IMPLEMENTATION_KINDS:
             errors.append("implementation kind must be code/config/contract/migration/test-automation")
-        if document.get("status") in {"Reviewed", "Integrated"} and not _has_reference(document.get("review_refs")):
+        status = document.get("status")
+        if status in {"Implemented", "Reviewed", "Integrated"}:
+            for field in ("sources", "scope", "changes", "verification", "evidence"):
+                if field in document and not _has_reference(document[field]):
+                    errors.append(f"{status} implementation requires non-empty {field}")
+        if status in {"Reviewed", "Integrated"} and not _has_review_reference(document.get("review_refs")):
             errors.append("Reviewed or Integrated implementation requires review_refs")
         if document.get("kind") == "test-automation":
             sources = document.get("sources")
@@ -112,6 +126,10 @@ def validate_artifact(document: Any) -> list[str]:
                         errors.append(f"commands[{index}] requires a non-empty command")
                     if not isinstance(item, dict) or type(item.get("exit_code")) is not int or item["exit_code"] != 0:
                         errors.append(f"commands[{index}] requires exit_code to be 0 (integer)")
+                    if isinstance(item, dict) and "executed_tests" in item:
+                        count = item["executed_tests"]
+                        if type(count) is not int or count <= 0:
+                            errors.append(f"commands[{index}].executed_tests must be a positive integer for Passed")
 
     return errors
 

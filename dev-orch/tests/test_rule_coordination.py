@@ -21,6 +21,20 @@ class RuleCoordinationTests(unittest.TestCase):
                          existing_rule_assessment="Aligned", basis="TC-1@v1")],
         )
 
+    def test_restoring_a_rule_preserves_original_drift_without_a_new_proposal(self):
+        row = self.data["reconciliation"]["checks"][0]
+        row.update(existing_rule_assessment="Drifted", affects_current=True)
+        self.assertIn("reconciliation", pending(self.data))
+        row["resolution"] = dict(candidate="git:a", scope="tasks", basis="EVD-1@v2")
+        self.assertEqual(pending(self.data), [])
+        for field, value in (("candidate", "old"), ("scope", "other"), ("basis", " ")):
+            original = row["resolution"][field]
+            row["resolution"][field] = value
+            self.assertIn("reconciliation", pending(self.data))
+            row["resolution"][field] = original
+        row["existing_rule_assessment"] = "Unknown"
+        self.assertIn("reconciliation", pending(self.data))
+
     def test_unchanged_does_not_hide_historical_omissions(self):
         check = self.data["reconciliation"]
         check["behaviors"].append("review:exempt")

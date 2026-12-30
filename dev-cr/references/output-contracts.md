@@ -6,7 +6,7 @@
 
 正式 `REV` 可沿用 `DEV-SUITE-8.0`；校验器也接受 8.1，专业产物规则相同；7.0 和 7.1 存量产物继续兼容。包含 `protocol_version/id/type/change/version/status/owner/sources/applies_to/risks/evidence/updated_at`，按需提供 `supersedes`。
 
-批准前逐项核实候选、审查范围和证据。空白字符串、空对象和无内容的列表项不能充当引用。记录形式可不同，须能追溯实际差异和审查依据。
+批准前逐项核实候选、审查范围和证据。引用可用定位字符串或包含项目定位信息的对象。空白、空对象和仅有备注、标签或状态的对象无效。按适用性核实需求和设计来源，项目已有依据可直接引用。
 
 ## REV 字段
 
@@ -22,7 +22,9 @@
 - 8.0 `independence`：`status/basis/compensating_controls`；状态只能是 `Independent`、`CompensatingControls` 或
   `NotEstablished`。
 
-`Approved`必须满足：base/head非空；评审文件或等价范围非空；没有开放P0/P1；`limitations`不包含阻塞项；至少记录一个
+`limitations` 为列表。非阻塞限制可写成文字，结构化限制的 `blocking` 使用布尔值。影响结论的限制明确标记 `blocking: true`。
+
+`Approved` 要求 `review_scope`、`base/head`、`files_reviewed` 和 `evidence` 均有可核实内容，无开放 P0/P1 和阻塞限制。8.x 至少记录一个
 实现责任主体；`independence.status` 为 `Independent` 或 `CompensatingControls`。前者要求评审者与所有实现责任主体具有
 不同的身份和执行上下文；后者必须记录非空补偿控制。`NotEstablished` 不得批准。
 
@@ -33,9 +35,11 @@
 `findings` 中每项必须是对象，具有当前 `REV` 内唯一的非空 `id`、`severity: P0 | P1 | P2` 和
 `status: Open | Addressed | AcceptedRisk | Invalid | Superseded`。缺失或未知状态不得视为已处置。
 
+8.x 提交 `ChangesRequested` 或 `Blocked` 时，每项开放 P0/P1 可用 `finding_ref` 定位已有完整发现。直接内嵌时提供位置 `location`、触发条件 `trigger`、影响 `impact`、依据 `evidence` 和最小整改目标 `remediation`。核对原文中的预期与实际差异和验证方法，不另建报告。7.x 存量记录不强制补录这组字段。
+
 - `Addressed/Invalid/Superseded` 必须记录 `resolution.reason` 和非空 `resolution.evidence` 引用列表。
   证据分别说明整改及复查结果、发现不成立的依据或替代关系，不以作者回复直接关闭。
-- `Superseded` 还必须提供非空 `superseded_by`，定位后继发现或评审；替代不代表缺陷已修复，批准前仍须核对后继处置。
+- `Superseded` 还必须提供非空 `superseded_by`，定位后继发现或评审。同一评审内可用发现 ID 或 `REV-001@v1/F-1` 形式，禁止自指或循环替代。批准前核实后继是否存在、处置是否有效，跨评审引用需另行回查。
 - `AcceptedRisk` 必须提供以下 `risk_acceptance` 对象；接受风险不等于修复，接受记录及残余风险须随评审交接。
 
 | 字段 | 机器契约 |

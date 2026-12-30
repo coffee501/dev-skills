@@ -5,14 +5,16 @@
 全部正式产物先满足共享信封，再满足本模块增量字段。除特别说明外，状态统一使用
 `Draft/Ready/NeedsReview/Deprecated/Superseded`。
 
-`Ready` 的必要内容与自动化引用逐项核对，空白、空对象和空列表项不能充当证据。数据或断言中明确的 `0`、`false` 可为有效预期，不能用作引用。就绪仍需核实预期来源、步骤可执行性和观察条件。
+`Ready` 的必要内容与自动化引用逐项核对。空白、空对象或仅有备注的记录不能充当动作、引用或断言。就绪仍需核实预期来源、步骤可执行性和观察条件。
+
+区分“没有给出预期”和“结果应为空”。`expected_results`、`expected_outcomes` 和 `assertions` 可用文字说明，或在对象中用 `value`、`expected` 或 `outcome` 明确给出期望值，包括 `0`、`false`、`null`、`""`、`[]`、`{}`。例如 `[{"value": []}]` 表示结果应为空数组，外层 `[]` 表示没有断言。按实际契约区分字段缺失、空值和空集合。
 
 ## 产物族
 
 | 类型 | ID | 增量必需字段 | `Ready` 时必须非空 |
 | --- | --- | --- | --- |
 | `test-scenario` | `TSC-*` | `name/traceability/risk_refs/preconditions/triggers/participants/input_classes/expected_outcomes/oracle_refs/state_and_data_effects/target_layers/priority/test_case_refs` | `traceability/expected_outcomes/oracle_refs/target_layers` |
-| `test-case` | `TC-*` | 见下文TC模板 | `traceability/steps/expected_results/oracle_refs` |
+| `test-case` | `TC-*` | 见下文TC模板 | `name/traceability/steps/expected_results/oracle_refs` |
 | `test-data-partition` | `TDP-*` | `name/traceability/dimension/classes/boundaries/constraints/sensitivity/generation/cleanup/test_case_refs` | `traceability/dimension/classes/test_case_refs` |
 | `test-data-set` | `TD-*` | `name/partition_refs/data_definition/generation/constraints/sensitivity/isolation/cleanup/test_case_refs` | `data_definition/generation/cleanup/test_case_refs` |
 | `test-environment` | `TENV-*` | `name/topology/component_versions/contract_versions/configuration_refs/dependency_refs/data_refs/isolation/reset/limitations` | `topology/component_versions/isolation/reset` |
@@ -53,7 +55,7 @@
 
 状态使用 `Draft/Ready/NeedsReview/Deprecated/Superseded`，优先级使用 `Critical/High/Medium/Low`，执行方式使用
 `Manual/AutomationCandidate/Automated`。`Ready` 必须具有可执行步骤、可观察预期和独立判定依据；`Automated` 必须引用
-对应 `AUT`。
+对应 `AUT`。`Ready` 用例用非空名称标识目标。`preconditions`、`data_refs`、`cleanup` 和 `automation_refs` 确实不适用时可填 `[]`，例如纯计算可直接在步骤中给出输入，无需另建数据集或清理脚本。影响执行的前提未明确时保留草案。
 
 ## AUT
 

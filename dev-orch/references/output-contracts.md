@@ -41,7 +41,7 @@
 - [前端对接](orchestration-interface.md)适用且有产品实施时，G3 `dev-fia` 初稿与对应 G4 `dev-impl` 互不依赖。G4 `dev-fia` 核对直接依赖两侧节点。两次 `dev-fia` 使用不同节点编号，交付同一份 FIA。仅出稿时不附加实施或核对节点。
 - 8.1 G3 设计验证使用显式 `route_kind: design-probe` 的 `dev-impl` 节点和后继 `route_kind: design-validation` 的 `dev-val` 节点；两者以版本化 `design_refs` 关联同一 `DVAL`。探针仅输出 `probe-evidence`，设计验证仅输出 `RUN/EVD`；不得以探针替代产品实现或 G4/G5 门禁。
 - 每个适用的产品或测试自动化 `dev-impl` 节点必须沿依赖图到达对应 `dev-cr` 节点；正式G5的适用 `dev-val` 节点必须依赖全部适用
-  `dev-cr` 节点。评审不适用只能由带依据的 `NotApplicable` 评审节点表达，不能通过删除评审节点绕过G4。
+  `dev-cr` 节点。评审不适用只能由带依据的 `NotApplicable` 评审节点表达，不能通过删除评审节点绕过G4。 8.1 阶段、需求输入、探针对应、产品输出与 G5 候选依赖按[路线契约](orchestration-interface.md)核对。
 
 `LCV.route` 是 `dev-orch` 的权威生命周期路线。调度时只在硬依赖内生成执行投影；路线语义变化须产生后继 `LCV`，不能覆盖当前快照。
 

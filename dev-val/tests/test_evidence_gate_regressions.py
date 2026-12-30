@@ -206,9 +206,80 @@ class EvidenceGateRegressions(unittest.TestCase):
         evidence["raw_locators"] = [{"locator": "report.xml", "testcase": "retry"}]
         self.assertEqual(self.validator.validate_artifact(evidence), [])
 
+    def test_explicit_empty_results_and_annotations(self):
+        evidence = self.evidence()
+        for value in (None, [], "", {}, 0, False):
+            evidence["observations"] = [{"actual": value}]
+            self.assertEqual(self.validator.validate_artifact(evidence), [])
+        for annotation in ({"note": "ok"}, {"notes": "ok", "expected": 3}, {"actual": " "}):
+            evidence["observations"] = [annotation]
+            self.assertTrue(self.validator.validate_artifact(evidence))
+
+    def test_run_distinguishes_manual_execution_from_no_attempt(self):
+        run = {key: value for key, value in self.evidence().items()
+               if key in self.validator.COMMON_FIELDS or key in {"test_refs", "applies_to"}}
+        run["sources"] = ["TC-1@v1"]
+        run.update(type="validation-run", id="RUN-1", commands=[], objective="inspect",
+                   attempts=[], cleanup={}, status="Planned")
+        self.assertEqual(self.validator.validate_artifact(run), [])
+        for status in ("Passed", "Failed"):
+            run["status"] = status
+            for attempts in ([], None, "ok", [{}], [{"note": "ok"}], [" "], [{"command": "check"}]):
+                run["attempts"] = attempts
+                self.assertTrue(self.validator.validate_artifact(run), attempts)
+            run["attempts"] = [{"step": "inspect result", "result": status}]
+            self.assertEqual(self.validator.validate_artifact(run), [])
+        run.update(status="Passed", commands=["check"], attempts=[{"exit_code": 0}])
+        self.assertEqual(self.validator.validate_artifact(run), [])
+
+    def test_pass_needs_an_executed_attempt_and_confirmation_needs_scope(self):
+        run = dict(self.evidence(), type="validation-run", id="RUN-1", status="Passed",
+                   objective="check", commands=[], cleanup={})
+        run["attempts"] = [{"status": "Skipped"}, {"result": "NotRun"}]
+        self.assertTrue(self.validator.validate_artifact(run))
+        run["attempts"].append({"result": "Passed", "observation": "matched"})
+        self.assertEqual(self.validator.validate_artifact(run), [])
+        gate = self.gate()
+        for scope in ([" "], {"x": ""}, {"targets": [None]}, ["VAL-1@v1"]):
+            with self.subTest(scope=scope):
+                gate.update(confirmation="Confirmed", confirmation_record={
+                    "confirmed_by": "qa", "confirmed_at": gate["updated_at"],
+                    "basis": ["EVD-1@v1"], "scope": scope,
+                })
+                self.assertEqual(not self.validator.validate_artifact(gate), scope == ["VAL-1@v1"])
+
     def normalize_xml(self, xml):
         with patch.object(self.normalizer.ET, "parse", return_value=ET.ElementTree(ET.fromstring(xml))):
             return self.normalizer.normalize_junit(Path("memory.xml"), "RUN-1")
+
+    def test_junit_counts_describe_completeness_not_individual_results(self):
+        for tag in ("testsuites", "testsuite"):
+            body = '<testcase name="a"/>'
+            if tag == "testsuites":
+                body = f"<testsuite>{body}</testsuite>"
+            for counts in ('tests="2"', 'failures="1"', 'errors="1"', 'tests="?"'):
+                report = self.normalize_xml(f"<{tag} {counts}>{body}</{tag}>")
+                self.assertTrue(report["count_discrepancies"])
+                self.assertEqual(report["totals"]["passed"], 1)
+        for count in (1, 2):
+            report = self.normalize_xml(f'''<testsuite tests="{count}">
+              <testcase name="a"/><testsuite tests="1" failures="1">
+              <testcase name="b"><failure/></testcase></testsuite></testsuite>''')
+            self.assertFalse(report.get("count_discrepancies"))
+            self.assertEqual(report["totals"]["tests"], 2)
+
+    def test_junit_non_execution_and_conflicting_signals(self):
+        report = self.normalize_xml('''<testsuite>
+          <testcase status="notrun" result="suppressed"/>
+          <testcase status="disabled"/>
+          <testcase status="run" result="completed"/>
+          <testcase status="notrun"><failure/></testcase>
+          <testcase status="failed"/>
+        </testsuite>''')
+        self.assertEqual([case["status"] for case in report["cases"]],
+                         ["NotRun", "Skipped", "Passed", "Failed", "Blocked"])
+        self.assertEqual(report["totals"]["not_run"], 1)
+        self.assertTrue(report["cases"][3]["result_conflict"])
 
     def test_junit_namespaces_preserve_nested_results_and_locations(self):
         report = self.normalize_xml('''<testsuites xmlns="urn:report"><testsuite name="outer">

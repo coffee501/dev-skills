@@ -29,6 +29,7 @@ class DevImplContractTests(unittest.TestCase):
         for target in (
             "references/implementation-unit.md", "references/execution-safety.md", "references/outline.md",
             "references/review-checklist.md", "../dev-orch/references/rule-impact.md",
+            "references/coding-guidelines.md",
         ):
             with self.subTest(target=target):
                 self.assertIn(Path(target), links)
@@ -49,8 +50,8 @@ class DevImplContractTests(unittest.TestCase):
                 self.assertFalse(rule["required"] - fields)
         self.assertFalse(self.validator.IMPLEMENTATION_KINDS - set(re.findall(r"[a-z][a-z-]*", model)))
 
-    def test_implementation_review_state_requires_review_reference(self) -> None:
-        artifact = {
+    def implementation_record(self):
+        return {
             "protocol_version": "DEV-SUITE-8.0", "id": "IMP-001", "type": "implementation",
             "change": "CHG-001", "version": 1, "kind": "code", "status": "Reviewed",
             "owner": "implementation-owner", "sources": ["DDEC-001@v1"], "applies_to": ["service"],
@@ -59,6 +60,9 @@ class DevImplContractTests(unittest.TestCase):
             "dependencies": [], "verification": ["BUILD-001@v1"], "rollback": ["revert commit"],
             "deviations": [], "review_refs": [],
         }
+
+    def test_implementation_review_state_requires_review_reference(self) -> None:
+        artifact = self.implementation_record()
         errors = self.validator.validate_artifact(artifact)
         self.assertTrue(any("requires review_refs" in error for error in errors))
         artifact["review_refs"] = ["REV-001@v1"]
@@ -68,10 +72,24 @@ class DevImplContractTests(unittest.TestCase):
                 record = dict(artifact, kind=kind, review_refs=[{"ref": "REV-001@v1", "note": None}])
                 self.assertEqual(self.validator.validate_artifact(record), [])
         self.assertTrue(self.validator.validate_artifact(dict(artifact, kind="product")))
-        for refs in ([" "], [None], ["REV-001@v1", {}], {"id": " "}):
+        for refs in ([" "], [None], ["REV-001@v1", {}], {"id": " "},
+                     [{"note": "pending"}], [{"ref": "", "note": "pending"}]):
             for status in ("Reviewed", "Integrated"):
                 with self.subTest(refs=refs, status=status):
                     self.assertTrue(self.validator.validate_artifact(dict(artifact, status=status, review_refs=refs)))
+
+    def test_completion_requires_substantive_fields_only_after_implementation(self):
+        artifact = self.implementation_record()
+        for status in ("Implemented", "Reviewed", "Integrated"):
+            record = dict(artifact, status=status, review_refs=[{"url": "https://example.org/reviews/7"}])
+            self.assertEqual(self.validator.validate_artifact(record), [])
+            for field in ("sources", "scope", "changes", "verification", "evidence"):
+                with self.subTest(status=status, field=field):
+                    invalid = dict(record, **{field: []})
+                    self.assertTrue(any(field in e for e in self.validator.validate_artifact(invalid)))
+        for status in ("Planned", "InProgress", "Blocked"):
+            draft = dict(artifact, status=status, review_refs=[], changes=[], verification=[], evidence=[])
+            self.assertEqual(self.validator.validate_artifact(draft), [])
 
     def test_test_automation_requires_spec_source(self) -> None:
         artifact = {
@@ -109,6 +127,13 @@ class DevImplContractTests(unittest.TestCase):
         self.assertTrue(any("exit_code to be 0" in error for error in errors))
         artifact["commands"][0]["exit_code"] = 0
         self.assertEqual(self.validator.validate_artifact(artifact), [])
+        for count in (0, -1, True, "1", None, 1):
+            with self.subTest(executed_tests=count):
+                command = dict(artifact["commands"][0], executed_tests=count)
+                record = dict(artifact, commands=[{"command": "compile", "exit_code": 0}, command])
+                errors = self.validator.validate_artifact(record)
+                self.assertEqual(bool(errors), type(count) is not int or count <= 0)
+                self.assertEqual(self.validator.validate_artifact(dict(record, status="Blocked")), [])
         for code in (False, 0.0, "0", None):
             with self.subTest(code=code):
                 item = {"command": "test", "exit_code": code}

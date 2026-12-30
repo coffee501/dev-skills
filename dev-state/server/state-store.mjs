@@ -202,30 +202,35 @@ function designOutputs(node, outputs, code) {
   return refs;
 }
 
-function isProductImplementation(node) {
+function isProductImplementation(node, legacy) {
   if (node.skill !== "dev-impl" || node.stage !== "G4" || !Array.isArray(node.expected_outputs)) return false;
   const outputs = node.expected_outputs.filter((item) => typeof item === "string" && item.startsWith("IMP"));
-  return !outputs.length || outputs.some((item) => item !== "IMP(kind=test-automation)");
+  if (legacy && !outputs.length) return true;
+  return outputs.some((item) => /^IMP(?:-[A-Za-z0-9._:-]+(?:@v[1-9][0-9]*)?|\(kind=(?:code|config|contract|migration)\))?$/.test(item));
 }
 
-function fiaSources(route, node, code) {
+function fiaSources(route, node, code, legacy) {
   const ids = new Set(Array.isArray(node.dependencies) ? node.dependencies : []);
   const inputs = route.filter((item) => item?.applicability === "Applicable" && ids.has(item.node_id));
   const drafts = inputs.filter((item) => item.skill === "dev-fia" && item.stage === "G3");
-  const products = inputs.filter(isProductImplementation);
+  const products = inputs.filter((item) => isProductImplementation(item, legacy));
   if (drafts.length !== 1 || !products.length) {
     throw new DevStateError(code, `G4 dev-fia ${node.node_id} requires one G3 dev-fia and its G4 dev-impl inputs`);
   }
   return { draft: drafts[0], products };
 }
 
-function validateFiaRoute(route, ancestors, fail) {
+function validateFiaRoute(route, ancestors, fail, legacy) {
   const active = route.filter((node) => node.applicability === "Applicable");
   const drafts = active.filter((node) => node.skill === "dev-fia" && node.stage === "G3");
   const covered = new Set();
   for (const node of active) {
+    if (drafts.length && !legacy && node.skill === "dev-impl" && node.stage === "G4"
+        && !isProductImplementation(node, legacy) && !node.expected_outputs.includes("IMP(kind=test-automation)")) {
+      fail(node.node_id + " must declare product or test-automation IMP alongside dev-fia");
+    }
     if (node.skill !== "dev-fia" || node.stage !== "G4") continue;
-    const { draft, products } = fiaSources(active, node, "INVALID_ROUTE");
+    const { draft, products } = fiaSources(active, node, "INVALID_ROUTE", legacy);
     const id = draft.node_id;
     covered.add(id);
     const upstream = ancestors(id);
@@ -233,7 +238,7 @@ function validateFiaRoute(route, ancestors, fail) {
       fail(`G3 dev-fia ${id} and its dev-impl inputs must be independent`);
     }
   }
-  if (active.some(isProductImplementation) && drafts.some((node) => !covered.has(node.node_id))) {
+  if (active.some((node) => isProductImplementation(node, legacy)) && drafts.some((node) => !covered.has(node.node_id))) {
     fail("missing G4 dev-fia reconciliation for a G3 draft");
   }
 }
@@ -303,6 +308,13 @@ function validateLifecycleRoute(payload) {
         fail("NotApplicable dev-cr requires a complete applicability_decision");
       }
     }
+    if (payload.protocol_version === "DEV-SUITE-8.1") {
+      const stages = {
+        "dev-ctx": ["G0"], "dev-req": ["G1"], "dev-test": ["G1", "G2", "G3"],
+        "dev-val": node.route_kind === "design-validation" ? ["G3"] : ["G5"],
+      }[node.skill];
+      if (stages && !stages.includes(node.stage)) fail(node.skill + " must use " + stages.join(" or "));
+    }
     if (node.route_kind !== undefined) {
       if (payload.protocol_version !== "DEV-SUITE-8.1") fail("route_kind requires 8.1");
       if (!["design-probe", "design-validation"].includes(node.route_kind)) fail("unsupported route_kind");
@@ -351,26 +363,35 @@ function validateLifecycleRoute(payload) {
   // A later test refinement can consume contracts, but the G1 draft starts alongside design.
   const designBranches = route.filter((node) => node.applicability === "Applicable"
     && (node.skill === "dev-dsn" || (node.skill === "dev-test" && node.stage === "G1")));
+  const active = route.filter((node) => node.applicability === "Applicable");
+  const requirements = active.filter((node) => node.skill === "dev-req");
   for (const node of designBranches) {
     const dependencies = ancestors(node.node_id);
+    if (payload.protocol_version === "DEV-SUITE-8.1" && requirements.length
+        && !requirements.some((req) => dependencies.has(req.node_id))
+        && !designBranches.some((branch) => branch.skill === node.skill && dependencies.has(branch.node_id))
+        && !node.entry_conditions.some((ref) => typeof ref === "string" && /^REQ-[A-Za-z0-9._:-]+@v[1-9][0-9]*$/.test(ref))) {
+      fail(node.node_id + " requires a dev-req dependency or versioned REQ baseline");
+    }
     const other = designBranches.find((branch) => branch.skill !== node.skill && dependencies.has(branch.node_id));
     if (other) fail(`G1 dev-test and dev-dsn must be independent: ${node.node_id} depends on ${other.node_id}`);
   }
-  validateFiaRoute(route, ancestors, fail);
+  validateFiaRoute(route, ancestors, fail, payload.protocol_version === "DEV-SUITE-8.0");
   const reviews = route.filter((node) => node.skill === "dev-cr");
   for (const node of reviews) {
     if (node.stage !== "G4") fail("dev-cr must use G4");
   }
-  for (const node of route) {
-    if (node.applicability !== "Applicable") continue;
-    if (node.route_kind === "design-probe") {
-      const matches = route.some((candidate) =>
-        candidate.route_kind === "design-validation" && candidate.applicability === "Applicable"
-        && ancestors(candidate.node_id).has(node.node_id)
-        && node.design_refs.some((ref) =>
-          typeof ref === "string" && dvalRef.test(ref) && candidate.design_refs.includes(ref)));
-      if (!matches) fail("design-probe must lead to matching G3 design-validation");
-    }
+  const probes = active.filter((node) => node.route_kind === "design-probe");
+  const paired = new Set();
+  for (const check of active.filter((node) => node.route_kind === "design-validation")) {
+    const dependencies = ancestors(check.node_id);
+    const matches = probes.filter((probe) => dependencies.has(probe.node_id)
+      && probe.design_refs.some((ref) => typeof ref === "string" && dvalRef.test(ref) && check.design_refs.includes(ref)));
+    if (!matches.length) fail("design-validation requires a preceding design-probe for the same DVAL");
+    for (const probe of matches) paired.add(probe);
+  }
+  if (paired.size !== probes.length) fail("design-probe must lead to matching G3 design-validation");
+  for (const node of active) {
     if (node.skill === "dev-impl" && node.route_kind !== "design-probe") {
       if (node.stage !== "G4") fail("product dev-impl must use G4");
       if (!reviews.some((review) => ancestors(review.node_id).has(node.node_id))) {
@@ -379,6 +400,10 @@ function validateLifecycleRoute(payload) {
     }
     if (node.skill === "dev-val" && node.stage === "G5") {
       const dependencies = ancestors(node.node_id);
+      if (payload.protocol_version === "DEV-SUITE-8.1" && active.some((input) =>
+        input.skill === "dev-impl" && input.stage === "G4" && !dependencies.has(input.node_id))) {
+        fail("G5 dev-val must depend on candidate dev-impl nodes");
+      }
       if (reviews.some((review) => review.applicability === "Applicable" && !dependencies.has(review.node_id))) {
         fail("G5 dev-val must depend on all applicable dev-cr");
       }
@@ -1147,7 +1172,8 @@ export class StateStore {
       ORDER BY sequence DESC LIMIT 1
     `);
     const inputs = new Set(Array.isArray(work.input_versions) ? work.input_versions : []);
-    const { draft, products } = fiaSources(current.payload.route, node, "STALE_ROUTE");
+    const { draft, products } = fiaSources(current.payload.route, node, "STALE_ROUTE",
+      current.payload.protocol_version === "DEV-SUITE-8.0");
     const requireOutputs = (source, pattern) => {
       const fingerprint = this.#routeFingerprint(current, source.node_id, source.skill);
       // On recheck, the preceding reconciliation may have superseded the original draft.
@@ -1183,7 +1209,7 @@ export class StateStore {
       if (!node) throw new DevStateError("STALE_ROUTE", "route dependency " + id + " is missing");
       assertRouteCapability(node, "STALE_ROUTE");
       if (node.skill === "dev-fia" && node.stage === "G4" && node.applicability !== "NotApplicable") {
-        fiaSources(route, node, "STALE_ROUTE");
+        fiaSources(route, node, "STALE_ROUTE", current.payload.protocol_version === "DEV-SUITE-8.0");
       }
       visiting.add(id);
       const dependencies = Array.isArray(node.dependencies) ? node.dependencies : [];

@@ -53,6 +53,14 @@ def changed_gaps(data, steps, current):
     return gaps
 
 
+def restored(row, record):
+    resolution = row.get("resolution")
+    return (row.get("existing_rule_assessment") == "Drifted"
+            and row.get("affects_current") is True and isinstance(resolution, dict)
+            and present(resolution.get("basis"))
+            and all(resolution.get(key) == record.get(key) for key in ("candidate", "scope")))
+
+
 def reconciled(record):
     """Compare independently collected inventories, including paths with no rule."""
     catalog, behaviors, checks = (record.get(k) for k in ("rules", "behaviors", "checks"))
@@ -86,7 +94,7 @@ def reconciled(record):
             return False
         if status in ("Aligned", "Drifted") and not (rule and behavior):
             return False
-        if status == "Aligned":
+        if status == "Aligned" or restored(row, record):
             continue
         if status == "Missing" and rule is not None:
             return False
@@ -139,6 +147,6 @@ if __name__ == "__main__":
     record = data.get("reconciliation") if isinstance(data, dict) else None
     if isinstance(record, dict) and isinstance(record.get("checks"), list):
         result["follow_ups"] = [row for row in record["checks"] if isinstance(row, dict)
-                               and row.get("existing_rule_assessment") != "Aligned"]
+                               and row.get("existing_rule_assessment") != "Aligned" and not restored(row, record)]
     print(json.dumps(result))
     sys.exit(1 if gaps else 0)

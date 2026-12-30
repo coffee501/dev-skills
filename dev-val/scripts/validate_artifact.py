@@ -78,10 +78,38 @@ def _has_observation_content(value: Any) -> bool:
     if isinstance(value, (bool, int, float)):
         return True
     if isinstance(value, dict):
-        return any(_has_observation_content(item) for item in value.values())
+        return any(
+            (key == "actual" and item in (None, "", [], {})) or _has_observation_content(item)
+            for key, item in value.items()
+            if key not in {"note", "notes", "comment", "expected"}
+        )
     if isinstance(value, list):
         return any(_has_observation_content(item) for item in value)
     return False
+
+
+def _has_attempt_content(item: Any) -> bool:
+    if _non_empty_string(item):
+        return True
+    if not isinstance(item, dict):
+        return False
+    # A planned command alone gives no evidence that execution started.
+    metadata = {"command", "commands", "step", "steps", "reason", "id", "name"}
+    return _has_observation_content({key: value for key, value in item.items() if key not in metadata})
+
+
+def _explicitly_unexecuted(attempt: Any) -> bool:
+    if isinstance(attempt, dict):
+        return any(attempt.get(field) in ("Skipped", "NotRun") for field in ("status", "result"))
+    return isinstance(attempt, str) and attempt.strip() in ("Skipped", "NotRun")
+
+
+def _has_scope(value: Any) -> bool:
+    if isinstance(value, list):
+        return bool(value) and all(_has_scope(item) for item in value)
+    if isinstance(value, dict):
+        return any(_non_empty_string(key) and _has_scope(item) for key, item in value.items())
+    return _non_empty_string(value)
 
 
 def _bound_identity(value: Any) -> bool:
@@ -272,6 +300,13 @@ def validate_artifact(document: Any, *, risk_check_at: datetime | None = None) -
     if not isinstance(version, (str, int)) or isinstance(version, bool):
         errors.append("version must be a string or integer")
 
+    if artifact_type == "validation-run" and document.get("status") in ("Passed", "Failed"):
+        attempts = document.get("attempts")
+        if not isinstance(attempts, list) or not attempts or not all(map(_has_attempt_content, attempts)):
+            errors.append("Passed or Failed run requires a non-empty list of actual attempts")
+        elif all(map(_explicitly_unexecuted, attempts)):
+            errors.append("Passed or Failed run cannot contain only Skipped or NotRun attempts")
+
     if artifact_type == "validation-defect" and document.get("classification") not in FAILURE_CLASSES:
         errors.append("invalid validation failure classification")
 
@@ -300,12 +335,7 @@ def validate_artifact(document: Any, *, risk_check_at: datetime | None = None) -
                     if not validate_timestamp(confirmation_record.get("confirmed_at")):
                         errors.append("confirmation_record.confirmed_at must be an ISO-8601 timestamp with timezone")
                     scope = confirmation_record.get("scope")
-                    if (
-                        isinstance(scope, bool)
-                        or not isinstance(scope, (str, list, dict))
-                        or not scope
-                        or (isinstance(scope, str) and not scope.strip())
-                    ):
+                    if not _has_scope(scope):
                         errors.append("confirmation_record.scope must be a non-empty string, list, or object")
                     basis = confirmation_record.get("basis")
                     if (

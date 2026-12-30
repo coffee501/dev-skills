@@ -102,20 +102,22 @@ class DevTestContractTests(unittest.TestCase):
                 errors = self.validator.validate_artifact(artifact)
                 self.assertTrue(any(missing_field in error for error in errors), errors)
 
-    def test_ready_test_case_requires_execution_oracle(self) -> None:
-        artifact = {
+    def ready_case(self):
+        return {
             "protocol_version": "DEV-SUITE-8.0", "id": "TC-001", "type": "test-case",
             "change": "CHG-001", "version": 1, "status": "Ready", "owner": "test-owner",
             "sources": ["AC-001@v1"], "applies_to": ["candidate-family"], "risks": [],
             "evidence": [], "updated_at": "2026-09-12T12:00:00+08:00", "name": "reject invalid input",
             "traceability": ["TSC-001@v1", "AC-001@v1"], "priority": "High", "preconditions": [],
             "data_refs": ["TD-001@v1"], "steps": ["submit invalid input"],
-            "expected_results": ["stable rejection"], "oracle_refs": [], "cleanup": [],
+            "expected_results": ["stable rejection"], "oracle_refs": ["AC-001@v1"], "cleanup": [],
             "execution_method": "Manual", "automation_refs": [],
         }
-        errors = self.validator.validate_artifact(artifact)
+
+    def test_ready_test_case_requires_execution_oracle(self) -> None:
+        artifact = self.ready_case()
+        errors = self.validator.validate_artifact(dict(artifact, oracle_refs=[]))
         self.assertTrue(any("requires oracle_refs" in error for error in errors))
-        artifact["oracle_refs"] = ["AC-001@v1"]
         self.assertEqual(self.validator.validate_artifact(artifact), [])
         structured = dict(
             artifact,
@@ -138,6 +140,34 @@ class DevTestContractTests(unittest.TestCase):
             self.assertEqual(self.validator.validate_artifact(case), [])
             self.assertTrue(self.validator.validate_artifact(dict(artifact, oracle_refs=[result])))
 
+    def test_explicit_empty_results_are_distinct_from_missing_assertions(self) -> None:
+        case = self.ready_case()
+        for value in (None, "", [], {}, [None, ""]):
+            with self.subTest(value=value):
+                valid = dict(case, expected_results=[{"value": value}])
+                self.assertEqual(self.validator.validate_artifact(valid), [])
+                self.assertTrue(self.validator.validate_artifact(dict(case, expected_results=[value])))
+                self.assertTrue(self.validator.validate_artifact(dict(case, oracle_refs=[{"value": value}])))
+
+    def test_ready_case_requires_actions_not_notes_and_allows_stateless_calls(self) -> None:
+        case = dict(self.ready_case(), data_refs=[], steps=[{"operation": "parse empty string"}])
+        self.assertEqual(self.validator.validate_artifact(case), [])
+        for field in ("steps", "traceability", "expected_results", "oracle_refs", "automation_refs"):
+            for item in ({"note": "pending"}, {"ref": "", "comment": "missing"}):
+                with self.subTest(field=field, item=item):
+                    invalid = dict(case, **{field: [item]})
+                    self.assertTrue(self.validator.validate_artifact(invalid))
+        for field in ("name", "preconditions", "data_refs", "cleanup", "automation_refs"):
+            for value in (None, False, " "):
+                with self.subTest(field=field, value=value):
+                    self.assertTrue(self.validator.validate_artifact(dict(case, **{field: value})))
+
+    def test_invalid_enum_types_return_validation_errors(self) -> None:
+        for field in ("type", "status", "priority", "execution_method", "protocol_version"):
+            for value in ([], {}):
+                with self.subTest(field=field, value=value):
+                    self.assertTrue(self.validator.validate_artifact(dict(self.ready_case(), **{field: value})))
+
     def test_automated_case_requires_automation_reference(self) -> None:
         artifact = {
             "protocol_version": "DEV-SUITE-8.0", "id": "TC-002", "type": "test-case",
@@ -152,7 +182,7 @@ class DevTestContractTests(unittest.TestCase):
         self.assertTrue(any("requires automation_refs" in error for error in errors))
         artifact["automation_refs"] = ["AUT-001@v1"]
         self.assertEqual(self.validator.validate_artifact(artifact), [])
-        for refs in (["  "], [None], ["AUT-001@v1", {}], [False]):
+        for refs in (["  "], [None], ["AUT-001@v1", {}], [False], [{"note": "pending"}]):
             self.assertTrue(self.validator.validate_artifact(dict(artifact, automation_refs=refs)))
 
     def test_ready_automation_spec_requires_implementation_inputs(self) -> None:
@@ -169,6 +199,8 @@ class DevTestContractTests(unittest.TestCase):
         self.assertTrue(any("requires stability" in error for error in errors))
         artifact["stability"] = {"retry": "none", "time_control": "fake clock"}
         self.assertEqual(self.validator.validate_artifact(artifact), [])
+        self.assertEqual(self.validator.validate_artifact(dict(artifact, assertions=[{"expected": []}])), [])
+        self.assertTrue(self.validator.validate_artifact(dict(artifact, assertions=[{"note": "pending"}])))
         for scalar in (0, False):
             invalid = dict(artifact, stability=scalar)
             self.assertTrue(any("requires stability" in e for e in self.validator.validate_artifact(invalid)))

@@ -257,11 +257,56 @@ class ReviewFindingValidationTests(unittest.TestCase):
 
     def test_open_high_severity_still_requires_changes(self) -> None:
         for severity in ("P0", "P1"):
-            review = self.review({"id": "F-1", "severity": severity, "status": "Open"})
+            review = self.review({"id": "F-1", "severity": severity, "status": "Open",
+                                  "finding_ref": {"locator": "review://findings/1"}})
             self.assertTrue(self.validator.validate_artifact(review))
             review["status"] = "ChangesRequested"
             self.assertEqual(self.validator.validate_artifact(review), [])
         self.assertEqual(self.validator.validate_artifact(self.review({"id": "F-1", "severity": "P2", "status": "Open"})), [])
+
+    def test_final_blocking_findings_need_details_or_a_locator(self) -> None:
+        bare = {"id": "F-1", "severity": "P1", "status": "Open"}
+        detail = dict(bare, location="handler:8", trigger="empty batch", impact="unexpected write",
+                      evidence=[{"path": "handler.py", "line": 8}], remediation="skip empty batches")
+        for status in ("ChangesRequested", "Blocked"):
+            review = dict(self.review(detail, "DEV-SUITE-8.1"), status=status,
+                          blocking={"reason": "partial input", "exit_conditions": ["supply missing changes"]})
+            self.assertEqual(self.validator.validate_artifact(review), [])
+            for invalid in (bare, dict(bare, finding_ref={"note": "pending"}),
+                            dict(detail, evidence=[]), dict(detail, trigger=" ")):
+                with self.subTest(status=status, finding=invalid):
+                    self.assertTrue(self.validator.validate_artifact(dict(review, findings=[invalid])))
+            legacy = dict(review, protocol_version="DEV-SUITE-7.1", findings=[bare])
+            self.assertEqual(self.validator.validate_artifact(legacy), [])
+
+    def test_approval_needs_real_scope_evidence_and_no_blocking_limits(self) -> None:
+        review = dict(self.review(None), findings=[], review_scope={"module": "engine"},
+                      limitations=["fixtures only", {"blocking": False, "note": "offline"}])
+        self.assertEqual(self.validator.validate_artifact(review), [])
+        for field in ("review_scope", "evidence", "files_reviewed", "head", "base"):
+            for invalid in ({}, [{"note": "pending"}], {"ref": "", "description": "pending"}):
+                with self.subTest(field=field, invalid=invalid):
+                    self.assertTrue(self.validator.validate_artifact(dict(review, **{field: invalid})))
+        for limitations in ({"blocking": True}, None, "text", [None], [{"blocking": "false"}], [{"blocking": True}]):
+            with self.subTest(limitations=limitations):
+                self.assertTrue(self.validator.validate_artifact(dict(review, limitations=limitations)))
+
+    def test_supersession_cannot_cycle_within_one_review(self) -> None:
+        item = {"id": "A", "severity": "P1", "status": "Superseded", "superseded_by": "B",
+                "resolution": {"reason": "replaced", "evidence": ["review://changes"]}}
+        review = self.review(item)
+        for target in ("B", "A", "REV-001@v1/A"):
+            with self.subTest(target=target):
+                review["findings"] = [item, dict(item, id="B", superseded_by=target)]
+                self.assertTrue(self.validator.validate_artifact(review))
+        review["findings"] = [item, dict(item, id="B", superseded_by="REV-001@v2/A")]
+        self.assertEqual(self.validator.validate_artifact(review), [])
+
+    def test_invalid_json_types_are_reported_as_validation_errors(self) -> None:
+        review = dict(self.review(None), findings=[])
+        for patch in ({"status": []}, {"protocol_version": {}}, {"independence": {"status": []}}):
+            with self.subTest(patch=patch):
+                self.assertTrue(self.validator.validate_artifact(dict(review, **patch)))
 
     def test_legacy_protocols_do_not_allow_unknown_finding_states(self) -> None:
         for protocol in ("DEV-SUITE-7.0", "DEV-SUITE-7.1", "DEV-SUITE-8.0", "DEV-SUITE-8.1"):
