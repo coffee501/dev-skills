@@ -35,8 +35,8 @@
 
 `ReadyForReview/Baselined` 的每一项 `contract_refs` 必须使用以下形式之一，操作的引用随之绑定相同身份：
 
-- 正式编号加版本或摘要，例如 `API-001@v2`、`EVT-001@sha256:abc`、`CONTRACT-001@2.0`。编号、版本和摘要均不得为空，`API-001` 或 `API-001@v` 不构成版本化引用。
-- 外部定位器加所声明的版本或指纹，例如 `openapi.yaml@2.0`、`openapi.yaml@sha256:abc`；必须精确匹配某个完整 `contract_identity` 的 `locator + @ + version/fingerprint`。该身份仍须保留版本、指纹、权威方和范围，不能仅用无版本文件名或未声明后缀代替。
+- 正式编号加版本或摘要，例如 `API-001@v2`、`CONTRACT-001@2.0`。编号、版本和摘要均不得为空，`API-001` 或 `API-001@v` 不构成版本化引用。
+- 外部定位器加所声明的版本或指纹，例如 `openapi.yaml@2.0`；必须精确匹配某个完整 `contract_identity` 的 `locator + @ + version/fingerprint`。该身份仍须保留版本、指纹、权威方和范围，不能仅用无版本文件名或未声明后缀代替。
 
 版本是否不可变、指纹是否与实际契约相符仍由契约责任方核对，结构校验不认证外部内容。
 
@@ -54,16 +54,7 @@
 - `NeedsReview`：上游契约、业务语义、实现、权限、消费范围或版本组合发生实质变化。
 - `Superseded/Deprecated`：保留历史和后继关系。
 
-`alignment_confirmation` 必须包含非空责任方 `confirmed_by`、带时区时间 `confirmed_at`、非空范围 `scope` 和非空依据引用列表 `basis`。`scope` 可以是说明字符串、范围列表或结构化范围对象，至少包含一项非空范围文本；允许同时包含空的可选集合或布尔条件，仅空值、空白、空集合、布尔值或数字不构成范围身份。`basis` 每项为非空引用字符串。例如：
-
-```json
-{
-  "confirmed_by": "api-owner",
-  "confirmed_at": "2026-08-21T12:00:00+08:00",
-  "scope": {"consumers": ["web-current"], "operations": ["submitOrder"]},
-  "basis": ["API-001@v2", "FIA-001@v1"]
-}
-```
+`alignment_confirmation` 必须包含非空责任方 `confirmed_by`、带时区时间 `confirmed_at`、非空范围 `scope` 和非空依据引用列表 `basis`。`scope` 可以是说明字符串、范围列表或结构化范围对象，至少包含一项非空范围文本；允许同时包含空的可选集合或布尔条件，仅空值、空白、空集合、布尔值或数字不构成范围身份。`basis` 每项为非空引用字符串。确认记录须来自实际授权，不预填责任人、时间和依据。
 
 7.1、8.0、8.1 重新声明 `ReadyForReview/Baselined` 时适用相同的版本化引用、场景关联、语义缺口和基线确认要求。保留历史快照及原状态，不凭旧校验结论推断当前资格。缺少版本、范围、场景映射、缺口信息或确认依据时，由责任方补证并生成新版本，不能补造。无法补证时保留缺口，`Draft/NeedsReview` 允许保留待补齐的契约引用。
 
@@ -73,34 +64,35 @@
 
 `ConditionallyReady` 的 `readiness.conditions` 必须包含至少一个条件对象，每项包含非空字符串
 `condition`（约束）、`scope`（允许联调及排除范围）、`owner`（责任人）、`release_criteria`（解除标准）。
-例如：`{"condition":"仅在沙箱联调", "scope":"订单提交；排除生产", "owner":"api-owner", "release_criteria":"目标环境与契约确认可用"}`。
 其他就绪状态仍允许空条件列表；简单备注不能代替条件就绪所需的责任和解除依据。
 
-## 最小示例
+## 未评估草稿的最小结构
+
+以下仅展示字段结构。临时标识、占位文字和时间需按项目替换，联调尚未评估时，`assessed_at` 记录标明该状态的时间。正式登记前须补充实际核实的来源、版本、适用范围与缺口。没有对应证据时，不填契约指纹、联调结论或确认记录。
 
 ```json
 {
   "protocol_version": "DEV-SUITE-8.0",
-  "id": "FIA-001",
+  "id": "FIA-PENDING-001",
   "type": "frontend-interface-alignment",
-  "change": "CHG-001",
+  "change": "CHG-PENDING-001",
   "version": 1,
-  "status": "ReadyForReview",
-  "owner": "integration-owner",
-  "sources": ["API-001@v2"],
-  "applies_to": {"backend": "2.0", "consumer": "web-current"},
+  "status": "Draft",
+  "owner": "<实际编制方>",
+  "sources": [],
+  "applies_to": {},
   "risks": [],
-  "evidence": ["openapi.yaml@sha256:abc"],
+  "evidence": [],
   "updated_at": "2026-08-21T12:00:00+08:00",
-  "service": "order-service",
-  "consumers": ["web-current"],
-  "contract_refs": ["API-001@v2"],
-  "contract_identity": [{"source_type": "OpenAPI", "locator": "openapi.yaml", "version": "2.0", "fingerprint": "sha256:abc", "authority": "api-owner", "scope": "order operations"}],
-  "scenarios": [{"id": "SCN-001", "name": "提交订单"}],
-  "operations": [{"operation_id": "submitOrder", "contract_ref": "API-001@v2", "scenario_refs": ["SCN-001"]}],
+  "service": "<目标服务>",
+  "consumers": [],
+  "contract_refs": [],
+  "contract_identity": [],
+  "scenarios": [],
+  "operations": [],
   "semantic_gaps": [],
-  "compatibility": {"supported_combinations": ["web-current/backend-2.0"]},
-  "readiness": {"assessment": "Ready", "blockers": [], "conditions": [], "assessed_at": "2026-08-21T12:00:00+08:00"},
+  "compatibility": {},
+  "readiness": {"assessment": "NotAssessed", "blockers": [], "conditions": [], "assessed_at": "2026-08-21T12:00:00+08:00"},
   "handoff_refs": []
 }
 ```

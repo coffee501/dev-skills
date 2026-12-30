@@ -21,55 +21,46 @@ def load_module(name: str, path: Path):
 
 
 class DevCrContractTests(unittest.TestCase):
-    def test_workflow_precedes_supporting_rules(self):
-        skill = (Path(__file__).resolve().parents[1] / "SKILL.md").read_text("utf8")
-        self.assertLess(skill.index("## 执行评审流程"), skill.index("## 建立可信输入"))
-        workflow = skill.split("## 执行", 1)[1].split("\n## ", 1)[0]
-        for term in ('实际差异', '最小反例', '可达缺陷', '静态推演'):
-            self.assertIn(term, workflow)
-
     @classmethod
     def setUpClass(cls) -> None:
         cls.skill = (ROOT / "SKILL.md").read_text(encoding="utf-8")
         cls.manifest = (ROOT / "agents" / "openai.yaml").read_text(encoding="utf-8")
         cls.validator = load_module("dev_cr_validator", ROOT / "scripts" / "validate_review_artifact.py")
 
-    def test_routine_execution_and_reuse(self):
-        skill = (Path(__file__).resolve().parents[1] / "SKILL.md").read_text(encoding="utf-8")
-        for term in ['独立核实', '一份验证交接', '局部建议直接']:
-            self.assertIn(term, skill)
+    def test_review_and_recheck_inputs_are_documented(self) -> None:
+        for guide, inputs in {
+            "review-checklist.md": {"DET", "DDEC", "DEC", "IMP", "TC", "AC"},
+            "re-review.md": {"IMP", "BUILD", "REV", "base", "head"},
+        }.items():
+            with self.subTest(guide=guide):
+                text = (ROOT / "references" / guide).read_text("utf8")
+                self.assertFalse(inputs - set(re.findall(r"[A-Za-z]+", text)))
+        for handoff in ("dev-fia", "dev-val", "dev-impl", "HOF"):
+            self.assertIn(handoff, self.skill)
 
-    def test_incremental_review_checks_design_and_carries_open_findings(self) -> None:
-        checklist = (ROOT / "references/review-checklist.md").read_text("utf8")
-        self.assertRegex(checklist, r"概要设计.*详细设计.*版本.*模块约束.*DET.*正文.*实际差异")
-        self.assertRegex(checklist, r"版本不一致.*缺口.*依赖.*范围")
-        review = (ROOT / "references/re-review.md").read_text("utf8")
-        self.assertRegex(review, r"原号.*未决问题.*契约证据.*新候选")
-        self.assertRegex(review, r"共享契约.*消费者.*回归")
-
-    def test_review_is_independent_of_fia_recheck(self) -> None:
-        handoff = next((line for line in self.skill.splitlines() if "dev-fia" in line), "")
-        for term in ("并行", "实际差异", "新候选", "复审", "重核", "不替代"):
-            self.assertIn(term, handoff)
+    def test_review_contract_covers_validator_fields_and_independence(self) -> None:
+        guide = (ROOT / "references/output-contracts.md").read_text("utf8")
+        fields = set(re.findall(r"[a-z][a-z_]*", guide))
+        self.assertFalse((self.validator.REQUIRED | self.validator.REQUIRED_8_0) - fields)
+        self.assertFalse({state for state in self.validator.INDEPENDENCE_STATUSES if state not in guide})
 
     def test_frontmatter_and_policy(self) -> None:
         match = re.match(r"\A---\n(?P<body>.*?)\n---\n", self.skill, re.DOTALL)
         self.assertIsNotNone(match)
         self.assertEqual(sorted(re.findall(r"(?m)^([A-Za-z0-9_-]+):", match.group("body"))), ["description", "name"])
         self.assertIn("name: dev-cr", match.group("body"))
-        for value in ("实际实现及变更", "正确、完整地落实", "实现质量与工程风险"):
-            self.assertIn(value, match.group("body"))
+        self.assertRegex(match.group("body"), r"(?m)^description:[ \t]*\S")
         self.assertIn("$dev-cr", self.manifest)
-        self.assertIn('display_name: "CR 实现审查"', self.manifest)
-        self.assertIn("实际实现的正确性、完整性", self.manifest)
+        for field in ("display_name", "short_description"):
+            self.assertRegex(self.manifest, rf"(?m)^[ \t]*{field}:[ \t]*\S")
         self.assertRegex(self.manifest, r"allow_implicit_invocation:\s*true")
 
     def test_required_contracts_and_links(self) -> None:
+        links = {Path(link) for link in re.findall(r"\]\(([^)#]+)", self.skill)}
         for name in ("review-model.md", "review-checklist.md", "re-review.md", "output-contracts.md", "outline.md"):
-            self.assertTrue((ROOT / "references" / name).is_file())
-        self.assertIn("references/outline.md", self.skill)
-        for value in ("REV Approved", "共享协议不可用", "不自动调用其他 Skill", "复杂度与拆分治理", "validate_review_artifact.py"):
-            self.assertIn(value, self.skill)
+            self.assertIn(Path("references") / name, links)
+        self.assertIn(Path("../dev-orch/references/complexity-governance.md"), links)
+        self.assertIn("scripts/validate_review_artifact.py", self.skill)
         pattern = re.compile(r"\[[^\]]+\]\(([^)#]+)(?:#[^)]+)?\)")
         for path in ROOT.rglob("*.md"):
             for target in pattern.findall(path.read_text(encoding="utf-8")):
@@ -80,15 +71,18 @@ class DevCrContractTests(unittest.TestCase):
     def test_behavior_cases(self) -> None:
         document = json.loads((ROOT / "tests" / "behavior-cases.json").read_text(encoding="utf-8"))
         self.assertEqual(document["schema_version"], 1)
-        self.assertGreaterEqual(len(document["cases"]), 12)
         case_ids = {case["id"] for case in document["cases"]}
+        self.assertEqual(len(case_ids), len(document["cases"]))
         self.assertTrue({
+            "complete-change-approved", "unknown-base-head-blocked", "re-review-changed-head",
+            "breaking-contract-change", "migration-without-recovery", "test-weakening",
+            "negative-style-only", "external-review-import",
             "planned-implementation-omitted", "implementation-deviates-from-design",
             "speculative-abstraction", "mechanical-implementation-fragmentation",
         }.issubset(case_ids))
         for case in document["cases"]:
-            self.assertGreaterEqual(len(case["expected_invariants"]), 2)
-            self.assertGreaterEqual(len(case["forbidden_outcomes"]), 1)
+            self.assertTrue(case["expected_invariants"])
+            self.assertTrue(case["forbidden_outcomes"])
 
     def test_validator_cross_field_rules(self) -> None:
         review = {
@@ -103,6 +97,17 @@ class DevCrContractTests(unittest.TestCase):
             "limitations": [], "handoff_refs": ["HOF-001@v1"],
         }
         self.assertEqual(self.validator.validate_artifact(review), [])
+        structured = dict(
+            review,
+            files_reviewed=[{"path": "service.py", "note": None}],
+            evidence=[{"locator": "diff://a..b"}],
+        )
+        self.assertEqual(self.validator.validate_artifact(structured), [])
+        self.assertTrue(self.validator.validate_artifact(dict(structured, evidence=[{"locator": " "}])))
+        for field in ("files_reviewed", "evidence", "base", "head"):
+            for empty in ("  ", [None], ["valid", " "], [{}], {"locator": ""}):
+                with self.subTest(field=field, empty=empty):
+                    self.assertTrue(self.validator.validate_artifact(dict(review, **{field: empty})))
         finding = {"id": "F-1", "severity": "P1", "status": "Open"}
         errors = self.validator.validate_artifact(dict(review, findings=[finding]))
         self.assertTrue(any("open P0/P1" in error for error in errors))

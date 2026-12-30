@@ -448,33 +448,33 @@ test("dev-dsn binds each G3 module to G2 and joins only the declared completed m
       routeNode("requirements", "G1", "dev-req"),
       routeNode("tests", "G1", "dev-test", ["requirements"]),
       routeNode("arch", "G2", "dev-dsn", ["requirements"], { expected_outputs: ["DEC", "MOD"] }),
-      routeNode("orders", "G3", "dev-dsn", ["arch"], { expected_outputs: ["DET-orders", "API"] }),
-      routeNode("billing", "G3", "dev-dsn", ["arch"], { expected_outputs: ["DET-billing"] }),
-      routeNode("summary", "G3", "dev-dsn", ["orders", "billing"]),
+      routeNode("records", "G3", "dev-dsn", ["arch"], { expected_outputs: ["DET-records", "API"] }),
+      routeNode("metrics", "G3", "dev-dsn", ["arch"], { expected_outputs: ["DET-metrics"] }),
+      routeNode("summary", "G3", "dev-dsn", ["records", "metrics"]),
       routeNode("independent", "G3", "dev-dsn", ["requirements"]),
     ];
     for (const protocol of ["DEV-SUITE-8.0", "DEV-SUITE-8.1"]) {
       const common = { ...fx.common, change_id: "CHG-" + protocol };
       const prepare = designReplay(fx, route, common, protocol);
-      const base = ["DEC-core@v2", "MOD-orders@v1"];
-      const orders = prepare("orders", ["AC-1@v1", ...base]);
+      const base = ["DEC-core@v2", "MOD-records@v1"];
+      const records = prepare("records", ["AC-1@v1", ...base]);
       const arch = prepare("arch")();
       const tests = prepare("tests")();
-      assert.throws(orders, { code: "STALE_INPUT" });
+      assert.throws(records, { code: "STALE_INPUT" });
       prepare("independent")().finish(["DET-other@v1"]);
       arch.finish([...base, "notes.md"]);
       for (const [index, refs] of [
         [], [base[0]], ["DEC-core", base[1]], ["DEC-core@v1", base[1]], [...base, "DEC-core@v1"],
       ].entries()) {
-        assert.throws(prepare("orders", refs, "wrong-" + index), { code: "STALE_INPUT" });
+        assert.throws(prepare("records", refs, "wrong-" + index), { code: "STALE_INPUT" });
       }
-      const first = orders();
-      const second = prepare("billing", base)();
-      const refs = ["DET-orders@v1", "API-list@v3", "DET-billing@v1"];
+      const first = records();
+      const second = prepare("metrics", base)();
+      const refs = ["DET-records@v1", "API-list@v3", "DET-metrics@v1"];
       const summary = prepare("summary", refs);
       first.finish(refs.slice(0, 2));
       assert.throws(summary, { code: "STALE_INPUT" });
-      assert.equal(fx.store.workGet({ ...common, work_item_id: "WIT-billing" }).status, "Running");
+      assert.equal(fx.store.workGet({ ...common, work_item_id: "WIT-metrics" }).status, "Running");
       second.finish(refs.slice(2));
       assert.throws(prepare("summary", [refs[0], refs[2]], "no-api"), { code: "STALE_INPUT" });
       assert.equal(summary().finish(["DET-all@v1"]).status, "Completed");
@@ -519,14 +519,14 @@ test("dev-dsn rejects incomplete source records and invalidated or superseded re
   const fx = fixture();
   try {
     const prepare = designReplay(fx, [
-      routeNode("arch", "G2", "dev-dsn", [], { expected_outputs: ["DEC", "MOD-orders"] }),
+      routeNode("arch", "G2", "dev-dsn", [], { expected_outputs: ["DEC", "MOD-records"] }),
       routeNode("skip", "G2", "dev-dsn", [], { applicability: "NotApplicable", applicability_reason: "out of scope" }),
-      routeNode("orders", "G3", "dev-dsn", ["arch", "skip"]),
+      routeNode("records", "G3", "dev-dsn", ["arch", "skip"]),
     ]);
-    const refs = ["DEC-core@v1", "MOD-orders@v1"];
-    const claim = prepare("orders", refs);
+    const refs = ["DEC-core@v1", "MOD-records@v1"];
+    const claim = prepare("records", refs);
     for (const [index, outputs] of [
-      [], ["REQ-1@v1"], [refs[0]], [refs[0], "MOD-other@v1"], [refs[0], "MOD-orders@v0"],
+      [], ["REQ-1@v1"], [refs[0]], [refs[0], "MOD-other@v1"], [refs[0], "MOD-records@v0"],
     ].entries()) {
       const bad = prepare("arch", [], "bad-" + index)();
       assert.throws(() => bad.finish(outputs), { code: "INVALID_ARGUMENT" });
@@ -543,7 +543,7 @@ test("dev-dsn rejects incomplete source records and invalidated or superseded re
     fx.store.artifactPut({ ...artifact, expected_version: 2, status: "Stale" });
     const stale = ["DEC-core@v3", refs[1]];
     prepare("arch", [], "stale")().finish(stale);
-    assert.throws(prepare("orders", stale, "retry"), { code: "STALE_INPUT" });
+    assert.throws(prepare("records", stale, "retry"), { code: "STALE_INPUT" });
   } finally { fx.close(); }
 });
 
@@ -661,7 +661,7 @@ test("FIA reconciliation binds completed draft and implementation outputs and re
       const work = { ...fx.common, work_item_id: "WIT-" + id, agent_id: node_id };
       const prepared = fx.store.workPrepare({
         ...work, node_id, skill: route.find((node) => node.node_id === node_id).skill,
-        input_versions: ["API-orders@v1", ...refs], expected_version: 0,
+        input_versions: ["API-records@v1", ...refs], expected_version: 0,
         lifecycle_route_ref: lcv.state_uri, route_version: lcv.version,
       });
       return () => {
@@ -674,33 +674,33 @@ test("FIA reconciliation binds completed draft and implementation outputs and re
     };
     const draft = prepare("draft", "draft")();
     const impl = prepare("impl", "impl")();
-    const first = prepare("check", "check", ["FIA-orders@v1", "IMP-orders@v1"]);
+    const first = prepare("check", "check", ["FIA-records@v1", "IMP-records@v1"]);
     assert.throws(first, { code: "STALE_INPUT" });
-    draft("FIA-orders@v1");
+    draft("FIA-records@v1");
     assert.throws(first, { code: "STALE_INPUT" });
-    impl("IMP-orders@v1");
+    impl("IMP-records@v1");
     const check = first();
-    assert.throws(() => check("FIA-orders@v1"), { code: "INVALID_ARGUMENT" });
+    assert.throws(() => check("FIA-records@v1"), { code: "INVALID_ARGUMENT" });
     assert.throws(() => check("FIA-other@v1", ["diff@v1"]), { code: "INVALID_ARGUMENT" });
-    assert.equal(check("FIA-orders@v1", ["diff@v1"]).status, "Completed");
-    const old = prepare("check", "old", ["FIA-orders@v1", "IMP-orders@v1"])();
-    prepare("impl", "revision")()("IMP-orders@v2");
+    assert.equal(check("FIA-records@v1", ["diff@v1"]).status, "Completed");
+    const old = prepare("check", "old", ["FIA-records@v1", "IMP-records@v1"])();
+    prepare("impl", "revision")()("IMP-records@v2");
     const claim = fx.store.workGet({ ...fx.common, work_item_id: "WIT-old" });
     assert.throws(() => fx.store.agentRunBind({
       ...fx.common, work_item_id: claim.object_id, agent_id: "check", claim_version: claim.version,
       expected_version: 0, input_fingerprint: claim.payload.input_fingerprint,
     }), { code: "STALE_INPUT" });
-    assert.throws(() => old("FIA-orders@v1", ["diff@v1"]), { code: "STALE_INPUT" });
+    assert.throws(() => old("FIA-records@v1", ["diff@v1"]), { code: "STALE_INPUT" });
     assert.equal(old(null, [], "Cancelled").status, "Cancelled");
-    const update = prepare("check", "updated", ["FIA-orders@v1", "IMP-orders@v2"])();
-    assert.deepEqual(update("FIA-orders@v2", ["diff@v2"]).payload.outputs, ["FIA-orders@v2"]);
-    assert.throws(prepare("check", "superseded", ["FIA-orders@v1", "IMP-orders@v2"]), { code: "STALE_INPUT" });
-    const drift = prepare("check", "drift", ["FIA-orders@v2", "IMP-orders@v2"])();
-    assert.throws(() => drift("FIA-orders@v1", ["diff@v2"]), { code: "INVALID_ARGUMENT" });
-    assert.equal(drift("FIA-orders@v2", ["unexpected-error-code"], "Blocked").status, "Blocked");
-    prepare("impl", "correction")()("IMP-orders@v3");
-    const verified = prepare("check", "verified", ["FIA-orders@v2", "IMP-orders@v3"])();
-    assert.equal(verified("FIA-orders@v2", ["diff@v3"]).status, "Completed");
+    const update = prepare("check", "updated", ["FIA-records@v1", "IMP-records@v2"])();
+    assert.deepEqual(update("FIA-records@v2", ["diff@v2"]).payload.outputs, ["FIA-records@v2"]);
+    assert.throws(prepare("check", "superseded", ["FIA-records@v1", "IMP-records@v2"]), { code: "STALE_INPUT" });
+    const drift = prepare("check", "drift", ["FIA-records@v2", "IMP-records@v2"])();
+    assert.throws(() => drift("FIA-records@v1", ["diff@v2"]), { code: "INVALID_ARGUMENT" });
+    assert.equal(drift("FIA-records@v2", ["unexpected-error-code"], "Blocked").status, "Blocked");
+    prepare("impl", "correction")()("IMP-records@v3");
+    const verified = prepare("check", "verified", ["FIA-records@v2", "IMP-records@v3"])();
+    assert.equal(verified("FIA-records@v2", ["diff@v3"]).status, "Completed");
   } finally { fx.close(); }
 });
 

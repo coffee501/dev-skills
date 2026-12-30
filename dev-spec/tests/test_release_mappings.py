@@ -35,7 +35,7 @@ class ReleaseMappingTests(unittest.TestCase):
             "status": "Confirmed",
             "release": "release-v1",
             "channel": "stable",
-            "scope": ["all-customers"],
+            "scope": ["all-instances"],
             "rule_commit": commit or "a" * 40,
             "rule_scope": ["RULE-017@v1"],
             "release_evidence": ["REL-EVD-001@v1"],

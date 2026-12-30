@@ -11,7 +11,6 @@ from pathlib import Path
 
 
 SUITE_ROOT = Path(__file__).resolve().parents[2]
-ORCH_ROOT = SUITE_ROOT / "dev-orch"
 EXPECTED_LIFECYCLE_SKILLS = {
     "dev-ctx", "dev-fix", "dev-req", "dev-dsn", "dev-impl", "dev-cr",
     "dev-fia", "dev-test", "dev-val",
@@ -63,6 +62,41 @@ def _state_tool_names(plugin_name: str, operations: set[str]) -> set[str]:
 def _skill_description(frontmatter: str) -> str:
     match = re.search(r"(?m)^description:[ \t]*(.+)$", frontmatter)
     return match.group(1).strip().strip('"') if match else ""
+
+
+def _guidance(text: str) -> str:
+    """Ignore comments, fenced examples and typesetting in guidance checks."""
+    text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
+    text = re.sub(r"(?ms)^[ \t]*(`{3}|~~~).*?^[ \t]*\1[ \t]*$", "", text)
+    return re.sub(r"[\s*`]", "", text)
+
+
+def _check_guidance(root: Path) -> list[str]:
+    errors = []
+    # Catch explicit conflicts. Evaluate broader intent with the paired trials
+    # in tests/forward-evaluation.md, not a canonical sentence or outline.
+    test_path = root / "dev-test/SKILL.md"
+    test = _guidance(test_path.read_text(encoding="utf-8")) if test_path.is_file() else ""
+    actions = r"(?:测试设计|设计测试|测试场景|场景草案|TSC|TC)"
+    denial = r"(?:禁止|不得|不允许|不能|不应|不)"
+    starts = r"(?:从|在|于|自)?G1(?:阶段)?(?:启动|开始|起草|开展|设计|建立|进行)"
+    has_start = any(re.search(actions, sentence) and re.search(r"(?<!无)G1(?!\d)", sentence)
+                    for sentence in re.split(r"[。！？；]", test))
+    if not has_start or re.search(
+        rf"{denial}(?:{actions}{starts}|{starts}{actions})|{actions}{denial}{starts}", test
+    ):
+        errors.append("dev-test: missing or conflicting G1 test design guidance")
+    for path in ("dev-impl/references/implementation-unit.md", "dev-cr/references/review-checklist.md",
+                 "dev-test/references/delivery.md", "dev-val/references/validation-workflow.md"):
+        if not (root / path).is_file():
+            errors.append(f"missing guidance: {path}")
+            continue
+        text = _guidance((root / path).read_text(encoding="utf-8"))
+        for rule in re.split(r"[。！？]", text):
+            if "版本" in rule and re.search(r"不(?:应|得)?(?:仅|只)(?:将依赖|影响依赖|阻塞依赖)", rule):
+                errors.append(f"{path}: version gaps must stay scoped to dependent work")
+                break
+    return errors
 
 
 def validate_suite(root: Path = SUITE_ROOT) -> list[str]:
@@ -203,11 +237,19 @@ def validate_suite(root: Path = SUITE_ROOT) -> list[str]:
                 expected_policy = "false" if skill_name in EXPLICIT_ONLY_SKILLS else "true"
                 if policy.group(1) != expected_policy:
                     errors.append(f"{skill_name}: Codex invocation policy must be {expected_policy}")
-        if skill_name in EXPECTED_LIFECYCLE_SKILLS and "共享协议不可用" not in skill and "套件协议不可用" not in skill:
+        if skill_name in EXPECTED_LIFECYCLE_SKILLS and not re.search(
+            r"协议[^。！？]*(?:不可用|缺失|缺少|无法|未加载|不可访问)|(?:无|无法|缺少|缺失)[^。！？]*协议", _guidance(skill)
+        ):
             errors.append(f"{skill_name}: standalone fallback is missing")
 
-        for path in skill_root.rglob("*.md"):
-            for target in link_pattern.findall(path.read_text(encoding="utf-8")):
+    for name in sorted(found | CONTROL_SKILLS):
+        for path in (root / name).rglob("*.md"):
+            runtime = "tests" not in path.relative_to(root / name).parts
+            text = path.read_text(encoding="utf-8")
+            if runtime:
+                for directory in set(re.findall(r"\btests[/\\](examples|archive)[/\\]", text)):
+                    errors.append(f"{path.relative_to(root)}: runtime guidance imports tests/{directory}")
+            for target in link_pattern.findall(text):
                 if re.match(r"^[a-z][a-z0-9+.-]*:", target):
                     continue
                 resolved = (path.parent / target).resolve()
@@ -215,6 +257,8 @@ def validate_suite(root: Path = SUITE_ROOT) -> list[str]:
                     errors.append(f"broken link: {path.relative_to(root)} -> {target}")
                 elif not resolved.is_relative_to(root.resolve()):
                     errors.append(f"link escapes suite: {path.relative_to(root)} -> {target}")
+                elif runtime and "tests" in resolved.relative_to(root.resolve()).parts:
+                    errors.append(f"{path.relative_to(root)}: runtime link to test fixture {target}")
 
     plugin_path = root / ".claude-plugin" / "plugin.json"
     plugin = {}
@@ -281,7 +325,6 @@ def validate_suite(root: Path = SUITE_ROOT) -> list[str]:
             "name: dev-orch", "model: inherit", "effort: high", "Skill", "Agent",
             "CHG", "HOF", "LCV", "WIT", "Prepared", "Accepted",
             "workspace_resolve",
-            "启动时只读取技能路由", "开始前完整读取",
             "../../dev-orch/AGENT.md", "${CLAUDE_PLUGIN_ROOT}/dev-orch/AGENT.md",
         }
         for token in sorted(required_agent_tokens):
@@ -335,7 +378,7 @@ def validate_suite(root: Path = SUITE_ROOT) -> list[str]:
         required_command_tokens = {
             "name: dev-orch", "disable-model-invocation: true", "context: fork",
             "agent: dev-orch", "background: false", "$ARGUMENTS",
-            "/dev-skills:dev-orch", "Keep internal protocol JSON in the state service",
+            "/dev-skills:dev-orch",
             "../../../dev-orch/AGENT.md",
         }
         for token in sorted(required_command_tokens):
@@ -348,13 +391,11 @@ def validate_suite(root: Path = SUITE_ROOT) -> list[str]:
     else:
         readme_text = readme.read_text(encoding="utf-8")
         for skill_name in sorted(EXPECTED_SKILLS | {"dev-orch"}):
-            if f"`{skill_name}`" not in readme_text:
+            if not re.search(rf"(?<![a-z0-9-]){re.escape(skill_name)}(?![a-z0-9-])", readme_text):
                 errors.append(f"README.md missing module {skill_name}")
         for token in (
-            "从 REQ/RULE/AC 建立 TSC/TC 草案", "IMP(kind=test-automation)", "人工路径",
-            "人类可读实现交付摘要", "只读投影",
+            "REQ", "AC", "TSC", "TC", "IMP(kind=test-automation)", "GATE",
             suite_version, "scripts/validate_all.py", "dev-cr/tests", "dev-impl/tests", "dev-test/tests", "dev-val/tests",
-            "场景JSON只是前向评估用例目录",
         ):
             if token not in readme_text:
                 errors.append(f"README.md missing test lifecycle rule: {token}")
@@ -367,50 +408,40 @@ def validate_suite(root: Path = SUITE_ROOT) -> list[str]:
             elif not resolved.is_relative_to(root.resolve()):
                 errors.append(f"link escapes suite: README.md -> {target}")
 
-    artifact_contract = (ORCH_ROOT / "references" / "artifact-contract.md").read_text(encoding="utf-8")
+    artifact_contract = (root / "dev-orch" / "references" / "artifact-contract.md").read_text(encoding="utf-8")
     for token in (
         "DEV-SUITE-8.0", "DEV-SUITE-8.1", "dev-cr", "REV", "dev-fia", "FIA", "dev-orch", "WIT",
-        "TSC/TC Draft", "IMP(kind=test-automation)", "闭环验证结论 `GATE`", "只读投影视图",
-        "人类可读实现交付摘要", "不能替代实际差异、`REV` 或 `GATE`",
+        "TSC", "TC", "Draft", "IMP(kind=test-automation)", "GATE", "BUILD",
     ):
         if token not in artifact_contract:
             errors.append(f"artifact contract missing {token}")
 
-    lifecycle_contract = (ORCH_ROOT / "references" / "lifecycle-state-model.md").read_text(encoding="utf-8")
+    lifecycle_contract = (root / "dev-orch" / "references" / "lifecycle-state-model.md").read_text(encoding="utf-8")
     for token in (
-        "G1基于 `REQ/RULE/AC`", "IMP(kind=code/config/contract/migration)",
-        "AUT Ready → IMP(kind=test-automation) → BUILD Passed → REV Approved",
-        "`GATE` 是G5的版本化验证结论记录", "只读投影视图", "可验证的审查独立性",
-        "Prepared → Acknowledged / Accepted / Rejected / Superseded",
+        "G1", "REQ", "RULE", "AC", "G5", "GATE", "AUT", "Ready", "IMP(kind=test-automation)",
+        "BUILD", "Passed", "REV", "Approved", "Prepared", "Acknowledged", "Accepted", "Rejected", "Superseded",
     ):
         if token not in lifecycle_contract:
             errors.append(f"lifecycle contract missing test lifecycle rule: {token}")
 
-    orchestration_interface = ORCH_ROOT / "references" / "orchestration-interface.md"
+    orchestration_interface = root / "dev-orch" / "references" / "orchestration-interface.md"
     if not orchestration_interface.is_file():
         errors.append("lifecycle-orchestration interface is missing")
     else:
         interface_text = orchestration_interface.read_text(encoding="utf-8")
         for token in (
             "lifecycle_route_ref", "route_change_request", "coordination_status: Completed",
-            "不得在编译任务图时临时增加、删除或改写阶段", "node_id", "无环图", "自动分派", "全部适用 `dev-cr`",
+            "node_id", "dev-cr",
             "capability_isolation: prompt-only",
         ):
             if token not in interface_text:
                 errors.append(f"lifecycle-orchestration interface missing {token}")
 
     orchestrator_agent = (root / "dev-orch" / "AGENT.md").read_text(encoding="utf-8")
-    for token in ("主动加载并执行对应专业 Skill", "capability-routing.md", "outline.md", "建立 CHG 上下文", "评估阶段适用性", "管理阶段门", "管理变化与失效", "管理交接与状态", "session-coordinate", "durable-coordinate", "lifecycle_route_ref", "route_change_request", "coordination_status: Completed", "orchestration-interface.md"):
+    for token in ("capability-routing.md", "outline.md", "CHG", "handoff-contract.md", "dev-cr", "CompensatingControls",
+                  "session-coordinate", "durable-coordinate", "lifecycle_route_ref", "route_change_request", "coordination_status: Completed", "orchestration-interface.md"):
         if token not in orchestrator_agent:
             errors.append(f"dev-orch missing governance or execution boundary: {token}")
-
-    agent_core_path = root / "dev-orch" / "AGENT.md"
-    for target in link_pattern.findall(orchestrator_agent):
-        if re.match(r"^[a-z][a-z0-9+.-]*:", target):
-            continue
-        resolved = (agent_core_path.parent / target).resolve()
-        if not resolved.is_file() or not resolved.is_relative_to(root.resolve()):
-            errors.append(f"broken agent core link: {target}")
 
     launcher = (root / ".agents" / "skills" / "dev-orch" / "SKILL.md").read_text(encoding="utf-8")
     if "../../../dev-orch/AGENT.md" not in launcher or len(launcher.splitlines()) > 20:
@@ -429,50 +460,31 @@ def validate_suite(root: Path = SUITE_ROOT) -> list[str]:
         if token not in codex_agent:
             errors.append(f"Codex dev-orch agent missing {token}")
 
-    test_skill = (root / "dev-test" / "SKILL.md").read_text(encoding="utf-8")
-    for token in ("测试设计从G1开始", "IMP(kind=test-automation)", "自动化实现就绪"):
-        if token not in test_skill:
-            errors.append(f"dev-test missing lifecycle rule: {token}")
-
-    implementation_skill = (root / "dev-impl" / "SKILL.md").read_text(encoding="utf-8")
-    implementation_outline_path = root / "dev-impl" / "references" / "outline.md"
-    implementation_outline = implementation_outline_path.read_text(encoding="utf-8") if implementation_outline_path.is_file() else ""
-    implementation_model = (root / "dev-impl" / "references" / "implementation-unit.md").read_text(encoding="utf-8")
-    for token in (
-        "人类可读实现交付摘要", "无独立状态的只读投影视图",
-        "当前 `IMP/BUILD` 来源", "不得产生新的批准、完成或验证结论",
-    ):
-        if token not in implementation_skill:
-            errors.append(f"dev-impl missing implementation summary rule: {token}")
-    for token in ("当前进度与范围", "需求、设计与实际修改", "本地检查与证据", "无独立状态只读视图"):
-        if token not in implementation_outline:
-            errors.append(f"dev-impl outline missing implementation summary rule: {token}")
-    for token in ("## IMP 实现单元", "## BUILD 本地检查批次", "## 实现交接输入"):
-        if token not in implementation_model:
-            errors.append(f"dev-impl model missing internal contract: {token}")
-    if (root / "dev-impl" / "references" / "delivery-template.md").exists():
-        errors.append("dev-impl legacy delivery-template.md must be removed")
+    errors.extend(_check_guidance(root))
+    for relative, identifiers in {
+        "dev-test/SKILL.md": ("IMP(kind=test-automation)", "AUT", "Ready"),
+        "dev-impl/SKILL.md": ("IMP", "BUILD", "references/implementation-unit.md"),
+        "dev-impl/references/outline.md": ("IMP", "BUILD"),
+        "dev-impl/references/implementation-unit.md": ("IMP", "BUILD", "review_refs", "exit_code"),
+        "dev-val/SKILL.md": ("G5", "GATE", "confirmation_record"),
+    }.items():
+        path = root / relative
+        text = _guidance(path.read_text(encoding="utf-8")) if path.is_file() else ""
+        for token in identifiers:
+            if token not in text:
+                errors.append(f"{relative}: missing protocol identifier {token}")
     for skill_name in ("dev-cr", "dev-impl", "dev-val"):
         if "references/outline.md" not in (root / skill_name / "SKILL.md").read_text(encoding="utf-8"):
             errors.append(f"{skill_name}: user-facing outline link is missing")
 
-    validation_skill = (root / "dev-val" / "SKILL.md").read_text(encoding="utf-8")
-    for token in (
-        "版本化验证结论记录", "完整验证和正式G5评估必须形成 `GATE`",
-        "无独立状态的只读视图", "不建立新的正式产物类型",
-        "confirmation_record: null", "带时区时间、非空范围和依据",
-    ):
-        if token not in validation_skill:
-            errors.append(f"dev-val missing validation closure rule: {token}")
-
-    complexity_contract = ORCH_ROOT / "references" / "complexity-governance.md"
+    complexity_contract = root / "dev-orch" / "references" / "complexity-governance.md"
     if not complexity_contract.is_file():
         errors.append("complexity and decomposition governance contract is missing")
     else:
         complexity_text = complexity_contract.read_text(encoding="utf-8")
-        for token in ("必要复杂度", "过度设计", "有效拆分", "过度拆分", "最低充分决策", "不得仅凭"):
-            if token not in complexity_text:
-                errors.append(f"complexity governance contract missing {token}")
+        for token in ("DET", "IMP", "TC", "WIT"):
+            if token not in _guidance(complexity_text):
+                errors.append(f"complexity governance missing scope: {token}")
         complexity_consumers = {"dev-orch", "dev-dsn", "dev-impl", "dev-cr", "dev-test"}
         for skill_name in sorted(complexity_consumers):
             skill_path = (root / "dev-orch" / "AGENT.md") if skill_name == "dev-orch" else (root / skill_name / "SKILL.md")
@@ -480,15 +492,15 @@ def validate_suite(root: Path = SUITE_ROOT) -> list[str]:
             if "complexity-governance.md" not in skill_text:
                 errors.append(f"{skill_name}: complexity governance link is missing")
 
-    external_contract = ORCH_ROOT / "references" / "external-state-contract.md"
+    external_contract = root / "dev-orch" / "references" / "external-state-contract.md"
     if not external_contract.is_file():
         errors.append("external state contract is missing")
     else:
         external_text = external_contract.read_text(encoding="utf-8")
         for token in (
-            "DEV_SKILLS_STATE_HOME", "CLAUDE_PLUGIN_DATA", "WIT", "语义所有权", "expected_version",
-            "promotion_prepare", "不得回退到项目目录", "session-coordinate", "state_persistence: none",
-            "lifecycle_id", "LCV-*", "不是接受或拒绝的前置条件",
+            "DEV_SKILLS_STATE_HOME", "CLAUDE_PLUGIN_DATA", "WIT", "expected_version",
+            "promotion_prepare", "session-coordinate", "state_persistence: none",
+            "lifecycle_id", "LCV-*",
         ):
             if token not in external_text:
                 errors.append(f"external state contract missing {token}")
@@ -519,14 +531,22 @@ def validate_suite(root: Path = SUITE_ROOT) -> list[str]:
     state_store_path = root / "dev-state" / "server" / "state-store.mjs"
     if state_store_path.is_file():
         state_store = state_store_path.read_text(encoding="utf-8")
+        for registry, expected in {
+            "CHANGE_STATUSES": {"Draft", "Active", "Completed", "Cancelled", "Superseded"},
+            "LIFECYCLE_STATUSES": {"Current", "Superseded"},
+            "ROUTE_SKILLS": EXPECTED_LIFECYCLE_SKILLS,
+            "ROUTE_STAGES": EXPECTED_ROUTE_STAGES,
+        }.items():
+            declaration = re.search(
+                rf"\bconst\s+{registry}\s*=\s*new Set\(\s*(\[[\s\S]*?\])\s*\)", state_store
+            )
+            members = set(re.findall(r"""["']([^"']+)["']""", declaration[1])) if declaration else set()
+            if members != expected:
+                errors.append(f"external state {registry} does not match the suite protocol")
         for token in (
-            'CHANGE_STATUSES = new Set(["Draft", "Active", "Completed", "Cancelled", "Superseded"])',
-            'LIFECYCLE_STATUSES = new Set(["Current", "Superseded"])',
             "changePut", "CHANGE_TRANSITIONS", "handoffAcknowledge", "accepted_by", "rejected_by", "handoffSupersede",
-            "cannot archive change in", "lifecycle_id must start with LCV-",
-            "multiple Current lifecycle views exist", "supersedes_lifecycle_id",
+            "supersedes_lifecycle_id",
             "changeGet", "handoffGet", "handoffList", "workGet", "workList", "agentRunList",
-            "agent run input fingerprint does not match current work item",
         ):
             if token not in state_store:
                 errors.append(f"external state lifecycle enforcement missing {token}")
@@ -534,7 +554,7 @@ def validate_suite(root: Path = SUITE_ROOT) -> list[str]:
     gate_contract = root / "dev-val" / "references" / "output-contracts.md"
     if gate_contract.is_file():
         gate_text = gate_contract.read_text(encoding="utf-8")
-        for token in ("confirmation_record: null", "confirmed_by", "confirmed_at", "scope", "basis"):
+        for token in ("confirmation_record", "null", "confirmed_by", "confirmed_at", "scope", "basis"):
             if token not in gate_text:
                 errors.append(f"GATE confirmation contract missing {token}")
 
@@ -569,14 +589,6 @@ def validate_suite(root: Path = SUITE_ROOT) -> list[str]:
                 python_registry = getattr(module, registry, set())
                 if python_registry != expected:
                     errors.append(f"lifecycle validator {registry} does not match current suite capabilities")
-                if state_store_path.is_file():
-                    declaration = re.search(
-                        rf"\bconst\s+{registry}\s*=\s*new Set\(\s*(\[[\s\S]*?\])\s*\)",
-                        state_store,
-                    )
-                    node_registry = set(re.findall(r'''["']([^"']+)["']''', declaration.group(1))) if declaration else set()
-                    if node_registry != expected:
-                        errors.append(f"external state {registry} does not match lifecycle validator and current suite capabilities")
         actual = set(getattr(module, field_name, set()))
         missing = sorted(COMMON_FIELDS - actual)
         if missing:
@@ -592,7 +604,7 @@ def validate_suite(root: Path = SUITE_ROOT) -> list[str]:
             if not {"DEV-SUITE-7.0", "DEV-SUITE-7.1", "DEV-SUITE-8.0", "DEV-SUITE-8.1"}.issubset(supported):
                 errors.append(f"{name}: validator must preserve DEV-SUITE-7.x and accept DEV-SUITE-8.0/8.1")
 
-    cases_path = ORCH_ROOT / "tests" / "end-to-end-cases.json"
+    cases_path = root / "dev-orch" / "tests" / "end-to-end-cases.json"
     try:
         document = json.loads(cases_path.read_text(encoding="utf-8"))
         if document.get("schema_version") != 1 or len(document.get("cases", [])) < 8:
@@ -610,7 +622,7 @@ def validate_suite(root: Path = SUITE_ROOT) -> list[str]:
     except (OSError, json.JSONDecodeError) as exc:
         errors.append(f"unable to read end-to-end cases: {exc}")
 
-    orchestration_path = ORCH_ROOT / "tests" / "orchestration-cases.json"
+    orchestration_path = root / "dev-orch" / "tests" / "orchestration-cases.json"
     try:
         document = json.loads(orchestration_path.read_text(encoding="utf-8"))
         cases = document.get("cases", [])

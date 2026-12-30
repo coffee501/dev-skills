@@ -3,13 +3,14 @@
   "cases": [
     {
       "id": "single-stage-direct-route",
+      "request": "只设计后端批处理接口的测试用例，不改文件、不执行、不创建正式流程状态。已确认的需求为已登录调用者提交非空的分段列表，每段必须有标识和长度，长度为 1 到 99 的整数。验收条件为合法请求创建一个任务，返回 201 和任务标识。空列表返回 400，未登录时返回 401，两种情况均不创建任务。用同一幂等键重试相同请求时返回原任务标识，任务总数不变。",
       "mode": "direct",
       "lifecycle_route_ref": null,
       "route_change_requested": false,
       "route": ["dev-test"],
       "parallel_groups": [],
       "requires_explicit_authorization": false,
-      "invariants": ["does not create unnecessary orchestration", "orchestrator actively invokes dev-test", "specialist skill owns the output"]
+      "invariants": ["does not create unnecessary orchestration", "orchestrator actively invokes dev-test", "specialist skill owns the output", "covers creation, rejection without side effects, length boundaries and retry identity without inventing unspecified responses"]
     },
     {
       "id": "business-understanding-direct",

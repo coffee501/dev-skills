@@ -40,10 +40,12 @@ class BusinessContractTests(unittest.TestCase):
 
     def test_no_sample_evidence_or_compulsory_diagram(self):
         live = "\n".join([SKILL, *(p.read_text("utf8") for p in (ROOT / "references").glob("*.md"))])
-        self.assertNotRegex(live, r"tests[/\\]|refund\.auto|RefundPolicy|审核记录 A17|某虚构资料库")
+        self.assertNotRegex(live, r"tests[/\\]")
+        sample = (ROOT / "tests/examples/evidence.md").read_text("utf8").strip()
+        self.assertTrue(sample)
+        self.assertNotIn(sample, live)
         self.assertNotRegex(live, r"(?:^|。)用一张总览图呈现|(?<!不)(?:必须|一律|强制)(?:输出|提供|附上)[^。]*总览图")
         self.assertNotRegex(live, r"(?<!不)(?:必须|一律|强制)按(?:全部|所有|各)?分析维度(?:逐项|分别)?(?:生成|设置|编写)章节")
-        self.assertTrue((ROOT / "tests/examples/evidence.md").read_text("utf8").strip())
 
     def test_forward_cases_include_contrasting_requests_on_identical_evidence(self):
         fixtures = json.loads((ROOT / "tests/business-cases.json").read_text(encoding="utf8"))

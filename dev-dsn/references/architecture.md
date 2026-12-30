@@ -55,7 +55,7 @@
 ## 按需读取
 
 - 正式追踪、评审和基线判断读[概要设计流程与交接](architecture-delivery.md)。
-- 完整概要按[概要目录](architecture-outline.md)组织。绘图时按其中的“核心图示与生成条件”选择视图。可对照[概要示例](architecture-example.md)和同一需求的[详设示例](design-example.md)判断两层各写到哪里。
+- 完整概要用[概要目录](architecture-outline.md)核对职责覆盖。根据需要说明的关系选择视图，局部实现细节交给详设。
 - 设计评审或最终质量检查：读 [architecture-review-checklist.md](architecture-review-checklist.md)。
 - 新增系统边界、服务、模块、中间件或拆分详细设计任务：读 [复杂度与拆分治理](../../dev-orch/references/complexity-governance.md)。
 - 需要厘清现有能力和依赖时读[存量证据](brownfield.md)。

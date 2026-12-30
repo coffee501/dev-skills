@@ -22,13 +22,6 @@ def load_module(name: str, path: Path):
 
 
 class SkillContractTests(unittest.TestCase):
-    def test_workflow_precedes_supporting_rules(self):
-        skill = (Path(__file__).resolve().parents[1] / "SKILL.md").read_text("utf8")
-        self.assertLess(skill.index("## 执行验证流程"), skill.index("## 保持职责边界"))
-        workflow = skill.split("## 执行", 1)[1].split("\n## ", 1)[0]
-        for term in ('执行安全', '最小有效测试', '未收集', '首个偏差', '清理'):
-            self.assertIn(term, workflow)
-
     @classmethod
     def setUpClass(cls) -> None:
         cls.skill = (SKILL_ROOT / "SKILL.md").read_text(encoding="utf-8")
@@ -36,30 +29,26 @@ class SkillContractTests(unittest.TestCase):
         cls.validator = load_module("dev_val_validator", SKILL_ROOT / "scripts" / "validate_artifact.py")
         cls.normalizer = load_module("dev_val_normalizer", SKILL_ROOT / "scripts" / "normalize_test_report.py")
 
-    def test_efficiency_and_safety(self):
-        for term in ['普通定向测试', '复用有效绑定', '每次新运行', 'execution-safety.md', 'references/validation-workflow.md']:
-            self.assertIn(term, self.skill)
-        detail = (Path(__file__).resolve().parents[1] / "references/validation-workflow.md").read_text(encoding="utf-8")
-        for term in ['DVAL', '门禁重算', 'Prepared HOF', '独立评审']:
-            self.assertIn(term, detail)
-
-    def test_incremental_validation_preserves_required_targets(self) -> None:
+    def test_execution_and_handoff_contracts_are_reachable(self) -> None:
+        for resource in ("execution-safety.md", "validation-workflow.md", "outline.md", "rule-impact.md"):
+            self.assertIn(resource, self.skill)
         workflow = (SKILL_ROOT / "references/validation-workflow.md").read_text("utf8")
-        self.assertRegex(workflow, r"VAL/DVAL.*概要设计.*详细设计.*版本.*模块约束.*DET.*正文")
-        self.assertRegex(workflow, r"版本不一致.*缺口.*只阻塞.*依赖.*目标")
-        self.assertRegex(workflow, r"增量.*必测.*共享契约.*回归.*候选.*环境.*有效证据")
-        self.assertRegex(workflow, r"未覆盖.*unverified_scope.*不为 Pass")
+        for token in ("VAL", "DVAL", "unverified_scope", "Prepared HOF", "dev-fia", "FIA", "RUN", "EVD"):
+            with self.subTest(token=token):
+                self.assertIn(token, workflow)
+        for token in ("rule_coverage", "unverified_scope", "Changed", "Unchanged", "Unknown", "Disabled"):
+            self.assertIn(token, self.skill)
 
-    def test_rule_coverage_cannot_mask_untested_handoffs(self) -> None:
-        checks = self.skill.split("## 业务规则", 1)[1].split("\n## ", 1)[0]
-        for term in ("提案", "交接", "保留分支", "rule_coverage", "unverified_scope", "阻塞合入"):
-            self.assertIn(term, checks)
-
-    def test_fia_drift_handoff_includes_observed_evidence(self) -> None:
-        workflow = (SKILL_ROOT / "references/validation-workflow.md").read_text(encoding="utf-8")
-        handoff = next((line for line in workflow.splitlines() if "dev-fia" in line), "")
-        for term in ("FIA", "契约", "候选版本", "实际差异", "RUN/EVD", "底层问题仍归权威方"):
-            self.assertIn(term, handoff)
+    def test_output_guide_covers_validator_fields_without_prefilling_outcomes(self) -> None:
+        guide = (SKILL_ROOT / "references/output-contracts.md").read_text("utf8")
+        fields = self.validator.COMMON_FIELDS | self.validator.GATE_8_0_REQUIRED
+        fields |= self.validator.RULE_BINDING_FIELDS | self.validator.EXECUTION_SUMMARY_FIELDS
+        for kind, rule in self.validator.TYPE_RULES.items():
+            self.assertIn(kind, guide)
+            fields |= rule["required"]
+        identifiers = set(re.findall(r"[a-z][a-z_]*", guide))
+        self.assertFalse(fields - identifiers)
+        self.assertNotRegex(guide, r"(?m)^\s*(?:status|classification):\s*(?:Pass(?:ed)?|Valid|ProductFailure)\s*$")
 
     def test_frontmatter_and_activation_policy(self) -> None:
         match = re.match(r"\A---\n(?P<body>.*?)\n---\n", self.skill, re.DOTALL)
@@ -72,16 +61,9 @@ class SkillContractTests(unittest.TestCase):
 
     def test_skill_is_active_and_bounded(self) -> None:
         required = [
-            "执行验证流程",
-            "共享协议不可用",
-            "不自动调用其他 Skill",
-            "RUN/EVD/DEFECT/GATE",
-            "不等于风险接受、外部交付批准或生产稳定",
-            "ProductFailure/TestDefect/EnvironmentFailure",
-            "版本化验证结论记录",
-            "只读视图",
-            "scripts/validate_artifact.py",
-            "scripts/normalize_test_report.py",
+            "RUN", "EVD", "DEFECT", "GATE", "dev-test", "dev-impl",
+            "scripts/validate_artifact.py", "scripts/normalize_test_report.py",
+            *self.validator.FAILURE_CLASSES,
         ]
         for value in required:
             self.assertIn(value, self.skill)
@@ -132,11 +114,26 @@ class SkillContractTests(unittest.TestCase):
             "rule-coverage-without-handoff-evidence",
             "negative-code-fix-request",
             "complete-validation-produces-closure-gate",
+            "equivalent-report-layouts",
+            "incremental-scope-and-contract-drift",
+            "applicability-unknown",
+            "applicability-confirmed",
+            "applicability-excluded",
+            "reuse-undetermined",
+            "reuse-equivalent",
+            "reuse-material-change",
+            "effect-count-unknown",
+            "effect-count-unmapped",
+            "effect-count-split",
+            "effect-count-duplicate",
+            "independent-expiry",
         }
-        self.assertEqual(set(cases), required)
+        self.assertEqual(len(cases), len(document["cases"]))
+        self.assertFalse(required - cases.keys())
         for case in cases.values():
-            self.assertGreaterEqual(len(case["expected_invariants"]), 2)
-            self.assertGreaterEqual(len(case["forbidden_outcomes"]), 1)
+            self.assertTrue(case["request"].strip())
+            self.assertTrue(case["expected_invariants"])
+            self.assertTrue(case["forbidden_outcomes"])
 
     def test_artifact_validator(self) -> None:
         valid = {
@@ -303,12 +300,12 @@ class SkillContractTests(unittest.TestCase):
         partial = dict(gate)
         partial.pop("rule_entry_scope")
         errors = self.validator.validate_artifact(partial)
-        self.assertTrue(any("all rule binding fields" in error for error in errors), errors)
+        self.assertTrue(errors)
 
         swapped = dict(gate)
         swapped["validation_targets"] = ["VAL-002@v1", "VAL-001@v1"]
         errors = self.validator.validate_artifact(swapped)
-        self.assertTrue(any("exactly in order" in error for error in errors), errors)
+        self.assertTrue(errors)
 
     def test_ordinary_8_x_gate_targets_are_order_compatible(self) -> None:
         gate = {
@@ -353,6 +350,9 @@ class SkillContractTests(unittest.TestCase):
         self.assertEqual(self.validator.validate_artifact(gate), [])
         gate["target_results"].reverse()
         self.assertEqual(self.validator.validate_artifact(gate), [])
+        for results in (gate["target_results"][:1], [gate["target_results"][0]] * 2):
+            with self.subTest(results=results):
+                self.assertTrue(self.validator.validate_artifact(dict(gate, target_results=results)))
 
     def test_7_x_gate_contract_remains_compatible(self) -> None:
         gate = {

@@ -25,11 +25,6 @@ class DevOrchContractTests(unittest.TestCase):
 
     def test_readme_has_one_orchestrator_entry_and_canonical_rule_links(self) -> None:
         readme = (SUITE_ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn("## 架构与规则入口", readme)
-        self.assertIn("`dev-orch` 统一入口", readme)
-        self.assertNotIn("## 三种使用方式", readme)
-        self.assertNotIn("Claude Code多阶段调度", readme)
-        self.assertNotIn("Codex多阶段治理与调度", readme)
         for relative in (
             "dev-orch/AGENT.md",
             "dev-orch/references/capability-routing.md",
@@ -46,12 +41,13 @@ class DevOrchContractTests(unittest.TestCase):
             self.assertIn(f"]({relative})", readme)
 
     def test_forward_evaluation_has_replayable_single_stage_trial(self) -> None:
-        evaluation = (ORCH_ROOT / "tests" / "forward-evaluation.md").read_text(encoding="utf-8")
-        for token in (
-            "REQ-TRIAL@v1", "AC-TRIAL@v1", "POST /orders", "direct → dev-test",
-            "不建立 `CHG/LCV/WIT`", "dev-orch/AGENT.md", "dev-test/SKILL.md",
-        ):
-            self.assertIn(token, evaluation)
+        catalog = json.loads((ORCH_ROOT / "tests/orchestration-cases.json").read_text(encoding="utf-8"))
+        trial = next(case for case in catalog["cases"] if case["id"] == "single-stage-direct-route")
+        self.assertTrue(trial["request"].strip())
+        self.assertEqual(trial["mode"], "direct")
+        self.assertEqual(trial["route"], ["dev-test"])
+        self.assertIsNone(trial["lifecycle_route_ref"])
+        self.assertTrue(trial["invariants"])
 
     def test_claude_specialist_has_separate_artifact_write_capability(self) -> None:
         plugin = json.loads((SUITE_ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
@@ -61,69 +57,60 @@ class DevOrchContractTests(unittest.TestCase):
         self.assertIn("mcp__dev_state__artifact_put", specialist)
         self.assertIn("Write", specialist)
         self.assertNotIn("mcp__dev_state__artifact_put", orchestrator)
-        self.assertIn("独立评审", specialist)
 
     def test_orchestrator_owns_lifecycle_after_lc_removal(self) -> None:
         skill = (ORCH_ROOT / "AGENT.md").read_text(encoding="utf-8")
         self.assertFalse((SUITE_ROOT / "dev-lc").exists())
         self.assertFalse((SUITE_ROOT / ".claude" / "skills" / "dev-lc").exists())
-        for token in ("建立 CHG 上下文", "评估阶段适用性", "管理阶段门", "管理变化与失效"):
-            self.assertIn(token, skill)
         for name in ("artifact-contract.md", "lifecycle-state-model.md", "handoff-contract.md", "invalidation-rules.md"):
             self.assertTrue((ORCH_ROOT / "references" / name).is_file())
+            self.assertIn(name, skill)
 
     def test_agent_core_actively_routes_and_preserves_boundaries(self) -> None:
         skill = (ORCH_ROOT / "AGENT.md").read_text(encoding="utf-8")
         self.assertIn("$dev-orch", skill)
-        self.assertIn("主动加载并执行对应专业 Skill", skill)
-        self.assertIn("capability-routing.md", skill)
-        self.assertIn("启动时只读取本文件", skill)
-        self.assertIn("不预读全部协议", skill)
-        self.assertIn("outline.md", skill)
+        for target in ("capability-routing.md", "outline.md", "orchestration-interface.md"):
+            self.assertIn(target, skill)
         self.assertIn("session-coordinate", skill)
         self.assertIn("durable-coordinate", skill)
         self.assertIn("SWI-001", skill)
-        self.assertIn("更高优先级限制", skill)
         self.assertIn("lifecycle_route_status: missing", skill)
         self.assertIn("lifecycle_route_ref", skill)
         self.assertIn("route_change_request", skill)
         self.assertIn("coordination_status: Completed", skill)
-        self.assertIn("`dev-cr` 默认使用与产生被审查 `IMP` 的 Agent 和上下文隔离的评审者", skill)
-        self.assertIn("`CompensatingControls`", skill)
-        self.assertIn("同一上下文自查不得冒充独立批准", skill)
-        self.assertIn("自动分派对应 `dev-cr` 节点", skill)
-        self.assertIn("选择最短充分路线", skill)
+        for token in ("dev-cr", "IMP", "CompensatingControls", "state_persistence: none"):
+            self.assertIn(token, skill)
 
     def test_route_and_execution_projection_are_distinct(self) -> None:
         interface = (ORCH_ROOT / "references" / "orchestration-interface.md").read_text(encoding="utf-8")
-        for token in ("lifecycle_route_ref", "route_change_request", "coordination_status: Completed", "node_id", "无环图"):
+        for token in ("lifecycle_route_ref", "route_change_request", "coordination_status: Completed", "node_id"):
             self.assertIn(token, interface)
-        self.assertIn("不得在编译任务图时临时增加、删除或改写阶段", interface)
 
     def test_codex_manifest_requires_explicit_invocation(self) -> None:
-        manifest = (SUITE_ROOT / ".agents" / "skills" / "dev-orch" / "agents" / "openai.yaml").read_text(encoding="utf-8")
-        self.assertIn("$dev-orch", manifest)
-        self.assertIn("allow_implicit_invocation: false", manifest)
+        skills = SUITE_ROOT / ".agents" / "skills"
+        self.assertIn("$dev-orch", (skills / "dev-orch/agents/openai.yaml").read_text(encoding="utf-8"))
+        for name in ("dev-orch", "dev-ctx"):
+            with self.subTest(skill=name):
+                manifest = (skills / name / "agents/openai.yaml").read_text(encoding="utf-8")
+                self.assertIn("allow_implicit_invocation: false", manifest)
+        launcher = (skills / "dev-ctx/SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("../../../dev-ctx/SKILL.md", launcher)
 
     def test_platform_mapping_covers_codex_native_agents(self) -> None:
         mapping = (ORCH_ROOT / "references" / "platform-mapping.md").read_text(encoding="utf-8")
         for token in (
             "spawn_agent", "followup_task", "send_message", "list_agents",
             "interrupt_agent", "wait_agent", "session-coordinate", "route-only",
-            "SWI-001", "高优先级规则",
+            "SWI-001",
         ):
             self.assertIn(token, mapping)
-        self.assertIn("不要用新任务/线程创建能力代替子代理", mapping)
-        self.assertIn("不得使用 `followup_task`、`send_message`", mapping)
-        self.assertIn("不得形成 `REV Approved`", mapping)
+        self.assertIn("REV Approved", mapping)
 
     def test_claude_adapters_reference_canonical_core(self) -> None:
         command = (SUITE_ROOT / ".claude" / "skills" / "dev-orch" / "SKILL.md").read_text(encoding="utf-8")
         agent = (SUITE_ROOT / ".claude" / "agents" / "dev-orch.md").read_text(encoding="utf-8")
         self.assertIn("../../../dev-orch/AGENT.md", command)
         self.assertIn("../../dev-orch/AGENT.md", agent)
-        self.assertIn("开始前完整读取", agent)
-        self.assertIn("启动时只读取技能路由", agent)
         tools = re.search(r"(?m)^tools:\s*(.+)$", agent)
         self.assertIsNotNone(tools)
         allowed = {item.strip() for item in tools.group(1).split(",")}

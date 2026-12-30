@@ -4,7 +4,19 @@
     {
       "id": "simple-menu-without-prototype",
       "expected_mode": "new-alignment",
-      "invariants": ["keep seven chapter headings for a read-only menu and explain inapplicable chapters briefly", "when no prototype exists, note this once and omit the anchor column from all control tables", "omit empty tables, unsupported dialogs, extra diagrams and unused appendices"]
+      "invariants": ["trace a read-only action to its input, operation and visible result", "when no prototype exists, note this once without inventing anchors", "omit empty tables, unsupported dialogs, extra diagrams and unused appendices"]
+    },
+    {
+      "id": "equivalent-alignment-layouts",
+      "expected_mode": "new-alignment",
+      "input": "An operation returns an acceptance identifier. Only a later event with the matching identifier confirms completion.",
+      "invariants": ["a table, renamed sections and a short sequence of steps yield the same assessment when the trigger, identifier and completion event are preserved", "a response described as immediate completion must be flagged even when all the suggested headings are present"]
+    },
+    {
+      "id": "open-p1-without-acceptance",
+      "expected_mode": "new-alignment",
+      "input": "The Ready fixture has an additional applicable open P1 without an authorized acceptance decision.",
+      "invariants": ["a structurally valid record alone cannot establish Ready", "obtain resolution or applicable authorized acceptance and recheck the remaining prerequisites before suggesting Ready"]
     },
     {
       "id": "conditional-action-with-hidden-context",
@@ -14,12 +26,12 @@
     {
       "id": "shared-menu-contract-change",
       "expected_mode": "incremental-update",
-      "invariants": ["review each affected menu and reachable client and service version combination", "reference a common version matrix and shared contract while preserving local exceptions and recovery conditions", "use unnumbered appendices only when needed and retain the seven menu chapters"]
+      "invariants": ["review each affected menu and reachable client and service version combination", "reference shared version and contract evidence while preserving local exceptions and recovery conditions"]
     },
     {
       "id": "menu-dialog-field-flow",
       "expected_mode": "new-alignment",
-      "invariants": ["keep list, detail and submit actions in the same menu document", "trace the selected row to the dialog initialization operation and map its response fields to submit parameters", "when a nullable field cannot distinguish two eligibility states, flag the ambiguity on the button and in the gap list instead of inferring permission"]
+      "invariants": ["keep list, detail and submit actions traceable across the consumer workflow", "trace the selected row to the dialog initialization operation and map its response fields to submit parameters", "when a nullable field cannot distinguish two eligibility states, flag the ambiguity at the affected action and record its impact instead of inferring permission"]
     },
     {
       "id": "event-without-menu-evidence",

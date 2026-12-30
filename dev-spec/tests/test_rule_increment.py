@@ -28,6 +28,23 @@ class RuleIncrementBehaviorTests(unittest.TestCase):
     def setUpClass(cls):
         cls.validator = load_validator()
 
+    def test_increment_preserves_approval_and_traceability_under_reordering(self) -> None:
+        increment = json.loads((ROOT / "tests/examples/increment.json").read_text(encoding="utf8"))
+        self.assertEqual([], self.validator.validate_increment(increment))
+        increment["sources"].reverse()
+        increment["confirmation"]["scope"].reverse()
+        self.assertEqual([], self.validator.validate_increment(increment))
+        self.assertTrue(self.validator.validate(increment, None))
+        increment["confirmation"]["status"] = "Pending"
+        self.assertTrue(self.validator.validate_increment(increment))
+
+    def test_increment_rejects_unbound_requirement_version(self) -> None:
+        increment = json.loads((ROOT / "tests/examples/increment.json").read_text(encoding="utf8"))
+        self.assertEqual([], self.validator.validate_increment(increment))
+        rule_sources = increment["confirmation"]["rule_sources"]
+        next(iter(rule_sources.values()))[0] = "REQ-999@v99"
+        self.assertTrue(self.validator.validate_increment(increment))
+
     def increment(self):
         return {
             "protocol_version": "DEV-SUITE-8.1",
@@ -109,8 +126,8 @@ class RuleIncrementBehaviorTests(unittest.TestCase):
             "run_ref": "RUN-001@v1",
             "test_refs": ["TC-001@v1"],
             "expected_sources": ["AC-031@v2"],
-            "observations": ["cancellation timeout is 15 minutes"],
-            "raw_locators": ["reports/order-cancellation.txt"],
+            "observations": ["unconfirmed request terminated at 15 minutes"],
+            "raw_locators": ["reports/request-timeout.txt"],
             "validity": {"freshness_until": "2026-06-01T00:00:00+08:00", "invalidation_conditions": []},
         }
 
@@ -244,7 +261,7 @@ class RuleIncrementBehaviorTests(unittest.TestCase):
         ev["expected_sources"] = ["AC-999@v1"]
         self.assertTrue(self.validator.validate(inc, gate, self.write_evidence(paths[0].parent, ev)))
 
-    def test_changed_timeout_also_covers_preserved_paid_branch(self):
+    def test_changed_timeout_also_covers_preserved_confirmed_branch(self):
         inc, gate, ev = self.increment(), self.gate(), self.evidence()
         preserved = "AC-032@v1"
         inc["sources"].append(preserved)
@@ -259,7 +276,7 @@ class RuleIncrementBehaviorTests(unittest.TestCase):
         self.assertIn("missing target evidence", " ".join(self.validator.validate(inc, gate, paths)))
         ev["sources"].append(preserved)
         ev["expected_sources"].append(preserved)
-        ev["observations"].append("paid orders remained open after the timeout")
+        ev["observations"].append("confirmed requests continued after the timeout")
         self.assertEqual(self.validator.validate(inc, gate, self.write_evidence(directory, ev)), [])
 
     def test_swapping_criteria_between_rules_is_not_coverage(self):
@@ -426,8 +443,8 @@ class RuleIncrementBehaviorTests(unittest.TestCase):
         directory = self.temporary_directory()
         increment, gate = self.increment(), self.gate()
         scope = {
-            "target": {"locator": "builds/order", "version": "candidate-v1"},
-            "environment": {"locator": "environments/order-test", "digest": "test"},
+            "target": {"locator": "builds/handler", "version": "candidate-v1"},
+            "environment": {"locator": "environments/handler-test", "digest": "test"},
         }
         increment["applies_to"] = copy.deepcopy(scope)
         gate["applies_to"] = copy.deepcopy(scope)

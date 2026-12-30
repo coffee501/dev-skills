@@ -39,6 +39,14 @@ def _non_empty_string(value: Any) -> bool:
     return isinstance(value, str) and bool(value.strip())
 
 
+def _has_reference(value: Any) -> bool:
+    if isinstance(value, list):
+        return bool(value) and all(_has_reference(item) for item in value)
+    if isinstance(value, dict):
+        return any(_has_reference(item) for item in value.values())
+    return _non_empty_string(value)
+
+
 def _string_list(value: Any, *, non_empty: bool = True) -> bool:
     return isinstance(value, list) and (bool(value) or not non_empty) and all(_non_empty_string(item) for item in value)
 
@@ -135,7 +143,7 @@ def validate_artifact(document: Any) -> list[str]:
     if not isinstance(document.get("version"), (str, int)) or isinstance(document.get("version"), bool):
         errors.append("version must be a string or integer")
     for field in ("change", "owner"):
-        if not isinstance(document.get(field), str) or not document[field]:
+        if not _non_empty_string(document.get(field)):
             errors.append(f"{field} must be a non-empty string")
     for field in ("sources", "applies_to", "risks", "evidence"):
         if field in document and document[field] is None:
@@ -186,7 +194,7 @@ def validate_artifact(document: Any) -> list[str]:
         if open_high:
             errors.append("Approved review must not contain open P0/P1 findings")
         for field in ("base", "head", "files_reviewed", "evidence"):
-            if not document.get(field):
+            if not _has_reference(document.get(field)):
                 errors.append(f"Approved review requires non-empty {field}")
         if any(isinstance(item, dict) and item.get("blocking") for item in document.get("limitations", [])):
             errors.append("Approved review must not contain blocking limitations")
@@ -211,7 +219,8 @@ def validate_artifact(document: Any) -> list[str]:
         errors.append("ChangesRequested review requires an open P0/P1 finding")
     if status == "Blocked":
         blocking = document.get("blocking")
-        if not isinstance(blocking, dict) or not blocking.get("reason") or not blocking.get("exit_conditions"):
+        if (not isinstance(blocking, dict) or not _non_empty_string(blocking.get("reason"))
+                or not _has_reference(blocking.get("exit_conditions"))):
             errors.append("Blocked review requires blocking.reason and exit_conditions")
     return errors
 

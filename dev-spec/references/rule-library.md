@@ -15,7 +15,7 @@
 建库、补录和需求变更时，先问：在同一场景下，开发者改变这个行为，是否会违反已确认的业务要求？会改变允许的操作、必须保持的条件或可观察的业务结果，就记录为约束。按适用对象、条件、判断、结果和例外表达，保留来源与验收依据。功能名称、对象介绍只提供定位或理解所需的上下文。
 
 - 从需求正文、对象关系、权限、流程和验收场景核对约束，不限于显式编号的 RULE。关注默认值、匹配方式、取值时点、状态变化、保持项和联动结果。按[规则增量交付](../../dev-req/references/output-contracts.md)核对未编号来源。
-- 区分业务要求与实现细节。例如“只能查询本人订单”限制可见范围，使用哪种索引不影响该约束。代码现状、测试样例或一次运行的取值不能单独证明通用要求。未确认或相互冲突的内容标明范围并交回确认。
+- 区分业务要求与实现细节。例如可见范围属于业务要求，查询所用索引通常属于实现细节。代码现状、测试样例或一次运行的取值不能单独证明通用要求。未确认或相互冲突的内容标明范围并交回确认。
 - 按业务能力和场景定位。对查询、计算、数据范围等没有执行顺序的约束，直接写清条件与结果，不要求虚构流程。只有先后顺序、分支或交接影响结果时，才需沿路径说明。下文提案、合入和回读中的路径核对，对无顺序场景按条件组合核对变更、保留与例外。
 
 ## 业务流程与规则
@@ -26,7 +26,7 @@
 
 - 能力回答“负责什么”。已有能力能承担的职责归入原处，只有出现独立且现有范围无法容纳的业务职责时才新建能力。
 - 流程回答“如何达成目标”。同一目标下的新入口、分支和例外就近补入原流程。有独立的业务目标、入口和结果时可单列流程，按节组织即可，复杂时再拆到同一能力目录的 `<流程>.md`，从索引直达。
-- 规则回答“在什么条件下如何判断或处理”。同一判断的口径调整沿用原编号，新的独立判断就近定义。合入后在一处读到该版本的完整过程，历次差异留在提案和归档。参见[多轮变更示例](library-example.md)。
+- 规则回答“在什么条件下如何判断或处理”。同一判断的口径调整沿用原编号，新的独立判断就近定义。合入后在一处读到该版本的完整过程，历次差异留在提案和归档。
 
 旧库按本次触及范围逐步整理，保留原编号和可追溯位置。仅调整版式且语义不变时按文档修订处理。旧版只有条目时，按证据说明已知关系和缺口，不倒推历史流程。
 
@@ -41,14 +41,6 @@
 1. 以指定版本的场景或流程正文为基准，对照 `dev-req` 交付的确认场景。从变更环节向前找触发条件，向后追到业务结果。对共享规则反查各使用流程和受影响的上下游，区分结果改变、保持及尚未核实的范围。不得只按本次需求编号检索。
 2. 在提案中按场景或流程标出基准位置、变更前后路径、保留路径和依据。新增说明入口和去向，废止说明原入口、在途处理、替代或终止结果。可引用精确版本的完整需求段落，配合基准应能还原拟合入的整条路径。首次建库标出缺少的基准，缺证的衔接交回确认。
 3. 将路径变化落实到具体规则和版本化 AC。顺序、分支或交接改变业务含义时，即使数值未变，也要新增或修订相应规则。验收既要能区分新旧行为，也要覆盖受影响规则仍须保持的场景。仅供上下文或回归的未变规则不加入 `entry_scope`，独立回归通过测试计划跟踪。需求版本和确认依据沿用原映射。
-
-### 普通订单超时关闭示例
-
-假设普通订单和预售订单在同一入口分流，预售有独立规则。提案说明普通订单的时限由 30 分钟改为 15 分钟，已支付分支和预售分流保持原行为。合入后的流程正文只描述该版本的办理过程。
-
-> 创建订单后，预售订单按预售流程处理（RULE-023）。普通订单进入待支付状态。创建满 15 分钟时，若仍未支付则关闭订单（RULE-017，AC-031），已支付的订单继续履约，不因超时关闭（AC-032）。
-
-用创建满 15 分钟仍未支付的普通订单区分新旧结果，再核对已支付和预售分支。若支付与关闭同时发生时的优先级没有依据，在索引和提案标出这一断点，交回确认，不能用上例推断。下文增量样例绑定普通订单的两个验收场景，预售规则未变。
 
 ## 自动整理与确认复用
 
@@ -69,46 +61,22 @@
 
 1. 按[业务流程与规则](#业务流程与规则)固定目标、不可变基准和受影响的路径、条目及场景。需要合入时形成 `RULEINC`，它是 `dev-spec` 拥有的正式 `rule-increment` 产物，`change` 复用项目 `CHG`。分别记录新增、修改、移除、重命名。修改提供完整的新条目供审阅，并明确保留的场景。保留来源和确认范围，缺少明确业务依据的文字不得作为合入输入。
 
-   ```yaml
-   protocol_version: DEV-SUITE-8.1
-   id: RULEINC-001
-   type: rule-increment
-   change: CHG-001
-   version: 1
-   status: ReadyForMerge
-   owner: spec-owner
-   base:
-     repository: canonical-project-identity
-     commit: immutable-git-sha
-     rule_library_version: rules-v3
-   candidate:
-     id: build-or-candidate-id
-     version: candidate-version
-   entry_scope:
-     - {rule_id: RULE-017, version: 2, operation: modify}
-   confirmation:
-     status: Confirmed
-     confirmed_by: business-owner
-     confirmed_at: 2026-01-01T00:00:00+08:00
-     scope: [RULE-017, AC-031, AC-032]
-     rule_sources:
-       "RULE-017@v2": [REQ-001@v1]
-     basis: [CONF-001@v1]
-   archive_identity:
-     id: ARCH-2026-042
-     version: 1
-   sources: [REQ-001@v1, RULE-017@v2, AC-031@v2, AC-032@v1]
-   applies_to: {target: candidate-version, environment: test-environment}
-   evidence: []
-   risks: []
-   updated_at: 2026-01-01T00:00:00+08:00
-   ```
+   开发变更按以下来源组装增量。字段名和类型遵循协议，身份、版本、状态和范围均取自本次变更，缺少依据时保留草稿。
 
-   上例使用 Git 基准。外部权威源使用 `base = {"rule_library_version":"rules-v3","external_snapshot":{"system":"<权威系统>","locator":"<版本定位>","digest":"sha256:<64位小写十六进制>"}}`，省去 repository 和 commit。两种来源互斥。按授权取得快照并核对内容摘要，记录依据。脚本只校验声明格式和跨产物一致性。内容无法核实或已变化时停止合入，保留差异并重新确认基准。
+   | 字段 | 取值依据 |
+   | --- | --- |
+   | `protocol_version`、`type` | 分别使用 `DEV-SUITE-8.1` 和 `rule-increment` |
+   | `id`、`change`、`version`、`status`、`owner`、`updated_at` | 增量身份、变更来源、版本、实际状态、负责人和带时区的更新时间 |
+   | `base`、`candidate`、`applies_to` | 已核实的基准、候选的 `id` 与 `version`、适用的 `target` 与 `environment` |
+   | `entry_scope`、`sources`、`rule_acceptance` | 提案中的条目操作、版本化来源与适用验收映射，映射省略条件见下文 |
+   | `confirmation` | 原确认记录中的 `status`、`confirmed_by`、`confirmed_at`、`scope`、`rule_sources` 和 `basis`，按[逐条确认需求来源](#逐条确认需求来源)复核 |
+   | `archive_identity`、`evidence`、`risks` | 持久化的归档 `id` 与 `version`、实际证据列表与风险列表 |
+
+   `base` 必须包含 `rule_library_version`。Git 基准另需 `repository` 和不可变 `commit`，外部权威源另需 `external_snapshot`，记录 `system`、`locator` 和 `digest`（`sha256:` 加 64 位小写十六进制）。两种来源互斥。按授权取得快照并核对内容摘要，记录依据。脚本只校验声明格式和跨产物一致性。内容无法核实或已变化时停止合入，保留差异并重新确认基准。
 
    `entry_scope` 的每个对象只使用 `rule_id/version/operation`，`operation` 限 `add/modify/remove/rename`；`(rule_id, version)` 必须唯一。`candidate` 与 `base` 是增量身份的一部分，不接受空泛的“当前版本”。`confirmation.status` 只能为 `Confirmed` 才能合入，且必须有带时区的确认时间、非空范围与依据。`archive_identity` 同时确定归档身份和版本；有权威 `CHG` 时可使用稳定身份，只有 `CHG-PENDING-*` 时分配并持久化项目范围身份，记录基准、候选和增量身份，`CHG` 仅作为记录字段或别名。自动派生只适用于 `CHG-PENDING-*`，由基准、候选和增量共同形成确定性项目身份并原子独占创建。相同输入重试只能复用等价归档；同一归档身份下内容不一致必须停止。历史 `Merged` 增量不得再次执行合入。
 2. 预览时按[合入检查](merge-workflow.md)走查拟合入流程，核对重号、失效引用、遗漏场景和关联规则。不同条目影响同一场景时一并核对。基准变化导致冲突或影响已确认的语义、适用范围或证据时，交回 `dev-req` 确认，并沿[失效规则](../../dev-orch/references/invalidation-rules.md)评估重验。保留无冲突的独立范围，不要自行缩小已授权的合入范围或把部分完成记为全部完成。
-3. 开发变更在增量 sources 中列全适用的版本化 AC。候选就绪前从已确认提案逐项摘录 `RULEINC.rule_acceptance`，例如再修改另一条规则时可写 `{"RULE-017@v2":["AC-031@v2","AC-032@v1"],"RULE-018@v1":["AC-033@v1"]}`。单条增量可以省略映射，此时全部 AC 均归该条。多条增量必须明确每个条目的非空 AC 列表，允许共享，不能在门禁中临时调换。映射变化时重建增量版本，不能改写历史。正式合入前和合入完成复核都要按[合入准备](prepare-bundle.md)核对 GATE.rule_coverage。按条目及验收逐项与真实测试证据关联，业务责任方仍须核实映射语义。存量补录不需要此表。整数 2 与字符串 v2 均引用同一条目版本，禁止重复或冲突操作。
+3. 开发变更在增量 sources 中列全适用的版本化 AC。候选就绪前从已确认提案逐项摘录 `RULEINC.rule_acceptance`，以版本化规则引用为键，以该规则的版本化 AC 引用列表为值。单条增量可以省略映射，此时全部 AC 均归该条。多条增量必须明确每个条目的非空 AC 列表，允许共享，不能在门禁中临时调换。映射变化时重建增量版本，不能改写历史。正式合入前和合入完成复核都要按[合入准备](prepare-bundle.md)核对 GATE.rule_coverage。按条目及验收逐项与真实测试证据关联，业务责任方仍须核实映射语义。存量补录不需要此表。整数 2 与字符串 v2 均引用同一条目版本，禁止重复或冲突操作。
 
    写入前运行 `python dev-spec/scripts/validate_rule_increment.py RULEINC.json GATE.json --evidence EVD-001.json ...`，传入门禁引用的全部 `EVD` JSON。预览时可用 `--preview` 查看增量与门禁的绑定，预览结果仅供审阅。`GATE` 必须为版本化且 `status: Pass`，并且和同一候选、同一规则增量版本、同一条目范围绑定：`rule_increment_ref` 精确等于 `RULEINC-id@version`，`candidate/base/rule_entry_scope` 与增量完全相同。`validation_targets` 与 `target_results[].target_ref` 必须无遗漏、无多余、无重复且按顺序完全一致；每个目标应当有有效的 `Pass`，并引用当前版本化 `EVD`。未授权的 `Fail`、`Blocked`、`Expired`、`NotAssessed`、缺失或过期证据、部分范围及旧基准均阻塞合入；候选、增量或验证范围变化后的旧结论均阻塞合入；基准变化同样阻塞。项目质量政策可以明确授权范围受限的例外。风险接受必须在本次合入校验时仍有效，并且只覆盖其声明的具体目标或未满足条件。`Suggested` 是默认技术通过级别，项目政策可要求 `Confirmed`。
 4. 通过联合校验后，保留未授权范围和用户已有修改，按同一变更集更新流程、规则、索引与归档。写入后按[合入检查](merge-workflow.md)从索引回读，核对 ID 唯一、规则与验收引用可定位、最终差异与已批准预览一致。项目有结构校验器时也运行项目校验。失败或仅部分写入时明确实际状态，从实际差异恢复或重试。状态必须与实际持久化结果一致，不得在归档或影响通知完成前宣称 `Merged` 完成。合入完成复核必须显式传入 `--gate`；归档 `gate_ref` 必须精确解析到该门禁版本，归档 `evidence_refs` 必须与该门禁的证据集合一致且无重复。必须传入门禁引用的全部 `EVD` JSON，按精确 `id@version` 复核其权威结构、`Valid` 状态、候选/环境和新鲜度：
@@ -122,36 +90,19 @@
 5. 归档记录关联 `CHG` 或项目来源、`RULEINC`、受影响条目、变更原因和差异摘要、确认依据、基准版本、结果定位、适用候选和验证证据。补录没有产品实现时记录证据与不适用原因。已归档的 OpenSpec 增量可直接引用。待提交记录用结果路径和条目定位，不预填将包含归档记录的提交哈希；提交完成后以实际 Git 版本查询，避免自引用。历史正文由 Git 或外部规格源保存。归档文件使用项目内唯一 `archive-id` 命名并记录该身份及其版本；有权威 `CHG` 时优先使用其身份，只有 `CHG-PENDING-*` 时分配并持久化项目范围身份，记录基准、候选和增量身份，`CHG` 仅作为记录字段或别名。平行会话产生相同临时编号时，不得覆盖既有记录，也不得把相同编号当成相同归档身份。
 6. 写入前准备并预检 `Prepared HOF` 或等价项目影响通知，正文回读通过后复核同一份通知并交接。`sources` 引用合并后的 `RULEINC@vN`；`inputs` 列出受影响规则及版本；`invalidated` 按影响评估结果列出需要复审的 `DEC/DET/IMP/TC/EVD/GATE` 候选；`preserved_behavior` 列出明确不受影响的行为；`expected_outputs` 写出重评或重验产物。通知还必须分别列出已知消费者和未知消费者覆盖边界；没有已知消费者时必须用明确的空边界声明说明检索范围，不能省略该字段。影响传播交由 `dev-orch` 沿失效矩阵处理。技术设计受影响时，由 `dev-dsn` 复审相关设计并判断是否需要调整架构决策。通知未创建或未登记时，合入结果只能标为“文档已写入、传播待完成”，不得宣称下游已失效或已恢复。
 
-发布映射使用 `release-rule-mapping` 记录，固定放在 `.rules/releases/<release-id>.json`。最小内容如下：
+发布映射使用 `release-rule-mapping` 记录，固定放在 `.rules/releases/<release-id>.json`。映射字段按以下来源填写。
 
-```json
-{
-  "protocol_version": "DEV-SUITE-8.1",
-  "id": "RELMAP-001",
-  "type": "release-rule-mapping",
-  "version": 1,
-  "status": "Confirmed",
-  "release": "release-v1",
-  "channel": "stable",
-  "scope": ["all-customers"],
-  "rule_commit": "<40-or-64-character-lowercase-git-sha>",
-  "rule_scope": ["RULE-017@v1"],
-  "release_evidence": ["REL-EVD-001@v1"],
-  "updated_at": "2026-01-01T00:00:00+08:00"
-}
-```
+- `protocol_version` 为 `DEV-SUITE-8.1`，`type` 为 `release-rule-mapping`。`id`、正整数 `version` 和带时区的 `updated_at` 标识映射本身。
+- 从发布记录取得 `release`、`channel` 和非空、无重复的生效对象列表 `scope`。按依据填写 `status` 和版本化引用列表 `release_evidence`。
+- 从对应规则库版本取得 `rule_commit` 或 `external_snapshot`，将适用能力展开为规则条目，在 `rule_scope` 中列出非空且无重复的 `RULE-id@version` 引用。
 
-`rule_commit` 必须是规则仓库中真实存在的完整不可变小写提交，不接受 `HEAD`、分支、标签或省略引用。外部权威规则源可替代 `rule_commit` 使用 `external_snapshot: {system, locator, digest}`；二者互斥，`digest` 为 `sha256:` 加 64 位小写十六进制。校验器只检查外部快照声明结构与映射冲突，不读取或认证快照；线上查询必须独立取得快照并验证其内容摘要、范围和发布依据，无法验证时标为未确认。`Confirmed` 映射的 `release_evidence` 必须引用项目发布依据；没有发布依据的后补关联使用 `status: Unconfirmed` 并允许空 `release_evidence`，查询时不得冒充已确认线上口径。Git 提交须直接指向 commit 对象，不能传入可解引用的标签对象。scope 每项表示独立生效对象的精确标识。同一 release/channel 下任一对象重叠时，规则提交或外部快照、规则范围、发布依据和状态必须一致。别名、层级和通配范围先按项目政策展开为互斥标识，无法确定时报告歧义。相同对象允许完全一致的幂等重复映射；规则提交或外部快照、规则范围、证据或状态不一致时必须停止并交回发布责任方，不能静默覆盖。核对多个映射时从套件根目录运行以下命令。用实际项目路径替换占位符，工具自动枚举正式映射。
+`rule_commit` 必须是规则仓库中真实存在的完整不可变小写提交，不接受 `HEAD`、分支、标签或省略引用。外部权威规则源可替代 `rule_commit` 使用 `external_snapshot: {system, locator, digest}`；二者互斥，`digest` 为 `sha256:` 加 64 位小写十六进制。校验器只检查外部快照声明结构与映射冲突，不读取或认证快照；线上查询必须独立取得快照并验证其内容摘要、范围和发布依据，无法验证时标为未确认。`Confirmed` 映射的 `release_evidence` 必须提供非空、无重复的 `<来源>-EVD-<标识>@<版本>` 项目发布依据列表；没有发布依据的后补关联使用 `status: Unconfirmed` 并将 `release_evidence` 设为空列表，查询时不得冒充已确认线上口径。Git 提交须直接指向 commit 对象，不能传入可解引用的标签对象。scope 每项表示独立生效对象的精确标识。同一 release/channel 下任一对象重叠时，规则提交或外部快照、规则范围、发布依据和状态必须一致。别名、层级和通配范围先按项目政策展开为互斥标识，无法确定时报告歧义。相同对象允许完全一致的幂等重复映射；规则提交或外部快照、规则范围、证据或状态不一致时必须停止并交回发布责任方，不能静默覆盖。核对多个映射时从套件根目录运行以下命令。用实际项目路径替换占位符，工具自动枚举正式映射。
 
 ```text
 python dev-spec/scripts/validate_release_mappings.py --repository <目标项目根目录>
 ```
 
 已有 OpenSpec 项目沿用项目现有的同步和归档流程。将 OpenSpec 规格和变更记录作为来源引用；正式需求和验证引用绑定规则位置与版本。外部项目工具缺失时仍可查询与预览，待其工作流完成后再确认合入状态。
-
-## 示例
-
-`.rules/capabilities/order/rules.md` 中的 `RULE-017` 关联[普通订单超时关闭示例](#普通订单超时关闭示例)中的关闭与保留分支（`AC-031`、`AC-032`）。变更先形成 `RULEINC-001@v1`；`GATE-021@v1` 绑定同一 `candidate`、`base` 和 `entry_scope` 并引用了 `EVD-044@v1`。联合校验通过并从索引回读两条分支后，`.rules/changes/ARCH-2026-042.md` 记录从 30 分钟调整至 15 分钟，链接 `RULEINC-001@v1`、业务确认、基准 Git 提交和结果文件位置；随后 `Prepared HOF` 通知相关设计与测试复审。`.rules/releases/release-v1.json` 指向旧规则提交，记录渠道、启用范围和发布依据，因此即使旧标签没有规则文件，`release-v1` 仍可按映射查询为 30 分钟；未发布的开发候选按候选规则版本查询为 15 分钟。临时 `CHG-PENDING-001` 不直接充当文件名，而是记录为 `ARCH-2026-042` 的别名；平行会话产生相同临时编号时不会覆盖既有记录。预售规则已确认时引用对应条目 `RULE-023`；尚未确认时在索引标记缺口并保留候选来源。
 
 ## 逐条确认需求来源
 

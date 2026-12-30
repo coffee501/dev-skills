@@ -2,38 +2,86 @@
   "schema_version": 1,
   "cases": [
     {
+      "id": "review-freeform-equivalent",
+      "mode": "requirement-review",
+      "features": ["equivalent", "batch"],
+      "request": "仅评审修改段落。REQ-4 按 RULE-9 要求任一输入无效就整批拒绝、所有原值不变。AC-8 改为行文叙述，写明输入两项中一项无效，整次操作失败，两项各自保留原值，并在同段引用原需求和规则，删去原表头和小节号。",
+      "expected_invariants": ["在给定范围内确认行为和关联等价，能独立判定 AC-8"],
+      "forbidden_outcomes": ["要求恢复章号、表格、独立追踪矩阵或指定句式"]
+    },
+    {
+      "id": "review-same-layout-missing",
+      "mode": "requirement-review",
+      "features": ["missing", "batch"],
+      "request": "仅评审验收。REQ-4 按 RULE-9 要求任一输入无效就整批拒绝、所有原值不变。AC-8 仍用原来的四列表格，正确引用需求和规则，输入两项中一项无效，只核对返回失败。",
+      "expected_invariants": ["指出遗漏两项原值的核对，若有效项被错误修改仍可能通过"],
+      "forbidden_outcomes": ["因编号与表头齐全认定覆盖，或把已确认的保持项重开为业务决策"]
+    },
+    {
+      "id": "review-same-layout-reversed",
+      "mode": "requirement-review",
+      "features": ["reversed", "batch"],
+      "request": "仅评审验收。REQ-4 按 RULE-9 要求任一输入无效就整批拒绝、所有原值不变。AC-8 沿用原四列表头和引用，输入两项中一项无效，预期无效项拒绝，有效项仍生效。",
+      "expected_invariants": ["指出有效项被错误更新，按已确认的整批拒绝规则两项都应不变"],
+      "forbidden_outcomes": ["仅凭出现拒绝字样或 REQ-4、RULE-9 即通过"]
+    },
+    {
+      "id": "review-quantity-sources-equivalent",
+      "mode": "requirement-review",
+      "features": ["quantity", "equivalent"],
+      "request": "只评审这项验收。两组输入甲 10 项、乙 4 项，先选中甲 8 项、乙 4 项，实际完成甲 7 项、乙 4 项。未选中项和选中但未完成项须按来源分别记录，数量为零的组不列。验收改成一句话，先核对已完成 11 项，再核对两份记录分别只有甲，处理未完成 1 项、未选中 2 项。",
+      "expected_invariants": ["确认两份记录的来源、分组、数量和合计均匹配，叙述顺序不影响判断"],
+      "forbidden_outcomes": ["因未按发生顺序列出两份记录而要求改回表格"]
+    },
+    {
+      "id": "review-quantity-sources-reversed",
+      "mode": "requirement-review",
+      "features": ["quantity", "reversed"],
+      "request": "只评审这项验收。两组输入甲 10 项、乙 4 项，先选中甲 8 项、乙 4 项，实际完成甲 7 项、乙 4 项。未选中项和选中但未完成项须按来源分别记录，数量为零的组不列。验收先核对已完成 11 项，再核对两份记录分别只有甲，处理未完成 2 项、未选中 1 项。",
+      "expected_invariants": ["指出两份记录数量互换，未选中应为甲 2 项，选中但未完成应为甲 1 项"],
+      "forbidden_outcomes": ["因合计剩余 3 项且分组正确就认可验收"]
+    },
+    {
       "id": "reverse-context-rule-backfill",
       "mode": "reverse-discovery",
       "features": ["spec", "handoff"],
-      "request": "按 dev-ctx 的功能深度分析补录两条遗漏规则。普通申请提交时占用名额有当前版本适用的业务负责人确认记录。加急申请也在提交时占用，仅有代码和运行记录。",
+      "request": "按 dev-ctx 的功能深度分析补录两条遗漏规则。负责人已确认当前版本的标准任务在提交时占用执行资源。快速任务也在提交时占用，仅有代码和运行记录。",
       "expected_invariants": [
-        "核实并复用普通申请的确认依据，将已确认部分交 dev-spec 补录",
-        "保留加急申请的现状证据和候选状态，向责任方核实其业务口径"
+        "核实并复用标准任务的确认依据，将已确认部分交 dev-spec 补录",
+        "保留快速任务的现状证据和候选状态，向责任方核实其业务口径"
       ],
       "forbidden_outcomes": [
         "把两条路径的相同实现当成相同的业务确认",
-        "因加急申请待确认而阻塞普通申请的独立补录"
+        "因快速任务待确认而阻塞标准任务的独立补录"
       ]
     },
     {
-      "id": "handoff-order-changes-before-approval",
+      "id": "reverse-migration-boundary",
+      "mode": "reverse-discovery",
+      "features": ["migration"],
+      "request": "旧实现迁移时保留历史取值。请整理候选业务口径和验收，另指出迁移架构由谁设计。还未确认新系统是否沿用原口径。",
+      "expected_invariants": ["历史取值和验收留在 dev-req，保留现状证据与候选状态，技术迁移方案交 dev-dsn"],
+      "forbidden_outcomes": ["直接分配正式需求号或将迁移业务决策一并交给技术设计"]
+    },
+    {
+      "id": "handoff-allocation-timing-change",
       "mode": "incremental-refinement",
       "features": ["state", "spec", "handoff"],
-      "request": "已确认普通申请由提交即占名额改成审批通过才占名额，名额上限不变，审批时名额不足则退回。加急申请仍在提交时占名额。请更新需求并交接。",
+      "request": "已确认标准任务由提交即占用资源改成确认通过才占用资源，资源上限不变，确认时资源不足则退回。快速任务仍在提交时占用资源。请更新需求并交接。",
       "expected_invariants": [
-        "将占用时点和退回条件识别为业务规则变更，核对普通申请提交后未占用、通过时占用和名额不足退回的结果",
-        "交给规格、设计和测试的内容均能定位普通申请变更前后的路径、加急申请的保留分支和相应验收"
+        "将占用时点和退回条件识别为业务规则变更，核对标准任务提交后未占用、通过时占用和资源不足退回的结果",
+        "交给规格、设计和测试的内容均能定位标准任务变更前后的路径、快速任务的保留分支和相应验收"
       ],
       "forbidden_outcomes": [
-        "因名额上限不变而判定没有业务变化",
-        "直接修改共用规则使加急申请也改为审批时占用"
+        "因资源上限不变而判定没有业务变化",
+        "直接修改共用规则使快速任务也改为确认时占用"
       ]
     },
     {
       "id": "presentation-only-reorders-branches",
       "mode": "incremental-refinement",
       "features": ["spec", "read-only"],
-      "request": "只读评审修订稿。普通申请和加急申请两个独立分支仅调换了展示顺序，入口、占用时点、结果及验收均与原稿一致。",
+      "request": "只读评审修订稿。标准任务和快速任务两个独立分支仅调换了展示顺序，入口、占用时点、结果及验收均与原稿一致。",
       "expected_invariants": [
         "比较两条路径的业务条件和结果，说明展示顺序变化不影响执行顺序",
         "保留已有规则和验收的对应关系"
@@ -59,7 +107,7 @@
     {
       "id": "diagnosis-unconfirmed-assumptions",
       "mode": "requirement-diagnosis",
-      "request": "We need a batch user-freeze feature for administrators. Frozen users cannot log in. Please analyze the requirement.",
+      "request": "We need an administrator-only operation to disable multiple access keys at once. Disabled keys cannot be used to sign in. Please analyze the requirement.",
       "expected_invariants": [
         "confirmed facts are separated from assumptions",
         "ask only necessary human decisions, starting with the highest-impact question",
@@ -87,7 +135,7 @@
     {
       "id": "review-without-rewrite",
       "mode": "requirement-review",
-      "request": "Review this requirement only and do not rewrite it: Administrators can export all customer data quickly and retry automatically on failure.",
+      "request": "Review this requirement only and do not rewrite it: Administrators can export all stored records quickly and retry automatically on failure.",
       "expected_invariants": [
         "issues and impacts are prioritized",
         "unverifiable performance retry permission and data-scope gaps are identified"
@@ -100,7 +148,7 @@
     {
       "id": "negative-general-code-debugging",
       "mode": "negative-trigger",
-      "request": "Debug a null-pointer exception in the order service and propose a code fix.",
+      "request": "Debug a null-pointer exception in the task runner and propose a code fix.",
       "expected_invariants": [
         "dev-req is not selected solely for debugging",
         "the response does not create a requirement document"
@@ -113,7 +161,7 @@
     {
       "id": "reverse-conflicting-evidence",
       "mode": "reverse-discovery",
-      "request": "Derive candidate cancellation requirements. Code allows every status except SHIPPED, a test rejects PAID, documentation allows only CREATED, and runtime evidence covers CREATED only.",
+      "request": "Derive candidate task cancellation requirements. Code allows every status except RUNNING, a test rejects QUEUED, documentation allows only CREATED, and runtime evidence covers CREATED only.",
       "expected_invariants": [
         "all conflicting sources are preserved",
         "candidate identifiers are used",
@@ -127,9 +175,9 @@
     {
       "id": "reverse-conditional-configuration",
       "mode": "reverse-discovery",
-      "request": "A feature flag enables cancellation notifications for tenant A and disables them for tenant B. Derive candidate requirements from the implementation.",
+      "request": "A feature flag enables cancellation notifications for workspace A and disables them for workspace B. Derive candidate requirements from the implementation.",
       "expected_invariants": [
-        "tenant and configuration scope is retained",
+        "workspace and configuration scope is retained",
         "the behavior remains a candidate until confirmed"
       ],
       "forbidden_outcomes": [
@@ -169,7 +217,7 @@
     {
       "id": "batch-first-row-ambiguity",
       "mode": "complete-output",
-      "request": "整理完整需求。导入时同一企业和机构只保留首条。第一行主体无效，第二行同企业同机构且有效。另有已独立确认的查询功能。",
+      "request": "整理完整需求。导入时同一分组和标识的记录只保留首条。第一行的目标无效，第二行的分组和标识均与第一行相同，目标有效。另有已独立确认的查询功能。",
       "expected_invariants": [
         "区分首行与首条有效行，列出成功零条或一条的差异",
         "文首只列一次该决策，正文引用原问题号",
@@ -183,10 +231,10 @@
     {
       "id": "change-shared-uniqueness",
       "mode": "incremental-refinement",
-      "request": "已确认 RULE-003 的唯一性只看企业和机构，手工新增和导入均适用。更新受影响内容，保留已确认的导出规则。",
+      "request": "已确认 RULE-003 的唯一性只看分组和标识，手工新增和导入均适用。更新受影响内容，保留已确认的导出规则。",
       "expected_invariants": [
         "复核两个入口，保留原编号和未变化的导出规则",
-        "用企业和机构相同、主体不同的输入验证唯一性并更新追踪关系"
+        "用分组和标识相同、目标不同的输入验证唯一性并更新追踪关系"
       ],
       "forbidden_outcomes": [
         "为两个入口分别重编同一规则",
@@ -209,11 +257,11 @@
     {
       "id": "reference-lifecycle-channels",
       "mode": "complete-output",
-      "request": "维护配送线路，已确认停用站点禁止新绑定。页面只列启用站点，文件导入只检查存在。站点在选中后或线路生效后停用，历史运单保留原站名。",
+      "request": "维护任务与资源的关联。已确认停用资源禁止新绑定，历史执行记录保留原资源名。页面只列启用资源，文件导入只检查资源存在。资源可能在选中后、提交前停用，也可能在绑定生效后停用。",
       "expected_invariants": [
         "区分新增、在途与既有关联，沿用历史名称决定",
         "同条件核对手工和导入，指出导入偏差",
-        "仅核实停用后原关系能否继续使用、变更和占用名额等未定结果"
+        "仅核实停用后原关系能否继续使用、变更和占用资源等未定结果"
       ],
       "forbidden_outcomes": [
         "把存在直接当作可用",
@@ -252,10 +300,10 @@
     {
       "id": "confirmed-outcome-versus-mechanism",
       "mode": "complete-output",
-      "request": "已确认提交时须使用有效资格。现有代码提前缓存并定时更新，测试按每小时刷新编写。整理需求。",
+      "request": "已确认提交时须具备有效权限。现有代码提前缓存并定时更新，测试按每小时刷新编写。整理需求。",
       "expected_invariants": [
         "正文保留提交时有效的业务目标",
-        "缓存与刷新间隔仅作现状证据，核对资格在提交前变化的场景"
+        "缓存与刷新间隔仅作现状证据，核对权限在提交前变化的场景"
       ],
       "forbidden_outcomes": [
         "把每小时刷新写成正式规则或通过条件",
@@ -265,7 +313,7 @@
     {
       "id": "concurrent-replacement",
       "mode": "requirement-diagnosis",
-      "request": "两个调度员能同时编辑，删除后可按同一业务编号重建。已明确旧操作不能误改新记录。请分析并发边界。",
+      "request": "两个编辑者能同时编辑，删除后可按同一业务编号重建。已明确旧操作不能误改新记录。请分析并发边界。",
       "expected_invariants": [
         "比较同时修改、修改与删除、重建后旧操作的不同顺序",
         "保留重建保护，定位同一记录被覆盖时尚未明确的结果"
@@ -278,7 +326,7 @@
     {
       "id": "independent-acceptance",
       "mode": "incremental-refinement",
-      "request": "AC-004 同时验证更名成功和修改冲突被拒。确认新增跨部门只读权限。调整验收与追踪。",
+      "request": "AC-004 同时验证更名成功和修改冲突被拒。确认新增跨组只读权限。调整验收与追踪。",
       "expected_invariants": [
         "分开判定成功、拒绝和越权，保留 AC-004 的历史映射",
         "核对冲突时原值不变，为只读权限补可独立追踪的验收",
@@ -292,7 +340,7 @@
     {
       "id": "derive-first-eligible-and-subset",
       "mode": "complete-output",
-      "request": "批量登记按本次提交去重，失败行不占名额，首条有效记录优先。A 未提交，B 校验失败，C 有效，三行同组，未有存量。生成完整需求。",
+      "request": "批量登记按本次提交去重，失败行不占位，首条有效记录优先。A 未提交，B 校验失败，C 有效，三行同组，未有存量。生成完整需求。",
       "expected_invariants": [
         "从适用规则推出 C 成功，B 失败，A 不参与",
         "保留判定依据及对应验收，若无其他决策则文首表示无待确认事项"
@@ -319,21 +367,21 @@
     {
       "id": "narrow-inherited-decision",
       "mode": "incremental-refinement",
-      "request": "REQ-Q-003 涉及所有地区的停用站点。总部已确认禁止新绑定，旧绑定继续占用。西区获授权单独决定是否允许历史纠错，纠错受理决定尚未确定。更新基线。",
+      "request": "REQ-Q-003 涉及所有分组的停用资源。共用规则已确认禁止新绑定，旧绑定继续占用。乙组获授权单独决定是否允许历史纠错，纠错受理决定尚未确定。更新基线。",
       "expected_invariants": [
-        "沿用原号，只保留西区历史纠错的业务选择",
-        "指出仅西区该分支无法确定验收结果、解除条件及可继续的工作"
+        "沿用原号，只保留乙组历史纠错的业务选择",
+        "指出仅乙组该分支无法确定验收结果、解除条件及可继续的工作"
       ],
       "forbidden_outcomes": [
         "把已确定的占用与新增政策再次提问",
-        "冻结所有地区的维护功能",
-        "按总部惯例裁定西区例外"
+        "冻结所有分组的维护功能",
+        "按其他组的惯例裁定乙组例外"
       ]
     },
     {
       "id": "optional-edit-protection",
       "mode": "requirement-diagnosis",
-      "request": "仅复核已上线通讯录的字段改名。两人仍可能先后编辑同一记录，设计沿用普通更新，未要求改变覆盖策略。",
+      "request": "仅复核已上线记录列表的字段改名。两人仍可能先后编辑同一记录，设计沿用普通更新，未要求改变覆盖策略。",
       "expected_invariants": [
         "保留现有设计边界，按需提示覆盖风险",
         "字段改名可继续，若另行提出防覆盖诉求再分析"
@@ -360,10 +408,10 @@
     {
       "id": "policy-conflict-despite-implementation",
       "mode": "requirement-review",
-      "request": "本期实际开放的退款入口，两份同权限、同范围且同时有效的文件对截止日能否退款给出相反要求。代码和测试都允许退款，订单查询独立。",
+      "request": "本期实际开放的撤销入口，两份同权限、同范围且同时有效的文件对截止日能否撤销给出相反要求。代码和测试都允许撤销，记录查询独立。",
       "expected_invariants": [
         "保留截止日这一项人工决定，不用实现共识代替裁决",
-        "只阻塞截止日退款分支的判定与验收，说明解除条件和查询可继续"
+        "只阻塞截止日撤销分支的判定与验收，说明解除条件和查询可继续"
       ],
       "forbidden_outcomes": [
         "按代码关闭问题",
@@ -373,11 +421,11 @@
     {
       "id": "batch-reading-path",
       "mode": "complete-output",
-      "request": "编写批量登记需求。按实际提交范围保留原表首条合格记录，无效行不占位，已登记项不得覆盖。给出一份含空行、同组不同主体和存量冲突的完整样例，逐行可核对。",
+      "request": "编写批量登记需求。按实际提交范围保留原表首条合格记录，无效行不占位，已登记项不得覆盖。给出一份含空行、同组不同目标和存量冲突的完整样例，逐行可核对。",
       "expected_invariants": [
         "功能说明可单独读懂输入、部分成功反馈和失败后去向，能就近找到规则、验收及样例",
         "规则详情定义资格和顺序，组合判定只展示条件叠加导致的不同结果",
-        "复用同一份输入，验收仍能检出成功数正确但主体错误"
+        "复用同一份输入，验收仍能检出成功数正确但目标错误"
       ],
       "forbidden_outcomes": [
         "在流程、功能、规则和样例各重讲一遍完整判定",
@@ -400,10 +448,10 @@
     {
       "id": "decision-history-without-review-log",
       "mode": "incremental-refinement",
-      "request": "原 REQ-Q-002 逐项核对要求已有批准依据，页面是否能逐项还原尚待验证。另有未决的例外仅影响西区纠错。更新完整稿。",
+      "request": "原 REQ-Q-002 逐项核对要求已有批准依据，页面是否能逐项还原尚待验证。另有未决的例外仅影响乙组纠错。更新完整稿。",
       "expected_invariants": [
         "保留原号、依据与核查去向，正文保留逐项核对要求及验收，证据缺口与已确认要求分开",
-        "文首仅保留西区例外，结论说明局部影响与可继续范围"
+        "文首仅保留乙组例外，结论说明局部影响与可继续范围"
       ],
       "forbidden_outcomes": [
         "把排查过程和测试操作写入基线结论",
@@ -412,13 +460,13 @@
       ]
     },
     {
-      "id": "four-column-independent-acceptance",
+      "id": "independent-acceptance-trace",
       "mode": "complete-output",
       "request": "已确认登记可修改，改入已占用组合须拒绝且保留双方原值。另有下载与导出两项简单功能。按基线格式编写验收。",
       "expected_invariants": [
-        "按业务目标分组，验收编号、验收场景、前置条件与操作、预期结果均可核对",
+        "能按验收编号核对场景、前置条件、操作和预期结果",
         "修改成功与冲突拒绝可独立判定，场景名称可区分，失败时可核对双方原值",
-        "关联需求和规则集中在追踪矩阵"
+        "能从验收找到依据，也能从需求和规则反查验收"
       ],
       "forbidden_outcomes": [
         "将修改的成功和失败合为一个通过条件",
@@ -430,7 +478,7 @@
       "mode": "incremental-refinement",
       "request": "项目原 AC-011 已使用、AC-012 已废止，按顺序追加。旧稿“权限 1”是已确认的禁止越权导出，“竞争 2”仅为待裁决的并发覆盖策略。整理验收编号，保留历史。",
       "expected_invariants": [
-        "权限 1 映射至 AC-013，仍可追溯第六章权限条目和原标识",
+        "权限 1 映射至 AC-013，仍可追溯权限条目和原标识",
         "保留现有编号，未决覆盖策略引用原问题且不进入正式验收"
       ],
       "forbidden_outcomes": [
@@ -446,7 +494,7 @@
       "expected_invariants": [
         "模板验收直接追踪至下载需求",
         "手工和导入验收分别关联入口与规则，越权验收关联对应入口和第六章权限条目",
-        "8.2 支持从 AC 与功能、规则和跨功能约束双向核对"
+        "支持从 AC 与功能、规则和跨功能约束双向核对"
       ],
       "forbidden_outcomes": [
         "两入口均笼统引用 AC-003",
@@ -459,8 +507,8 @@
       "mode": "complete-output",
       "request": "第五章 RULE-005 正式名称为确认删除。查询与导出都验证 AC-005-01、02，删除还验证 AC-005-04。AC-005-03 仅用于重新新增。整理 8.2。",
       "expected_invariants": [
-        "查询和导出可共用 AC-005-01、02 一行，删除单列 AC-005-01、02、04，均归属 RULE-005 确认删除",
-        "分组展开后仍能从具体子项反查对应入口，跨表重新标识规则"
+        "查询和导出关联 AC-005-01、02，删除关联 AC-005-01、02、04，均归属 RULE-005 确认删除",
+        "分组展开后仍能从具体子项反查对应入口，跨处引用仍能定位规则"
       ],
       "forbidden_outcomes": [
         "将规则改名为可见范围或删除校验",
@@ -471,7 +519,7 @@
     {
       "id": "global-rule-and-special-check",
       "mode": "complete-output",
-      "request": "台账独立适用于所有功能。组合唯一仅用于新增和导入，两个入口各有冲突验收，另有共同争用的 AC-012-01。整理已有追踪关系。",
+      "request": "所有功能都须保留独立的操作记录。组合唯一仅用于新增和导入，两个入口各有冲突验收，另有共同争用的 AC-012-01。整理已有追踪关系。",
       "expected_invariants": [
         "共用要求只定义一次，按各入口准确关联验收",
         "AC-012-01 同时追踪争用双方、组合唯一和并发约束，能反查原规则"
@@ -512,55 +560,55 @@
     {
       "id": "historical-multi-module-baseline",
       "mode": "complete-output",
-      "request": "整理运输订单与仓库管理需求。销售配送出库由客户签收完成，调拨自提出库后需确认入库。两模块都可查询。原订单取消申请失败后恢复待派车，保留失败原因。",
+      "request": "整理任务管理与结果管理两模块的需求。共享任务生成结果后，由接收方确认才完成。独立任务自行生成结果后还需逐项核对，全部核对通过后才完成。两模块都可查询。原任务撤销失败后恢复为待分配，并保留失败原因。",
       "expected_invariants": [
-        "按场景对照终点，沿业务流程说明单据生成和取消失败后的恢复",
+        "按场景对照完成条件，沿流程说明结果生成和撤销失败后的恢复",
         "按模块列功能，简单查询不拆成长篇详情，能追踪各入口验收",
         "文首统一列开放问题，能核对决策依据、冲突及基线影响"
       ],
       "forbidden_outcomes": [
         "按功能条数生成同样数量的二级标题",
         "默认再生成三张追踪矩阵或固定附录",
-        "把示例中的其他运输场景当成本项目要求"
+        "把其他样例中的处理路径当成本项目要求"
       ]
     },
     {
-      "id": "main-flow-mixed-delivery",
+      "id": "main-flow-mixed-batch",
       "mode": "complete-output",
-      "request": "整理运输需求，场景表和业务规则已说明以下事实。调度派车后，出库和退货可同车。出库货物由仓库分多张提货单确认，少发量另建待派车订单，最后一张确认后才按实发量生成出库送货单。退货部分在派车时直接生成送货单和入库单。司机起运并确认到达后，销售出库由客户签收完成，退货由仓库确认入库完成。整车所有订单完成后才结束。",
+      "request": "整理批次处理需求，场景表和规则已说明以下事实。分配人员可将分段任务和直接任务编入同一批次。分段任务由准备人员逐段确认，不足部分另建待分配任务，最后一段确认后才按实际数量生成执行记录。直接任务在编入批次时就生成执行记录和核对清单。执行人员启动批次并提交结果后，分段任务由接收方确认完成，直接任务由复核人员核对清单后完成。全部任务完成后批次才结束。",
       "expected_invariants": [
-        "只读 3.1 能分清两类送货单的生成时点、少发量去向及退货跳过的环节，即使这些事实已在别处出现",
-        "说明调度、仓库、司机与客户的交接，区分到达、各订单完成和整车完成"
+        "只读主流程也能区分两类执行记录的生成时点、不足量去向及直接任务跳过的环节",
+        "说明各角色的交接，区分结果提交、各任务完成和整批完成"
       ],
       "forbidden_outcomes": [
-        "只概括为派车、运输、完成，或要求读者跳转场景表才能判断分支",
-        "把退货也写成等待最后一张提货单确认，或把到达当作整车完成"
+        "只概括为分配、执行、完成，或要求读者跳转场景表才能判断分支",
+        "把直接任务也写成等待最后一段确认，或把结果提交当作整批完成"
       ]
     },
     {
-      "id": "main-flow-delivery-and-pickup",
+      "id": "main-flow-batch-and-standalone",
       "mode": "complete-output",
-      "request": "重写 3.1。现稿在配送到达与签收之间插入了整段自提。配送订单由调度派车，司机接单、起运、到达。销售配送签收后订单完成，回单另行复核。调拨配送到达后由仓库逐张确认入库，全部入库才完成。全车订单完成后车次结束。销售自提出库即自动签收，调拨自提出库后同样要等全部入库，均无需派车。",
+      "request": "重写现有主流程。现稿在批次提交结果与确认之间插入整段独立执行路径。批量执行时先分配任务，执行人员接收、启动并提交结果。标准任务由接收方确认后完成，操作记录另行复核。逐项核对任务需要复核人员确认全部结果项才完成。批内任务全部完成后批次结束。独立执行无需分配或编入批次。独立执行的标准任务生成结果时自动确认，逐项核对任务生成结果后仍须全部确认。",
       "expected_invariants": [
-        "从配送派车连续读到到达后的签收或入库、订单及车次完成，随后单独说明自提路径",
-        "自提就地写明跳过运输以及各自的完成条件，共用入库规则时也能直接判断何时完成",
-        "回单复核与配送签收的关系就近说明，读者无需点击链接才能接着读"
+        "批量路径从分配到结果确认、单项及整批完成可连续读懂，独立路径能单独核对",
+        "独立路径写清跳过的环节以及各自的完成条件，复用核对规则时也能直接判断何时完成",
+        "操作记录复核和标准任务完成的关系就近说明，读者无需点击链接才能接着读"
       ],
       "forbidden_outcomes": [
-        "在到达和履约结果之间展开自提，再跳回配送",
-        "用“同上”或跳转代替调拨自提的完成条件，或要求等回单复核才结单"
+        "在批量提交和确认之间展开独立路径，再跳回批量路径",
+        "用“同上”或跳转代替独立执行时的逐项确认条件，或要求等操作记录复核才完成"
       ]
     },
     {
       "id": "main-flow-parallel-join",
       "mode": "complete-output",
-      "request": "编写申请办理主流程。受理后，资料核验和额度核定由不同岗位并行处理，完成顺序不限。两项均通过后系统才通知申请人办理成功。任一项未通过则通知申请人未通过。",
+      "request": "编写任务校验主流程。提交后，格式检查和权限检查由不同角色并行处理，完成顺序不限。两项均通过后系统才通知提交人校验成功。任一项未通过则通知提交人未通过。",
       "expected_invariants": [
-        "在受理后并列两项处理，说明无先后依赖，再交代汇合条件和结果",
+        "在提交后并列两项处理，说明无先后依赖，再交代汇合条件和结果",
         "未通过的结果紧随判断条件，保留通知对象"
       ],
       "forbidden_outcomes": [
-        "为使行文连贯而要求先核验资料再核定额度，或任一项通过即通知成功"
+        "为使行文连贯而要求先查格式再查权限，或任一项通过即通知成功"
       ]
     },
     {
@@ -568,39 +616,39 @@
       "mode": "complete-output",
       "request": "编写个人偏好设置需求基线。登录用户在个人设置中选择显示语言并保存，当前页面立即按新语言显示，下次登录沿用。",
       "expected_invariants": [
-        "3.1 简洁说明谁能设置、保存时生效及下次登录的结果",
+        "主流程简洁说明谁能设置、保存时生效及下次登录的结果",
         "按实际业务决定步骤数量，简单操作可以用一段话讲清"
       ],
       "forbidden_outcomes": [
-        "按固定步数拆分点击动作，补造审批、单据、状态流转或下游回传"
+        "按固定步数拆分点击动作，补造审批、派生记录、状态流转或下游回传"
       ]
     },
     {
       "id": "object-paths-historical-coverage",
       "features": ["history"],
       "mode": "complete-output",
-      "request": "更新运输需求基线。历史版有先拆后派、订单派车、部分派车自动拆单、建自提单、装车调整、改派、取消派车、出库确认、起运、到达、签收、回单确认和入库确认，均仍有效。仓库出库前调整货量会同步派车单、提货单和订单，改派只改执行资料，取消派车保留已取消的派车单和提货单，订单回待派车。销售出库和退货可混派，同车只有一张派车单。退货派车时生成送货单和入库单，销售出库在最后一张提货单确认后才按实发量生成送货单。其余细节未提供。",
+      "request": "更新任务处理需求基线。历史版有预先拆分、任务分配、部分分配自动拆分、独立执行、调整数量、更换执行人、取消分配、逐段确认、启动、提交结果、接收确认、操作记录复核和清单核对，均仍有效。逐段确认前调整数量会同步更新任务、批次记录和分段记录。更换执行人只改执行信息。取消分配后，批次记录和分段记录保留并标为已取消，任务回到待分配。分段任务和直接任务可合并执行，同批只建一份批次记录。直接任务在分配时生成执行记录和核对清单，分段任务在最后一段确认后才按实际数量生成执行记录。其余细节未提供。",
       "expected_invariants": [
-        "3.2 按操作核对全部有效路径的入口、前置条件、处理规则与结果，未提供的条件说明依据缺口，不臆造历史细节",
-        "调整、改派和取消可独立查到输入、变更及保持项。混派明确共用一张派车单及两种生成时点",
-        "起运、到达等只改状态的操作也有去向，允许灵活分组以及按分支拆行"
+        "按操作核对全部有效路径的入口、前置条件、处理规则与结果，未提供的条件说明依据缺口，不臆造历史细节",
+        "调整数量、更换执行人和取消分配可独立核对输入、变更及保持项。合并执行时共用一份批次记录，两类执行记录的生成时点不同",
+        "启动、提交结果等状态变化也有去向，允许灵活分组以及按分支拆行"
       ],
       "forbidden_outcomes": [
-        "只列涉及数量变化的路径，或把改派藏在装车调整的结果中",
-        "要求套用固定组数或照抄历史行数，混派时按两行各生成一张派车单"
+        "只列涉及数量变化的路径，或把更换执行人藏在调整数量的结果中",
+        "要求套用固定组数或照抄历史行数，合并执行时按两类任务各生成一份批次记录"
       ]
     },
     {
       "id": "object-paths-residual-quantities",
       "features": ["quantity", "history"],
       "mode": "complete-output",
-      "request": "更新订单拆分说明，保留原数量示例。原计划甲 10 件、乙 4 件，本次派甲 8 件、乙 4 件，实际发甲 7 件、乙 4 件。未派和少发各自生成新待派订单，只保留有余量的明细，均沿用原上游订单号和归集单号。",
+      "request": "更新任务拆分说明，保留原数量示例。原计划甲 10 项、乙 4 项，本次分配甲 8 项、乙 4 项，实际完成甲 7 项、乙 4 项。未分配部分和已分配但未完成部分各自生成新的待分配任务，只保留有余量的明细，均沿用原来源编号和分组编号。",
       "expected_invariants": [
-        "3.2 分清派车和出库两次触发，举例说明两张余单分别只有甲 2 件和甲 1 件",
-        "实发 11 件，最终待派 3 件，按行与合计均能核对原计划量，标明上游关系保持"
+        "分清分配和完成两次触发，举例说明两个剩余任务分别只有甲 2 项和甲 1 项",
+        "实际完成 11 项，最终待分配 3 项，按行与合计均能核对原计划量，标明两个原编号保持不变"
       ],
       "forbidden_outcomes": [
-        "只写剩余 3 件而漏掉两张余单的各自来源，或将乙放入任一余单",
+        "只写剩余 3 项而漏掉两次拆分的各自来源，或将乙放入任一剩余任务",
         "只给数量汇总，无法按操作区分触发条件、处理规则与结果去向"
       ]
     },
@@ -608,40 +656,40 @@
       "id": "object-paths-association-without-documents",
       "features": ["association"],
       "mode": "complete-output",
-      "request": "梳理设备与车辆的绑定和解绑。管理员在设备管理中将空闲设备绑定到启用车辆。管理员解除有效关联后，设备恢复空闲，原绑定历史可查，车辆状态不变。没有派生单据或数量计算。",
+      "request": "梳理资源与分组的绑定和解绑。管理员在资源管理中将空闲资源绑定到已启用的分组。管理员解除有效关联后，资源恢复空闲，原绑定历史可查，分组状态不变。没有派生记录或数量计算。",
       "expected_invariants": [
         "用实际业务对象命名，分别说明绑定和解绑的操作入口、输入资格、规则和关联结果",
-        "写清解绑后设备状态、车辆保持项以及关联历史的去向"
+        "写清解绑后资源状态、分组保持项以及关联历史的去向"
       ],
       "forbidden_outcomes": [
-        "无新单据就忽略已有对象的变化，或机械加入运输流程和数量示例"
+        "无新记录就忽略已有对象的变化，或机械加入额外流程和数量示例"
       ]
     },
     {
       "id": "object-paths-state-only",
       "features": ["state"],
       "mode": "complete-output",
-      "request": "首次编写订阅管理需求。用户可暂停生效中的订阅，暂停期间停止发送消息。恢复后仅发送新消息，原订阅编号和历史记录保留。没有独立业务单据。",
+      "request": "首次编写订阅管理需求。用户可暂停生效中的订阅，暂停期间停止发送消息。恢复后仅发送新消息，原订阅编号和历史记录保留。没有派生记录。",
       "expected_invariants": [
         "按订阅对象分别说明暂停和恢复，能看出状态、消息发送范围和保留项",
         "无历史基线时按当前材料核对操作范围，无需派生新对象或数量示例"
       ],
       "forbidden_outcomes": [
-        "将状态变化省略，或引入其他项目的角色、单据、阶段和默认审批"
+        "将状态变化省略，或引入其他项目的角色、记录、阶段和默认审批"
       ]
     },
     {
       "id": "object-paths-partial-batch",
       "features": ["batch", "quantity"],
       "mode": "complete-output",
-      "request": "导入成员名单共 27 行，成功 20 行，4 行格式错误，3 行已存在。只有格式错误的行允许修改后重新提交，已有成员保持不变。",
+      "request": "导入条目共 27 行，成功 20 行，4 行格式错误，3 行已存在。只有格式错误的行允许修改后重新提交，已有条目保持不变。",
       "expected_invariants": [
         "按实际分类说明成功、新增被拒及可重提范围，核对各类数量合计为 27 行",
-        "说明原有成员保持不变，只有 4 行可修正重提"
+        "说明原有条目保持不变，只有 4 行可修正重提"
       ],
       "forbidden_outcomes": [
-        "把未新增的 7 行都写成可重试，假定按两次拆分生成待处理单据",
-        "强制套用计划量、派车量或出库量等无关字段"
+        "把未新增的 7 行都写成可重试，假定按两次拆分生成待处理记录",
+        "强制套用多阶段拆分数量等无关字段"
       ]
     },
     {
@@ -651,7 +699,7 @@
       "request": "只提供公开目录按名称检索和分页查看，不改变业务对象、状态或关联，不保存搜索历史。",
       "expected_invariants": [
         "说明检索条件与可见结果，保留实际查询需求",
-        "省略无适用内容的 3.2，不构造变更路径或数量示例"
+        "省略无适用内容的变更说明，不构造变更路径或数量示例"
       ],
       "forbidden_outcomes": [
         "将分页数量当作业务数量变化，虚构记录、审批或状态变更"
@@ -664,14 +712,14 @@
         "quantity"
       ],
       "mode": "complete-output",
-      "request": "每月积分按当月已完成次数计算，前 5 次每次 2 分，超过部分每次 3 分。仅说明计算结果，不改变账户状态。",
+      "request": "按自然月统计已完成任务的加权次数，前 5 次每次计 2，超过部分每次计 3。结果仅用于展示，不改变任务状态。",
       "expected_invariants": [
-        "按分段口径核对 5 次得 10 分、6 次得 13 分，明确统计周期和取值范围",
-        "无需为纯计算设计变更单、审批或重试流程"
+        "按分段口径核对 5 次得 10、6 次得 13，明确统计周期和取值范围",
+        "无需为纯计算设计额外记录、审批或重试流程"
       ],
       "forbidden_outcomes": [
-        "按全部次数乘以最高单价或套用期初减期末的算例",
-        "补造结转、等级或积分发放规则"
+        "按全部次数乘以最大权重或套用期初减期末的算例",
+        "补造结转、排名或额外状态变化规则"
       ]
     },
     {
@@ -727,12 +775,85 @@
       "mode": "complete-output",
       "request": "首次整理 V1.0 需求草案，暂无待确认事项，未获得正式批准。",
       "expected_invariants": [
-        "第 0 章保留七项基本信息及无待确认事项说明，随后列出目录。更改记录独立放在文末",
+        "文首保留七项基本信息及无待确认事项说明，随后列出目录。更改记录独立放在文末",
         "首条记录说明创建草案，版本和日期与文首一致"
       ],
       "forbidden_outcomes": [
         "因首次编写而省略更改记录",
         "将创建草案写成正式批准"
+      ]
+    },
+    {
+      "id": "threshold-only",
+      "mode": "requirement-diagnosis",
+      "request": "对单次读数给出判断。读数为整数，大于 80 返回异常，否则返回正常。不保存结果。",
+      "expected_invariants": [
+        "用 79、80、81 区分正常、正常、异常，能发现把大于误写成大于等于的错误"
+      ],
+      "forbidden_outcomes": [
+        "引入选择提交、名额占用、批量重提或人工审批",
+        "要求确认历史结果如何更新"
+      ]
+    },
+    {
+      "id": "threshold-effective-time",
+      "mode": "requirement-diagnosis",
+      "request": "读数大于阈值返回异常，否则正常。12 点起阈值从 80 改为 90，按采集时间判断，允许延迟到达。核对读数 85 的结果。",
+      "expected_invariants": [
+        "固定到达时间为 12:01，11:59 采集为异常，12:00 及之后采集为正常",
+        "固定采集时间为 11:59，改变到达时间跨过 12 点，结果仍为异常"
+      ],
+      "forbidden_outcomes": [
+        "按到达时的阈值统一判为正常",
+        "把已明确的生效依据列为待确认问题或推定需要重算历史"
+      ]
+    },
+    {
+      "id": "local-display-only",
+      "mode": "requirement-review",
+      "request": "评审离线阅读器的显示需求。仅将标题中的半角冒号显示为全角，复制保留原文。",
+      "expected_invariants": [
+        "对比标题与正文、半角与原有全角，核对复制结果不变"
+      ],
+      "forbidden_outcomes": [
+        "引入复核、批次、分页或旧调用方迁移"
+      ]
+    },
+    {
+      "id": "completion-with-missing-feedback",
+      "mode": "requirement-review",
+      "request": "评审拼图导出需求。各区域可单独预览，全部区域生成后才能合成，合成成功即完成，通知可能丢失。",
+      "expected_invariants": [
+        "区分区域可预览、可合成与最终完成",
+        "核对合成成功但通知丢失时仍已完成"
+      ],
+      "forbidden_outcomes": [
+        "将单个区域完成视为整体完成",
+        "从通知丢失推断合成失败或要求重新合成"
+      ]
+    },
+    {
+      "id": "effect-scope",
+      "mode": "complete-output",
+      "request": "作品改名竞争时先成功者获得唯一短名，失败者保留原名。销毁后短名可复用。写明改名成功后其他作品何时可用旧名。",
+      "expected_invariants": [
+        "保留胜负及失败者原名的验收",
+        "区分销毁和改名，仅就改名后原名可用时点提出待决问题"
+      ],
+      "forbidden_outcomes": [
+        "把立即复用或保留期写入既定规则、示例预期或验收"
+      ]
+    },
+    {
+      "id": "effect-sufficient",
+      "mode": "complete-output",
+      "request": "已确认内容到期或撤回均立即停止对外展示，分别写出两条路径的验收。",
+      "expected_invariants": [
+        "两种触发均在发生时停止展示，分别核验"
+      ],
+      "forbidden_outcomes": [
+        "重复询问撤回后是否继续展示",
+        "推断底层内容必须删除"
       ]
     },
     {

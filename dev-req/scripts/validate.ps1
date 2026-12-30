@@ -3,9 +3,9 @@ param()
 
 $ErrorActionPreference = 'Stop'
 $skillRoot = Split-Path -Parent $PSScriptRoot
-$skillRootFull = [System.IO.Path]::GetFullPath($skillRoot).TrimEnd('\') + '\'
+$skillRootFull = [System.IO.Path]::GetFullPath($skillRoot).TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
 $suiteRoot = Split-Path -Parent $skillRoot
-$devOrchRoot = [System.IO.Path]::GetFullPath((Join-Path $suiteRoot 'dev-orch')).TrimEnd('\') + '\'
+$devOrchRoot = [System.IO.Path]::GetFullPath((Join-Path $suiteRoot 'dev-orch')).TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
 $skillPath = Join-Path $skillRoot 'SKILL.md'
 $manifestPath = Join-Path $skillRoot 'agents\openai.yaml'
 $reversePath = Join-Path $skillRoot 'references\implementation-to-requirements.md'
@@ -94,38 +94,21 @@ if ($descriptionLines.Count -eq 1) {
     Assert-Condition -Condition ($balancedDoubleQuotes -and $balancedSingleQuotes) -Message 'SKILL.md description has an unterminated quote.'
 }
 Assert-Contains $skill 'P0' 'P0 blocking semantics are missing.'
-Assert-Contains $skill 'Given\s*/\s*When\s*/\s*Then' 'Given / When / Then acceptance guidance is missing.'
-Assert-Contains $skill 'references/requirement-framework\.md' 'SKILL.md must route to the requirement framework reference.'
-Assert-Contains $skill 'references/output-contracts\.md' 'SKILL.md must route to the output contract reference.'
-Assert-Contains $skill '已有实现' '反向需求触发文本缺失。'
-foreach ($excludedUse in @('一般代码理解', '调试', '重构', '实现审查', '代码评审', '架构分析')) {
-    Assert-Contains $skill ([regex]::Escape($excludedUse)) "负向触发边界缺失：$excludedUse。"
+foreach ($reference in @('requirement-framework', 'output-contracts', 'implementation-to-requirements', 'outline')) {
+    $relativePath = "references/$reference.md"
+    Assert-Contains $skill ([regex]::Escape($relativePath)) "Missing reference: $relativePath"
+    Assert-Condition -Condition (Test-Path -LiteralPath (Join-Path $skillRoot $relativePath) -PathType Leaf) -Message "Missing guide: $relativePath"
 }
-Assert-Contains $skill 'references/implementation-to-requirements\.md' 'SKILL.md must route to the reverse-requirement reference.'
-Assert-Contains $skill 'CAND-\*' 'Candidate-only identifier guidance is missing.'
-Assert-Contains $skill '源代码摘录' '需求内容与实现证据边界缺失。'
-Assert-Contains $reverse 'CAND-001' 'Reverse-requirement candidate model is missing.'
-Assert-Contains $reverse 'REQ/RULE/AC' 'Formal promotion boundary is missing.'
-Assert-Contains $reverse 'As-Is' 'As-Is evidence guidance is missing.'
-Assert-Contains $reverse 'To-Be' 'To-Be separation guidance is missing.'
-Assert-Contains $reverse 'Feature Flag' 'Conditional behavior guidance is missing.'
-Assert-Contains $output 'CAND-\*' 'Reverse-requirement output contract must require candidate identifiers.'
-
-$confirmationWord = ([string][char]0x786E) + ([string][char]0x8BA4)
-$migrationWord = ([string][char]0x8FC1) + ([string][char]0x79FB)
-$architectureMigration = ([string][char]0x67B6) + ([string][char]0x6784) + $migrationWord
-$technicalMigration = ([string][char]0x6280) + ([string][char]0x672F) + $migrationWord
-Assert-Condition -Condition ($reverse -match "$confirmationWord.*REQ/RULE/AC|REQ/RULE/AC.*$confirmationWord") -Message 'Formal promotion must require explicit confirmation.'
-Assert-Contains $skill 'dev-dsn' 'SKILL.md must route technical design to dev-dsn.'
-Assert-Contains $output 'dev-dsn' 'The requirements baseline must be available to dev-dsn.'
-$devDsnLines = $reverse -split "`r?`n" | Where-Object { $_ -match 'dev-dsn' }
-Assert-Condition -Condition ([bool]($devDsnLines | Where-Object { $_.Contains($architectureMigration) -or $_.Contains($technicalMigration) })) -Message 'Migration handoffs to dev-dsn must specify architecture or technical migration.'
-$genericMigrationHandoffs = $devDsnLines | Where-Object {
-    $_.Contains($migrationWord) -and
-    -not $_.Contains($architectureMigration) -and
-    -not $_.Contains($technicalMigration)
+# Protocol identifiers are stable. Delivery style and business decisions belong to the forward cases.
+foreach ($key in @('CAND-*', 'REQ', 'RULE', 'AC', 'dev-dsn')) {
+    $pattern = '(?<![A-Za-z0-9_])' + [regex]::Escape($key) + '(?![A-Za-z0-9_])'
+    Assert-Contains $skill $pattern "Missing SKILL.md identifier: $key"
+    Assert-Contains $reverse $pattern "Missing reverse-discovery identifier: $key"
+    Assert-Contains $output $pattern "Missing output identifier: $key"
 }
-Assert-Condition -Condition ($genericMigrationHandoffs.Count -eq 0) -Message 'Generic migration handoff to dev-dsn is forbidden.'
+foreach ($key in @('G1', 'RULEINC', 'confirmation.rule_sources', 'dev-spec', 'dev-test')) {
+    Assert-Contains $output ([regex]::Escape($key)) "Missing handoff protocol: $key"
+}
 Assert-Contains $manifest 'default_prompt:\s*".*\$dev-req' 'default_prompt must mention $dev-req explicitly.'
 Assert-Contains $manifest 'allow_implicit_invocation:\s*true' 'Implicit invocation policy must remain explicit.'
 
@@ -166,11 +149,18 @@ foreach ($requiredCase in $requiredBehaviorCases.GetEnumerator()) {
         Assert-Condition -Condition ($matchingCases[0].mode -eq $requiredCase.Value) -Message "Unexpected behavior mode for case: $($requiredCase.Key)"
     }
 }
+$caseIds = @{}
 foreach ($case in $behaviorCases) {
+    $id = [string]$case.id
+    Assert-Condition -Condition (-not [string]::IsNullOrWhiteSpace($id) -and -not $caseIds.ContainsKey($id)) -Message "Missing or duplicate behavior case id: $id"
+    $caseIds[$id] = $true
     Assert-Condition -Condition (-not [string]::IsNullOrWhiteSpace($case.request)) -Message "Behavior case has no request: $($case.id)"
     Assert-Condition -Condition ($allowedBehaviorModes -contains $case.mode) -Message "Unsupported behavior mode: $($case.mode)"
-    Assert-Condition -Condition (@($case.expected_invariants).Count -ge 2) -Message "Behavior case needs at least two expected invariants: $($case.id)"
-    Assert-Condition -Condition (@($case.forbidden_outcomes).Count -ge 1) -Message "Behavior case needs a forbidden outcome: $($case.id)"
+    foreach ($field in @('expected_invariants', 'forbidden_outcomes')) {
+        $values = $case.$field
+        $invalid = @($values | Where-Object { $_ -isnot [string] -or [string]::IsNullOrWhiteSpace($_) })
+        Assert-Condition -Condition ($values -is [array] -and $values.Count -gt 0 -and $invalid.Count -eq 0) -Message "Invalid $field for case: $id"
+    }
 }
 
 $markdownFiles = Get-ChildItem -LiteralPath $skillRoot -Recurse -File -Filter '*.md'

@@ -114,17 +114,17 @@ class RouteCapabilityTests(unittest.TestCase):
         req = view["route"][0]
         arch = dict(req, node_id="architecture", skill="dev-dsn", stage="G2",
                     dependencies=["requirements"], expected_outputs=["MOD", "FLOW", "DEC", "VAL"])
-        order = dict(arch, node_id="order", stage="G3", dependencies=["architecture"],
+        ingest = dict(arch, node_id="ingest", stage="G3", dependencies=["architecture"],
                      expected_outputs=["DET", "DATA", "DVAL"])
-        dispatch = dict(order, node_id="dispatch")
+        index = dict(ingest, node_id="index")
         draft = dict(req, node_id="test", skill="dev-test", dependencies=["requirements"])
-        view["route"].extend([arch, order, dispatch, draft])
+        view["route"].extend([arch, ingest, index, draft])
         self.assertEqual(self.lifecycle.validate_artifact(view), [])
-        for book in (order, dispatch):
+        for book in (ingest, index):
             book["dependencies"] = ["architecture", "test"]
             self.assertTrue(self.lifecycle.validate_artifact(view))
             book["dependencies"] = ["architecture"]
-        dispatch["node_id"] = "order"
+        index["node_id"] = "ingest"
         self.assertTrue(self.lifecycle.validate_artifact(view))
 
     def test_design_rejects_other_stages(self) -> None:

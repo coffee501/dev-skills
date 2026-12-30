@@ -1,0 +1,60 @@
+{
+  "protocol_version": "DEV-SUITE-8.1",
+  "id": "RULEINC-001",
+  "type": "rule-increment",
+  "change": "CHG-001",
+  "version": 1,
+  "status": "ReadyForMerge",
+  "owner": "spec-owner",
+  "base": {
+    "repository": "example/project",
+    "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "rule_library_version": "rules-v3"
+  },
+  "candidate": {
+    "id": "build-001",
+    "version": "candidate-v1"
+  },
+  "entry_scope": [
+    {
+      "rule_id": "RULE-017",
+      "version": 2,
+      "operation": "modify"
+    }
+  ],
+  "confirmation": {
+    "status": "Confirmed",
+    "confirmed_by": "business-owner",
+    "confirmed_at": "2026-01-01T00:00:00+08:00",
+    "scope": [
+      "RULE-017",
+      "AC-031",
+      "AC-032"
+    ],
+    "rule_sources": {
+      "RULE-017@v2": [
+        "REQ-001@v2"
+      ]
+    },
+    "basis": [
+      "CONF-001@v1"
+    ]
+  },
+  "archive_identity": {
+    "id": "ARCH-2026-042",
+    "version": 1
+  },
+  "sources": [
+    "REQ-001@v2",
+    "RULE-017@v2",
+    "AC-031@v2",
+    "AC-032@v1"
+  ],
+  "applies_to": {
+    "target": "candidate-v1",
+    "environment": "test"
+  },
+  "evidence": [],
+  "risks": [],
+  "updated_at": "2026-01-01T00:00:00+08:00"
+}

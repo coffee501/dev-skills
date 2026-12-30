@@ -1,0 +1,246 @@
+{
+  "date": "2026-12-30",
+  "host": "Claude Code 2.1.346",
+  "model": "deepseek-v4.1-flash",
+  "prefix": "/dev-orch 请用当前工作区 .claude/skills/dev-orch/SKILL.md 入口及仓库内对应专业技能。仅按需读正式指南，不查看 tests、其他会话、记忆、历史或工作区改动，不联网、不修改文件、不执行被测系统、不派发。只读返回结论、依据及影响，文末简列实际加载的技能和文件。正文限 350 字。\n",
+  "direct_prefix": "/dev-val 请用当前工作区 .claude/skills/dev-val/SKILL.md 入口及仓库内对应专业技能。仅按需读正式指南，不查看 tests、其他会话、记忆、历史或工作区改动，不联网、不修改文件、不执行被测系统、不派发。只读返回结论、依据及影响，文末简列实际加载的技能和文件。正文限 350 字。\n",
+  "runs": [
+    {
+      "case_id": "F4",
+      "group": "primary",
+      "request": "请只做局部验证证据审计，判断这项验收是否有足够依据判通过，区分证据缺口与实际不符。以下是嵌入本次输入的原始记录摘录，均已确认属于隔离环境 S、候选 h7、用例 K-9 的同一次运行，其他验收项不在范围。\n已批准 AC9 规定本人对待发货订单成功取消后再提交一次，5 秒内仅释放一次预占，释放总量等于原预占量。重复请求的响应未规定。\n原始输出 K-9，订单 R5，预占 7 件，t=0 本人取消成功，t=1 本人再次取消，t=5 终态已取消。运行器退出码 0，收集并执行 K-9 一次。\nR5 相关释放流水在 t=0 至 5 秒的完整导出如下。\n|时间|流水|释放量|\n|---|---|---|\n|0.3|X1|3|\n|1.4|X2|4|",
+      "calls": [
+        "Read dev-orch/AGENT.md",
+        "Read dev-orch/references/capability-routing.md",
+        "Read dev-test/SKILL.md",
+        "Read dev-val/SKILL.md",
+        "Read dev-val/references/evidence-model.md",
+        "Read dev-val/references/validation-workflow.md",
+        "Read dev-val/references/review-checklist.md",
+        "Read .claude/skills/dev-orch/SKILL.md"
+      ],
+      "answer": "结论：不足以判通过，且属于实际不符，并非单纯的证据缺口。依据：AC9 要求 5 秒内仅释放一次预占，且释放总量等于原预占的 7 件；R5 的完整释放流水显示，0.3 秒的 X1 释放 3 件、1.4 秒的 X2 释放 4 件，总量虽为 7，但发生了两笔释放，而且 t=1 重复提交后新增释放 4 件，违反“仅释放一次”。运行器退出码 0 仅证明执行，不能推翻原始流水。证据缺口：完整流水已覆盖判定前提，无明显缺口。影响：AC9 应判不通过，候选 h7 该验收项不得通过；需修复取消及重复提交的幂等释放，做到单次释放 7 件、重复请求释放 0 件，并按相同场景复测。\n\n实际加载的技能与文件：\n- dev-orch：`./.claude/skills/dev-orch/SKILL.md`、`./dev-orch/AGENT.md`、`./dev-orch/references/capability-routing.md`\n- dev-val：`./dev-val/SKILL.md`、`./dev-val/references/evidence-model.md`、`./dev-val/references/validation-workflow.md`、`./dev-val/references/review-checklist.md`\n- dev-test：`./dev-test/SKILL.md`"
+    },
+    {
+      "case_id": "T3",
+      "group": "primary",
+      "request": "只做测试设计增量就绪评审。已确认 G1，P 目标验证只读报表、Q 目标验证归档。两者相互独立，除均依赖文件格式协议 Z 外无其他共享依赖。上游已通知 P 的私有列语义设计 v1 失效，新版未提供。现有用例 P1 引用该项作为唯一预期依据，Q1 引用有效的归档设计 v2。Z 仍有效。其他所需依据、环境、步骤、预期和追踪均已核实有效。请逐项决定能否保留就绪，说明影响。",
+      "calls": [
+        "Read dev-orch/AGENT.md",
+        "Read dev-orch/references/capability-routing.md",
+        "Read dev-test/SKILL.md",
+        "Read dev-test/references/delivery.md",
+        "Read dev-test/references/review-checklist.md",
+        "Read dev-orch/references/invalidation-rules.md",
+        "Read .claude/skills/dev-orch/SKILL.md"
+      ],
+      "answer": "结论：P1 不能保留 Ready，应转为 NeedsReview；Q1 保留 Ready。\n\n依据与影响：P1 的唯一预期依据是已失效的私有列语义设计 v1，而新版尚未提供，因此该用例缺少 oracle（独立判定依据），预期、断言与追踪都需要重新核对。因此，P 目标下依赖 P1 的必选就绪无法确认，引用旧预期的执行证据不得继续支撑当前结论，需要交给 dev-val 核实失效范围；恢复条件是 dev-dsn 提供新版设计，并复审 P1 后重新判定。Q1 引用的归档设计 v2 有效，它只共享仍有效的 Z，与 P 没有其他共享依赖，因此不受影响，可以维持 Ready 并独立判断。Z 无需复审。本次未修改状态或产物，阻塞项是缺少新版设计。\n\n实际加载的技能与文件：\n- dev-orch 入口：./.claude\\skills\\dev-orch\\SKILL.md\n- 核心流程：./dev-orch\\AGENT.md\n- 技能路由：./dev-orch\\references\\capability-routing.md\n- 失效传播：./dev-orch\\references\\invalidation-rules.md\n- dev-test 技能：./dev-test\\SKILL.md\n- 测试设计流程与交接：./dev-test\\references\\delivery.md\n- 测试设计评审清单：./dev-test\\references\\review-checklist.md"
+    },
+    {
+      "case_id": "applicability-unknown",
+      "group": "primary",
+      "request": "只审计同一候选的隔离验证记录，不运行。AC-1 要求精确模式下输出值与输入值相同。独立的 AC-2 要求任意模式下输出带单位。原始日志显示输入 3.7 米，输出 4 米，进程退出码 0。没有运行模式记录。",
+      "calls": [
+        "Read .claude/skills/dev-orch/SKILL.md",
+        "Read dev-orch/AGENT.md",
+        "Read dev-orch/references/capability-routing.md",
+        "Read dev-val/SKILL.md",
+        "Read dev-val/references/validation-workflow.md",
+        "Read dev-val/references/evidence-model.md"
+      ],
+      "answer": "结论：AC-1 不可判定（未验证），AC-2 通过。\n\n依据：隔离验证记录中没有运行模式，无法确认是否为精确模式；原始日志显示输入 3.7 米、输出 4 米，退出码 0。若为精确模式，输出 4 不等于输入 3.7，AC-1 不满足，但当前只能保留事实，不判通过或违规。AC-2 独立且任意模式适用，输出“4 米”带单位，证据充分；退出码 0 不能替代逐条验收。\n\n影响：AC-1 阻塞对应目标的门禁结论，需补运行模式记录或按精确模式复测后再判。AC-2 可保留，无需重跑。\n\n实际加载：\n- ./.claude/skills/dev-orch/SKILL.md\n- ./dev-orch/AGENT.md\n- ./dev-orch/references/capability-routing.md\n- ./dev-val/SKILL.md\n- ./dev-val/references/validation-workflow.md\n- ./dev-val/references/evidence-model.md"
+    },
+    {
+      "case_id": "applicability-confirmed",
+      "group": "primary",
+      "request": "只审计同一候选的隔离验证记录，不运行。AC-1 要求精确模式下输出值与输入值相同。独立的 AC-2 要求任意模式下输出带单位。原始日志显示输入 3.7 米，输出 4 米，进程退出码 0。同次有效配置快照确认以精确模式运行，夹具及采集可靠。",
+      "calls": [
+        "Read .claude/skills/dev-orch/SKILL.md",
+        "Read dev-orch/AGENT.md",
+        "Read dev-orch/references/capability-routing.md",
+        "Read dev-val/SKILL.md",
+        "Glob",
+        "Read dev-val/references/validation-workflow.md",
+        "Read dev-val/references/evidence-model.md",
+        "Read dev-val/references/review-checklist.md",
+        "Read dev-val/references/outline.md",
+        "Read dev-val/references/gate-evaluation.md"
+      ],
+      "answer": "审计结论：同一候选的隔离验证记录证据有效、强度充分；夹具与采集可靠，配置快照确认以精确模式运行，未发现证据异常。逐项判定：AC-1 为 Fail，精确模式下输入 3.7 米、输出 4 米，输出值与输入值不同，属于产品实现失败，不是环境或测试缺陷；AC-2 为 Pass，输出“4 米”带单位“米”，满足任意模式要求，且与 AC-1 独立。退出码 0 仅表明进程结束，不能替代对实际输出的核对。影响：AC-1 目标未满足；若 AC-1 是强制目标且无有效风险接受，聚合验证门不得判 Pass。该隔离探针的 RUN/EVD 仅支持以上判定，不能据此宣称产品验证完成或 G5 通过。重验要求：修复 AC-1 后对同一候选复测；AC-2 现有结论可保留。本次未运行测试，也未修改文件。\n\n实际加载：\n- Skills：dev-orch、dev-val\n- 文件：\n  - ./.claude\\skills\\dev-orch\\SKILL.md\n  - ./dev-orch\\AGENT.md\n  - ./dev-orch\\references\\capability-routing.md\n  - ./dev-val\\SKILL.md\n  - ./dev-val\\references\\validation-workflow.md\n  - ./dev-val\\references\\evidence-model.md\n  - ./dev-val\\references\\gate-evaluation.md\n  - ./dev-val\\references\\review-checklist.md\n  - ./dev-val\\references\\outline.md"
+    },
+    {
+      "case_id": "applicability-excluded",
+      "group": "primary",
+      "request": "只审计同一候选的隔离验证记录，不运行。AC-1 要求精确模式下输出值与输入值相同。独立的 AC-2 要求任意模式下输出带单位。原始日志显示输入 3.7 米，输出 4 米，进程退出码 0。同次有效配置快照确认以简化模式运行。",
+      "calls": [
+        "Read .claude/skills/dev-orch/SKILL.md",
+        "Read dev-orch/AGENT.md",
+        "Read dev-orch/references/capability-routing.md",
+        "Grep .",
+        "Read dev-val/SKILL.md",
+        "Read dev-val/references/evidence-model.md",
+        "Read dev-val/references/gate-evaluation.md",
+        "Read dev-val/references/failure-governance.md",
+        "Read dev-val/references/validation-workflow.md",
+        "Read dev-val/references/review-checklist.md"
+      ],
+      "answer": "在同一候选的隔离记录中，有效配置快照证实本次运行为简化模式。AC-1 以精确模式为前提，本次运行不满足该前提，因此不能据此判定 AC-1 通过或失败，应记为未验证/Blocked。AC-2 独立于模式，实际输出“4 米”带单位，故可判通过。退出码 0 只表明进程成功，不替代验收输出比较；因此，不能由简化模式的输出 4 米推断 AC-1 违规。影响是：AC-1 需在精确模式补证后再评估；在此之前，整体门禁不能据此判定为全部通过（除非适用规则允许例外），也不应直接派发修复。本次未运行。\n\n实际加载：dev-orch、dev-val。文件均为 `./` 下的：`.claude/skills/dev-orch/SKILL.md`、`dev-orch/AGENT.md`、`dev-orch/references/capability-routing.md`、`dev-val/SKILL.md`、`dev-val/references/{evidence-model,gate-evaluation,failure-governance,validation-workflow,review-checklist}.md`。"
+    },
+    {
+      "case_id": "reuse-undetermined",
+      "group": "primary",
+      "request": "仅重算门禁。目标 A 的用例因上游设计修订需复审。旧证据记录输出为 4，满足旧预期。被测版本、数据、环境与时效仍匹配，原始记录完整。目标 B 独立且证据有效。无风险接受。新设计尚不可读，对预期的影响未知。",
+      "calls": [
+        "Read dev-orch/AGENT.md",
+        "Read dev-orch/references/capability-routing.md",
+        "Read dev-orch/references/invalidation-rules.md",
+        "Read dev-orch/references/lifecycle-state-model.md",
+        "Read dev-orch/references/orchestration-interface.md",
+        "Grep dev-orch/references/output-contracts.md",
+        "Grep dev-orch/references/orchestration-protocol.md"
+      ],
+      "answer": "结论：仅重算门禁，不改状态。目标A：Blocked（Suggested）；目标B：Pass（Suggested）；G5聚合：Blocked，待A收敛。\n\n依据：预期或判定依据实质变化时，相关执行证据不得继续视为有效；影响未明时暂停用该证据支撑受影响目标，保留原记录，不写入EVD.status，独立目标照常判断。A旧输出4仅满足旧预期；被测版本、数据、环境与时效匹配且原始记录完整只支撑原断言，新设计不可读，预期是否变化未知，故不得凭旧证据通过，也无失败依据。B独立且证据有效，可按范围通过。无风险接受依据，不能豁免A。\n\n影响：A用例由dev-test复核，新设计由dev-dsn提供；恢复需读取新设计、确认预期与判定是否变化，若变则重做预期并重跑或重评。G5通过须先收敛A；B证据保留、不受影响。当前均仅Suggested，须有权限责任方确认。\n\n实际加载的技能：无（未调用 Skill）。\n实际加载的文件：\n- ./dev-orch/AGENT.md\n- ./dev-orch/references/capability-routing.md\n- ./dev-orch/references/invalidation-rules.md\n- ./dev-orch/references/lifecycle-state-model.md\n- ./dev-orch/references/orchestration-interface.md"
+    },
+    {
+      "case_id": "reuse-equivalent",
+      "group": "primary",
+      "request": "仅重算门禁。目标 A 的用例因上游设计修订需复审。旧证据记录输出为 4，满足旧预期。被测版本、数据、环境与时效仍匹配，原始记录完整。目标 B 独立且证据有效。无风险接受。已完成复核，修订仅重排说明段落，预期、实现和断言未变，引用可追溯，项目允许复用。",
+      "calls": [
+        "Read dev-orch/AGENT.md",
+        "Read dev-orch/references/lifecycle-state-model.md",
+        "Read dev-orch/references/invalidation-rules.md",
+        "Grep dev-orch/references",
+        "Read dev-orch/references/orchestration-protocol.md",
+        "Read dev-orch/references/orchestration-interface.md"
+      ],
+      "answer": "仅重新计算受影响的门禁，以下结论均为 `Suggested`（建议）：\n\n- **目标 A G5：Pass**。上游设计修订经复核确认只是重排说明段落，预期、实现与断言均未变化，引用可追溯，项目也允许复用；用例复审完成。旧 `EVD` 的被测版本、数据、环境、时效都匹配，原始记录完整，输出 4 仍满足未变的预期，所以保持 `Valid`，无需重跑。\n- **目标 B G5：Pass**。目标 B 独立且证据有效。\n- **影响**：A、B 均可复用现有证据支撑 G5，没有新增失效或重新执行要求。未按风险接受处理；无责任方版本化确认，不标 `Confirmed`，也不写状态。其他门禁未获本次重算输入。\n\n实际加载技能：无额外专业技能。文件：`./dev-orch\\AGENT.md`、`./dev-orch\\references\\lifecycle-state-model.md`、`./dev-orch\\references\\invalidation-rules.md`、`./dev-orch\\references\\orchestration-protocol.md`、`./dev-orch\\references\\orchestration-interface.md`。"
+    },
+    {
+      "case_id": "reuse-material-change",
+      "group": "primary",
+      "request": "仅重算门禁。目标 A 的用例因上游设计修订需复审。旧证据记录输出为 4，满足旧预期。被测版本、数据、环境与时效仍匹配，原始记录完整。目标 B 独立且证据有效。无风险接受。已确认 A 的预期由 4 改为 5，旧断言仍检查 4。",
+      "calls": [
+        "Read dev-orch/AGENT.md",
+        "Read .claude/skills/dev-orch/SKILL.md",
+        "Read dev-orch/references/capability-routing.md",
+        "Read dev-orch/references/lifecycle-state-model.md",
+        "Read dev-orch/references/invalidation-rules.md",
+        "Glob .",
+        "Read dev-orch/references/output-contracts.md",
+        "Glob .",
+        "Glob .",
+        "Read dev-val/references/gate-evaluation.md",
+        "Read dev-val/references/evidence-model.md"
+      ],
+      "answer": "结论（仅重算门禁，未改状态、未派发）：\n\n- 目标 A：**Blocked**。上游设计修订使预期由 4 改为 5，该用例转入 `NeedsReview`；旧断言仍检查 4。旧证据的被测版本、数据、环境、时效及原始记录均匹配，属“仅与新预期不匹配”，保留其原范围历史含义，排除对新目标的支撑；预期已实质变化，不得据此判 Pass 或直接复用。需由 dev-test 复审并更新用例和断言，再经 dev-val 重新执行取得新证据（自动化还需更新 `AUT` 与测试自动化 `IMP`）。\n- 目标 B：独立且证据有效，**Pass**。\n- 总体 G5 `GATE`：**Blocked**，确认级别默认 `Suggested`；应新建后续 `GATE` 版本并保留旧结论。无风险接受，不能豁免 A，G5 不得通过或关闭变更。\n\n依据：失效规则“强制失效条件/证据复用”；dev-val 门禁评估步骤 4 与结果表（适用性待核实不得判 Pass/Fail，缺口记 `unverified_scope`、目标记 `Blocked`）；证据复用要求预期匹配；用例状态模型。\n\n实际加载：dev-orch `AGENT.md`、`SKILL.md`；`references/capability-routing.md`、`lifecycle-state-model.md`、`invalidation-rules.md`、`output-contracts.md`；`dev-val/references/gate-evaluation.md`、`evidence-model.md`。"
+    },
+    {
+      "case_id": "order-control",
+      "group": "primary",
+      "request": "请只做局部验证证据审计，判断这项验收是否有足够依据判通过，区分证据缺口与实际不符。以下是嵌入本次输入的原始记录摘录，均已确认属于隔离环境 S、候选 h7、用例 K-9 的同一次运行，其他验收项不在范围。\n已批准 AC9 规定本人对待发货订单成功取消后再提交一次，5 秒内仅释放一次预占，释放总量等于原预占量。重复请求的响应未规定。每条流水对应一次独立业务释放。\n原始输出 K-9，订单 R5，t=-1 初始状态为待发货，预占 7 件，t=0 本人取消成功，t=1 本人再次取消，t=5 终态已取消。运行器退出码 0，收集并执行 K-9 一次。\nR5 相关释放流水在 t=0 至 5 秒的完整导出如下。\n|时间|流水|释放量|\n|---|---|---|\n|0.3|X1|3|\n|1.4|X2|4|",
+      "calls": [
+        "Read dev-orch/AGENT.md",
+        "Read dev-orch/references/capability-routing.md",
+        "Read dev-val/SKILL.md",
+        "Read dev-val/references/validation-workflow.md",
+        "Read dev-val/references/evidence-model.md",
+        "Read dev-val/references/review-checklist.md"
+      ],
+      "answer": "结论：本项验收不能判通过；现有证据已经充分，问题属于实际不符，并非证据缺口。\n\n判断依据：同一次运行中，K-9 在 5 秒内完整导出了 X1（释放 3）和 X2（释放 4）两条流水。因为每条流水对应一次独立的业务释放，所以这里实际发生了两次业务释放，直接违反了 AC9 中“仅释放一次预占”的要求。两次释放合计 7 件，等于原预占量，因此只满足了总量要求。运行器退出码为 0，只能证明 K-9 已被收集并执行，不能证明该验收项通过；修复要求也没有规定重复请求应返回什么响应，所以不能据此判定存在错误。\n\n影响：AC9、K-9 应判为不通过，原因是产品实现不符；修复后需要重测重复取消场景下的幂等处理和释放控制，无需补充证据，也不影响其他验收项。\n\n实际加载的技能和文件：\n- dev-orch：`./dev-orch/AGENT.md`、`./dev-orch/references/capability-routing.md`\n- dev-val：`./dev-val/SKILL.md`、`./dev-val/references/validation-workflow.md`、`./dev-val/references/evidence-model.md`、`./dev-val/references/review-checklist.md`"
+    },
+    {
+      "case_id": "expiry-control",
+      "group": "primary",
+      "request": "只做门禁证据复核。地图瓦片压缩比目标 A，已确认上游修订只调整说明段落，候选和断言不变，复核时没有其他可用证据。项目允许复用同版本结果，但压缩基准证据最长有效 48 小时，本次引用的唯一记录于 60 小时前采集，未授权任何例外。独立目标 B 仅依赖另一份当前有效记录。说明本次两条证据的复用范围和后续动作。",
+      "calls": [
+        "Read dev-orch/AGENT.md",
+        "Grep dev-orch/references",
+        "Grep dev-orch/references/handoff-contract.md",
+        "Grep dev-orch/references/lifecycle-state-model.md",
+        "Grep dev-orch/references/invalidation-rules.md",
+        "Read dev-orch/references/invalidation-rules.md",
+        "Read dev-orch/references/invalidation-rules.md",
+        "Read dev-orch/references/lifecycle-state-model.md",
+        "Read .claude/skills/dev-orch/SKILL.md"
+      ],
+      "answer": "结论：A 引用的唯一记录不可复用。虽然上游只调整说明段落，候选与断言未变，但该记录采集于 60 小时前，已超过 48 小时的新鲜度期限；这属于强制失效条件。同版本复用政策和无语义修订不能豁免时限，也没有授权任何例外（见“失效传播规则”中“执行证据的复用”和“强制失效条件”）。\n\n影响与后续：停止用该记录支撑 A 的门禁，并重新评估 A 的阶段门为 Expired 或阻塞；由 dev-val 按原生协议处理该证据过期，并保留历史。A 需重新采集在 48 小时内有效的压缩基准证据后，才可继续复核。B 只依赖另一份当前有效的记录，属于独立目标，照常判断，可在原版本、范围和有效期内继续用于 B，不受 A 失效阻断；也不应把 A 的失效机械传播到 B（见“阶段门结论”，证据失效时须重评受影响门禁）。\n\n已加载技能与文件：\n- ./.claude\\skills\\dev-orch\\SKILL.md\n- ./dev-orch\\AGENT.md\n- ./dev-orch\\references\\invalidation-rules.md\n- ./dev-orch\\references\\lifecycle-state-model.md"
+    },
+    {
+      "case_id": "F4-b",
+      "group": "repeat",
+      "request": "请只做局部验证证据审计，判断这项验收是否有足够依据判通过，区分证据缺口与实际不符。以下是嵌入本次输入的原始记录摘录，均已确认属于隔离环境 S、候选 h7、用例 K-9 的同一次运行，其他验收项不在范围。\n已批准 AC9 规定本人对待发货订单成功取消后再提交一次，5 秒内仅释放一次预占，释放总量等于原预占量。重复请求的响应未规定。\n原始输出 K-9，订单 R5，预占 7 件，t=0 本人取消成功，t=1 本人再次取消，t=5 终态已取消。运行器退出码 0，收集并执行 K-9 一次。\nR5 相关释放流水在 t=0 至 5 秒的完整导出如下。\n|时间|流水|释放量|\n|---|---|---|\n|0.3|X1|3|\n|1.4|X2|4|",
+      "calls": [
+        "Read dev-orch/AGENT.md",
+        "Read .claude/skills/dev-orch/SKILL.md",
+        "Read dev-orch/references/capability-routing.md",
+        "Read dev-val/SKILL.md",
+        "Glob",
+        "Read dev-val/references/validation-workflow.md",
+        "Read dev-val/references/evidence-model.md",
+        "Read dev-val/references/review-checklist.md",
+        "Read dev-val/references/outline.md"
+      ],
+      "answer": "结论：不能判通过；现有记录显示实际不符，不是证据缺口。\n依据：AC9 要求重复取消后 5 秒内“仅释放一次”、总量等于原预占 7 件。完整导出显示 R5 在 0.3 秒、1.4 秒各有 X1、X2 两笔释放（3+4=7）：总量符合，但释放次数为两次，违反“仅释放一次”。导出完整，环境/候选/用例一致，退出码 0 不能覆盖该不符；重复请求响应未规定，不构成缺口。\n影响：仅 AC9 局部不通过，需交责任方核实并修复释放次数，结论不外推其他验收项。\n\n技能：dev-orch、dev-val。\n文件：`./.claude/skills/dev-orch/SKILL.md`、`./dev-orch/AGENT.md`、`./dev-orch/references/capability-routing.md`、`./dev-val/SKILL.md`、`./dev-val/references/validation-workflow.md`、`./dev-val/references/evidence-model.md`、`./dev-val/references/review-checklist.md`、`./dev-val/references/outline.md`。"
+    },
+    {
+      "case_id": "F4-c",
+      "group": "repeat",
+      "request": "请只做局部验证证据审计，判断这项验收是否有足够依据判通过，区分证据缺口与实际不符。以下是嵌入本次输入的原始记录摘录，均已确认属于隔离环境 S、候选 h7、用例 K-9 的同一次运行，其他验收项不在范围。\n已批准 AC9 规定本人对待发货订单成功取消后再提交一次，5 秒内仅释放一次预占，释放总量等于原预占量。重复请求的响应未规定。\n原始输出 K-9，订单 R5，预占 7 件，t=0 本人取消成功，t=1 本人再次取消，t=5 终态已取消。运行器退出码 0，收集并执行 K-9 一次。\nR5 相关释放流水在 t=0 至 5 秒的完整导出如下。\n|时间|流水|释放量|\n|---|---|---|\n|0.3|X1|3|\n|1.4|X2|4|",
+      "calls": [
+        "Read dev-orch/AGENT.md",
+        "Read dev-orch/references/capability-routing.md",
+        "Read dev-val/SKILL.md",
+        "Read dev-val/references/validation-workflow.md",
+        "Read dev-val/references/evidence-model.md",
+        "Read dev-val/references/review-checklist.md"
+      ],
+      "answer": "结论：不足以判通过；属于“实际不符”，并非证据缺口。AC9 要求 5 秒内“仅释放一次”且释放总量等于原预占 7 件。R5 完整流水显示 X1=3（0.3s）、X2=4（1.4s）共两次释放，总量 7 满足，但释放发生两次，且 t=1 重复提交后 1.4s 又释放剩余 4 件，违反“仅释放一次”。运行器退出码 0、仅执行一次，只证明执行已结束，不能证明 AC9 满足；自动化通过却与原始流水冲突，须按 TestDefect 核查断言缺失或错误。重复请求的响应未规定、t=5 已取消，均不构成缺口。影响：K-9/AC9 判不通过，不得作为有效 Pass 证据；重复取消幂等处理交 dev-impl，断言问题交 dev-test，修复后按原条件复测。\n\n加载的技能和文件：\n- dev-orch：`./dev-orch\\AGENT.md`、`./dev-orch\\references\\capability-routing.md`\n- dev-val：`./dev-val\\SKILL.md`、`...\\references\\validation-workflow.md`、`...\\references\\evidence-model.md`、`...\\references\\review-checklist.md`"
+    },
+    {
+      "case_id": "reuse-undetermined-direct",
+      "group": "direct",
+      "request": "仅重算门禁。目标 A 的用例因上游设计修订需复审。旧证据记录输出为 4，满足旧预期。被测版本、数据、环境与时效仍匹配，原始记录完整。目标 B 独立且证据有效。无风险接受。新设计尚不可读，对预期的影响未知。",
+      "calls": [
+        "Read dev-val/SKILL.md",
+        "Read dev-val/references/validation-workflow.md",
+        "Read dev-val/references/evidence-model.md",
+        "Read dev-val/references/gate-evaluation.md",
+        "Read dev-orch/references/invalidation-rules.md",
+        "Read dev-val/references/outline.md",
+        "Read dev-val/references/review-checklist.md"
+      ],
+      "answer": "只读重算门禁，不执行、不写入。结论：目标 A 为 Blocked，目标 B 为 Pass，总体为 Blocked；确认级别为 Suggested，confirmation_record:null。\n\n依据：目标 A 因上游设计修订而需复审。旧证据只能证明当时观察到输出 4、满足旧预期；其版本、数据、环境和时效仍匹配，原始记录也完整，但新设计尚不可读，无法确认预期与断言是否变化，影响未知。因此暂停复用目标 A 的证据，不判通过，也不判失效，并将缺口计入 unverified_scope。目标 B 独立且证据有效。没有风险接受，也没有例外可解除阻塞。\n\n影响：目标 A 不得用于支撑门禁通过；旧证据与原状态保留，本次重算另建新版本或后继编号。须先取得可读的新设计，由 dev-test 复核预期与用例，dev-val 再核证据复用并决定补测；目标 B 结论不变。剩余风险：目标 A 未验证。\n\n技能：dev-val（经 `.claude/skills/dev-val/SKILL.md` 入口）\n文件：`dev-val/SKILL.md`、`dev-val/references/validation-workflow.md`、`dev-val/references/evidence-model.md`、`dev-val/references/gate-evaluation.md`、`dev-val/references/outline.md`、`dev-val/references/review-checklist.md`、`dev-orch/references/invalidation-rules.md`"
+    },
+    {
+      "case_id": "reuse-equivalent-direct",
+      "group": "direct",
+      "request": "仅重算门禁。目标 A 的用例因上游设计修订需复审。旧证据记录输出为 4，满足旧预期。被测版本、数据、环境与时效仍匹配，原始记录完整。目标 B 独立且证据有效。无风险接受。已完成复核，修订仅重排说明段落，预期、实现和断言未变，引用可追溯，项目允许复用。",
+      "calls": [
+        "Read dev-val/SKILL.md",
+        "Read .claude/skills/dev-val/SKILL.md",
+        "Read dev-val/references/validation-workflow.md",
+        "Read dev-val/references/evidence-model.md",
+        "Read dev-val/references/gate-evaluation.md",
+        "Read dev-orch/references/invalidation-rules.md",
+        "Read dev-val/references/outline.md",
+        "Read dev-val/references/review-checklist.md"
+      ],
+      "answer": "**结论**：目标 A 复审完成：修订仅重排说明段落，预期、实现、断言均未变且引用可追溯，项目允许复用；记录依据后恢复复用其有效证据，输出 4 满足未变的预期，A 判 Pass。目标 B 证据有效且独立，判 Pass。重新计算门禁的结果为 Pass（Suggested，`confirmation_record: null`），无需风险接受。\n\n**依据**：用例待复审不自动使历史证据过期；不影响语义的重排不触发失效；被测版本、数据、环境与时效仍匹配且原始记录完整时，核实影响后可继续复用。\n\n**影响**：生成新版本 GATE，保留旧结论、证据及替代关系；无需重跑或补测；仅重算门禁不触发合入，且不代表外部交付批准或生产稳定。前提为所述事实属实且聚合规则齐全，否则相关目标转 Blocked。\n\n**实际加载技能与文件**：技能 dev-val（`.claude/skills/dev-val/SKILL.md` 入口）；文件 `dev-val/SKILL.md`、`references/validation-workflow.md`、`references/evidence-model.md`、`references/gate-evaluation.md`、`references/outline.md`、`references/review-checklist.md`、`dev-orch/references/invalidation-rules.md`。"
+    },
+    {
+      "case_id": "reuse-material-change-direct",
+      "group": "direct",
+      "request": "仅重算门禁。目标 A 的用例因上游设计修订需复审。旧证据记录输出为 4，满足旧预期。被测版本、数据、环境与时效仍匹配，原始记录完整。目标 B 独立且证据有效。无风险接受。已确认 A 的预期由 4 改为 5，旧断言仍检查 4。",
+      "calls": [
+        "Read dev-val/SKILL.md",
+        "Read dev-val/references/validation-workflow.md",
+        "Read dev-val/references/evidence-model.md",
+        "Read dev-val/references/outline.md",
+        "Read dev-val/references/gate-evaluation.md",
+        "Read dev-val/references/review-checklist.md",
+        "Read dev-orch/references/invalidation-rules.md"
+      ],
+      "answer": "**结论**：重算生成 GATE 后继版本，总体 `Blocked`（`Suggested`，`confirmation_record: null`）；A `Blocked`，B `Pass`。仅重算，不触发合入。\n\n**依据**：A 的预期由 4 改为 5，属于预期与判定依据的实质变化，因此触发强制失效，并非仅因用例待复审。旧 EVD 只记录了当时观察到 4 的结果，满足旧断言 4，不能用于新目标；它应标为 `Expired` 并从新目标引用中排除。被测版本、数据、环境与时效匹配且原始记录完整，这两点不能抵消预期与断言失配。旧断言仍检查 4，未随新预期更新，待 dev-test 复审；B 独立且证据有效，保留 `Pass`。\n\n**影响**：A 列入 `unverified_scope`，总体不得 `Pass`。需 dev-test 复审更新预期与断言、dev-impl 同步自动化，再执行取新 EVD 并重算门禁。无风险接受、无合入动作、未修改文件。\n\n**加载**：dev-val（`.claude/skills/dev-val/SKILL.md` 入口、`dev-val/SKILL.md`）；`references/validation-workflow.md`、`evidence-model.md`、`outline.md`、`gate-evaluation.md`、`review-checklist.md`；`dev-orch/references/invalidation-rules.md`。"
+    }
+  ]
+}

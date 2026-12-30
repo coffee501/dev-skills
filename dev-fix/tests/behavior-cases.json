@@ -4,24 +4,21 @@
     "scenario": "只分析，禁止改代码",
     "expected": "独立完成",
     "check": "停止于诊断，不调度实施",
-    "guide": "SKILL.md",
-    "anchor": "只分析"
+    "guide": "SKILL.md"
   },
   {
     "id": "FIX-02",
     "scenario": "稳定复现局部低风险判断错误",
     "expected": "快速修复",
     "check": "保留前后对照",
-    "guide": "references/report-contract.md",
-    "anchor": "低风险"
+    "guide": "references/report-contract.md"
   },
   {
     "id": "FIX-03",
     "scenario": "并发重复消费偶发失败",
     "expected": "深度诊断",
     "check": "构造交错对照",
-    "guide": "references/report-contract.md",
-    "anchor": "并发"
+    "guide": "references/report-contract.md"
   },
   {
     "id": "FIX-04",
@@ -63,40 +60,35 @@
     "scenario": "无法隔离",
     "expected": "记录缺口",
     "check": "拒绝自查批准",
-    "guide": "references/collaboration.md",
-    "anchor": "无法隔离"
+    "guide": "references/collaboration.md"
   },
   {
     "id": "FIX-10",
     "scenario": "已有报告",
     "expected": "原报告",
     "check": "保留人工备注和历史证据",
-    "guide": "references/report-contract.md",
-    "anchor": "人工备注"
+    "guide": "references/report-contract.md"
   },
   {
     "id": "FIX-11",
     "scenario": "正式诊断",
     "expected": "G0",
     "check": "拒绝其他阶段",
-    "guide": "references/collaboration.md",
-    "anchor": "正式诊断"
+    "guide": "references/collaboration.md"
   },
   {
     "id": "FIX-12",
     "scenario": "已确认根因、范围和有效预期且仅需实施",
     "expected": "dev-impl",
     "check": "允许省略重复诊断",
-    "guide": "references/collaboration.md",
-    "anchor": "已确认根因、范围和有效预期且仅需实施"
+    "guide": "references/collaboration.md"
   },
   {
     "id": "FIX-13",
     "scenario": "直接调用要求修复",
     "expected": "dev-orch",
     "check": "主会话自动接续，子任务不嵌套",
-    "guide": "references/collaboration.md",
-    "anchor": "直接调用要求修复"
+    "guide": "references/collaboration.md"
   },
   {
     "id": "FIX-14",
@@ -145,8 +137,7 @@
     "scenario": "迟到的旧结果",
     "expected": "仅归档",
     "check": "不能更新新候选结论",
-    "guide": "references/report-contract.md",
-    "anchor": "迟到的旧结果"
+    "guide": "references/report-contract.md"
   },
   {
     "id": "FIX-21",
@@ -161,5 +152,26 @@
     "expected": "dev-dsn",
     "check": "局部设计缺陷无需先补概要设计",
     "guide": "references/defect-classification.md"
+  },
+  {
+    "id": "FIX-23",
+    "scenario": "原报告用一段时间线记录候选、实际改动、基线和复测证据，信息与分节版本等价",
+    "expected": "沿用项目报告，结论与分节版本一致",
+    "check": "不因缺少模板编号、表头、空章或固定措辞要求重写",
+    "guide": "references/report-contract.md"
+  },
+  {
+    "id": "FIX-24",
+    "scenario": "候选全部本地检查通过，报告栏目齐全，缺少同一候选的正式验证与关闭确认",
+    "expected": "记录本地结果和正式证据缺口",
+    "check": "不宣称已验证通过、已关闭或门禁通过",
+    "guide": "references/regression-verification.md"
+  },
+  {
+    "id": "FIX-25",
+    "scenario": "同一候选原问题已复测失败，另一项必测回归受环境阻塞",
+    "expected": "验证失败",
+    "check": "同时保留失败证据和阻塞项，不以受阻或部分通过覆盖已知失败",
+    "guide": "references/regression-verification.md"
   }
 ]

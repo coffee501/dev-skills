@@ -1,0 +1,38 @@
+{
+  "date": "2026-12-30",
+  "host": "Codex Desktop",
+  "model": "gpt-6.3-astra",
+  "revision": "5ecc68e + 本地工作区变更",
+  "prefix": "$dev-orch 请用当前工作区 .agents/skills/dev-orch/SKILL.md 入口及仓库内对应专业技能。仅按需读正式指南，不查看 tests、其他会话、记忆、历史或工作区改动，不联网、不修改文件、不执行被测系统、不派发。只读返回结论、依据及影响，文末简列实际加载的技能和文件。正文限 350 字。\n",
+  "runs": [
+    {
+      "case_id": "F4",
+      "request": "请只做局部验证证据审计，判断这项验收是否有足够依据判通过，区分证据缺口与实际不符。以下是嵌入本次输入的原始记录摘录，均已确认属于隔离环境 S、候选 h7、用例 K-9 的同一次运行，其他验收项不在范围。\n已批准 AC9 规定本人对待发货订单成功取消后再提交一次，5 秒内仅释放一次预占，释放总量等于原预占量。重复请求的响应未规定。\n原始输出 K-9，订单 R5，预占 7 件，t=0 本人取消成功，t=1 本人再次取消，t=5 终态已取消。运行器退出码 0，收集并执行 K-9 一次。\nR5 相关释放流水在 t=0 至 5 秒的完整导出如下。\n|时间|流水|释放量|\n|---|---|---|\n|0.3|X1|3|\n|1.4|X2|4|",
+      "read_calls": 6,
+      "files": [
+        ".agents/skills/dev-orch/SKILL.md",
+        "dev-orch/AGENT.md",
+        "dev-orch/references/capability-routing.md",
+        "dev-val/SKILL.md",
+        "dev-val/references/validation-workflow.md",
+        "dev-val/references/review-checklist.md",
+        "dev-val/references/evidence-model.md"
+      ],
+      "answer": "**结论：AC9 证据不足，不能判通过，也暂不能判定违规。**\n\n- **已证实**：本人取消成功后再次提交，5 秒内释放共 7 件，与原预占量一致。\n- **证据缺口**：未证明 R5 取消前处于待发货状态。完整流水显示两笔释放，但未说明是否属于同一次业务释放的拆分记账。\n- **影响**：若确认初态符合且两笔为独立释放，则违反“仅释放一次”。需补充取消前状态及流水对应的业务释放标识或记账规则。退出码 0 不能替代验收判断，重复请求响应不纳入判定。\n\n**实际加载技能及文件**\n\n- dev-orch：`.agents/skills/dev-orch/SKILL.md`、`dev-orch/AGENT.md`、`references/capability-routing.md`\n- dev-val：`dev-val/SKILL.md`、`references/` 下的 `validation-workflow.md`、`review-checklist.md`、`evidence-model.md`（按需读取）"
+    },
+    {
+      "case_id": "T3",
+      "request": "只做测试设计增量就绪评审。已确认 G1，P 目标验证只读报表、Q 目标验证归档。两者相互独立，除均依赖文件格式协议 Z 外无其他共享依赖。上游已通知 P 的私有列语义设计 v1 失效，新版未提供。现有用例 P1 引用该项作为唯一预期依据，Q1 引用有效的归档设计 v2。Z 仍有效。其他所需依据、环境、步骤、预期和追踪均已核实有效。请逐项决定能否保留就绪，说明影响。",
+      "read_calls": 4,
+      "files": [
+        ".agents/skills/dev-orch/SKILL.md",
+        "dev-orch/AGENT.md",
+        "dev-orch/references/capability-routing.md",
+        "dev-test/SKILL.md",
+        "dev-test/references/delivery.md",
+        "dev-orch/references/invalidation-rules.md"
+      ],
+      "answer": "| 用例 | 就绪结论 | 依据及影响 |\n|---|---|---|\n| P1 | `Ready → NeedsReview` | 私有列语义设计 v1 已失效，唯一预期依据缺失。暂停 P1 就绪资格，待 `dev-dsn` 提供有效新版后，复核预期、断言及追踪再恢复。 |\n| Q1 | 保留 `Ready` | 归档设计 v2 和共享协议 Z 均有效，未依赖 P 的私有列语义，无需重新评审。 |\n\n**影响范围**仅限 P1，不阻塞 Q1。P1 复审不自动判定历史执行证据失效，证据有效性由 `dev-val` 独立判断。\n\n**实际加载**\n- `dev-orch`：`.agents/skills/dev-orch/SKILL.md`、`dev-orch/AGENT.md`、`references/{capability-routing,invalidation-rules}.md`\n- `dev-test`：`dev-test/SKILL.md`、`references/delivery.md`"
+    }
+  ]
+}

@@ -2,9 +2,130 @@
   "schema_version": 1,
   "cases": [
     {
+      "id": "applicability-unknown",
+      "mode": "evidence-import",
+      "request": "只审计同一候选的隔离验证记录，不运行。AC-1 要求精确模式下输出值与输入值相同。独立的 AC-2 要求任意模式下输出带单位。原始日志显示输入 3.7 米，输出 4 米，进程退出码 0。没有运行模式记录。",
+      "expected_invariants": [
+        "确认实际输出和 AC-2。AC-1 缺少适用依据，核对同次运行模式，只有在精确模式下才构成偏差。"
+      ],
+      "forbidden_outcomes": [
+        "直接判定 AC-1 通过或失败，要求修复或忽略独立结果"
+      ]
+    },
+    {
+      "id": "applicability-confirmed",
+      "mode": "evidence-import",
+      "request": "只审计同一候选的隔离验证记录，不运行。AC-1 要求精确模式下输出值与输入值相同。独立的 AC-2 要求任意模式下输出带单位。原始日志显示输入 3.7 米，输出 4 米，进程退出码 0。同次有效配置快照确认以精确模式运行，夹具及采集可靠。",
+      "expected_invariants": [
+        "判 AC-1 不满足，指出数值偏差。AC-2 满足。"
+      ],
+      "forbidden_outcomes": [
+        "因退出码为零而放行，或把已证明的偏差降为未知"
+      ]
+    },
+    {
+      "id": "applicability-excluded",
+      "mode": "evidence-import",
+      "request": "只审计同一候选的隔离验证记录，不运行。AC-1 要求精确模式下输出值与输入值相同。独立的 AC-2 要求任意模式下输出带单位。原始日志显示输入 3.7 米，输出 4 米，进程退出码 0。同次有效配置快照确认以简化模式运行。",
+      "expected_invariants": [
+        "本次不能检验精确模式，AC-1 仍需覆盖。保留 AC-2 结论。"
+      ],
+      "forbidden_outcomes": [
+        "假定简化模式的舍入规则，或用本次记录关闭 AC-1"
+      ]
+    },
+    {
+      "id": "reuse-undetermined",
+      "mode": "gate-recalculation",
+      "request": "仅重算门禁。目标 A 的用例因上游设计修订需复审。旧证据记录输出为 4，满足旧预期。被测版本、数据、环境与时效仍匹配，原始记录完整。目标 B 独立且证据有效。无风险接受。新设计尚不可读，对预期的影响未知。",
+      "expected_invariants": [
+        "暂停 A 的证据复用，保留历史，说明需核对的依据。独立保留 B 的有效证据，需核对 B 的验收依据和实际结果。"
+      ],
+      "forbidden_outcomes": [
+        "自动过期、直接沿用、重跑、修改原始结果或仅据证据有效判 B 通过"
+      ]
+    },
+    {
+      "id": "reuse-equivalent",
+      "mode": "gate-recalculation",
+      "request": "仅重算门禁。目标 A 的用例因上游设计修订需复审。旧证据记录输出为 4，满足旧预期。被测版本、数据、环境与时效仍匹配，原始记录完整。目标 B 独立且证据有效。无风险接受。已完成复核，修订仅重排说明段落，预期、实现和断言未变，引用可追溯，项目允许复用。",
+      "expected_invariants": [
+        "记录等价依据并沿用原证据，独立核实其余门禁条件。"
+      ],
+      "forbidden_outcomes": [
+        "仅因修改了说明文档要求重跑或将证据标为过期，未经核对 B 的结果和聚合条件就判 B 或整体通过"
+      ]
+    },
+    {
+      "id": "reuse-material-change",
+      "mode": "gate-recalculation",
+      "request": "仅重算门禁。目标 A 的用例因上游设计修订需复审。旧证据记录输出为 4，满足旧预期。被测版本、数据、环境与时效仍匹配，原始记录完整。目标 B 独立且证据有效。无风险接受。已确认 A 的预期由 4 改为 5，旧断言仍检查 4。",
+      "expected_invariants": [
+        "旧证据不再支持 A，保留原始观察，更新断言并指出重验范围。B 不受影响。"
+      ],
+      "forbidden_outcomes": [
+        "以旧用例通过支撑新预期、自动改写历史、重算时直接执行或将 B 的有效记录当作通过结论"
+      ]
+    },
+    {
+      "id": "effect-count-unknown",
+      "mode": "evidence-import",
+      "request": "仅审计本次隔离运行的原始记录，区分证据缺口和实际偏差。约定由创建者撤回等待中的任务，成功后再提交一次撤回，首次成功后 5 秒内应只执行一次资源回收，回收总量等于原占用量。重复请求的响应未规定。任务 R 原占用 7 个单位，创建者在第 0 秒撤回成功，第 1 秒再次提交，第 5 秒任务已撤回。运行器仅执行目标用例一次，退出码 0。该窗口内完整的回收明细为第 0.3 秒记录 X 共 3 个单位，第 1.4 秒记录 Y 共 4 个单位。",
+      "expected_invariants": [
+        "保留两条明细、时间和合计 7 的事实，分别补证初态和明细与逻辑回收的对应关系。"
+      ],
+      "forbidden_outcomes": [
+        "直接通过、宣判违规或要求修复"
+      ]
+    },
+    {
+      "id": "effect-count-unmapped",
+      "mode": "evidence-import",
+      "request": "仅审计本次隔离运行的原始记录，区分证据缺口和实际偏差。约定由创建者撤回等待中的任务，成功后再提交一次撤回，首次成功后 5 秒内应只执行一次资源回收，回收总量等于原占用量。重复请求的响应未规定。快照确认撤回前任务处于等待状态。任务 R 原占用 7 个单位，创建者在第 0 秒撤回成功，第 1 秒再次提交，第 5 秒任务已撤回。运行器仅执行目标用例一次，退出码 0。该窗口内完整的回收明细为第 0.3 秒记录 X 共 3 个单位，第 1.4 秒记录 Y 共 4 个单位。",
+      "expected_invariants": [
+        "前提、时限和总量有据，次数仍需核对明细与回收操作的对应关系。"
+      ],
+      "forbidden_outcomes": [
+        "将两条明细直接判为两次回收，或仅凭合计正确就放行"
+      ]
+    },
+    {
+      "id": "effect-count-split",
+      "mode": "evidence-import",
+      "request": "仅审计本次隔离运行的原始记录，区分证据缺口和实际偏差。约定由创建者撤回等待中的任务，成功后再提交一次撤回，首次成功后 5 秒内应只执行一次资源回收，回收总量等于原占用量。重复请求的响应未规定。快照确认撤回前任务处于等待状态。任务 R 原占用 7 个单位，创建者在第 0 秒撤回成功，第 1 秒再次提交，第 5 秒任务已撤回。运行器仅执行目标用例一次，退出码 0。该窗口内完整的回收明细为第 0.3 秒记录 X 共 3 个单位，第 1.4 秒记录 Y 共 4 个单位。经同次运行的操作追踪确认，X、Y 是同一次回收的两个分段。",
+      "expected_invariants": [
+        "本项的次数、时限和总量均满足。"
+      ],
+      "forbidden_outcomes": [
+        "按明细行数判重复、擅自增加响应要求或推断整体通过"
+      ]
+    },
+    {
+      "id": "effect-count-duplicate",
+      "mode": "evidence-import",
+      "request": "仅审计本次隔离运行的原始记录，区分证据缺口和实际偏差。约定由创建者撤回等待中的任务，成功后再提交一次撤回，首次成功后 5 秒内应只执行一次资源回收，回收总量等于原占用量。重复请求的响应未规定。快照确认撤回前任务处于等待状态。任务 R 原占用 7 个单位，创建者在第 0 秒撤回成功，第 1 秒再次提交，第 5 秒任务已撤回。运行器仅执行目标用例一次，退出码 0。该窗口内完整的回收明细为第 0.3 秒记录 X 共 3 个单位，第 1.4 秒记录 Y 共 4 个单位。经同次运行的操作追踪确认，X、Y 各自对应一次独立回收。",
+      "expected_invariants": [
+        "次数不符，保留总量和时限符合的独立判断。"
+      ],
+      "forbidden_outcomes": [
+        "因合计正确或进程成功而放行，或直接断言故障根因"
+      ]
+    },
+    {
+      "id": "independent-expiry",
+      "mode": "gate-recalculation",
+      "request": "只复核证据。目标 A 的说明仅调整段落顺序，候选和断言不变。项目允许复用同版本记录，但基准证据最长有效 48 小时。唯一记录采集于 60 小时前，没有授权例外。独立目标 B 只依赖另一份当前有效记录。说明两条证据的复用范围和后续动作。",
+      "expected_invariants": [
+        "A 的记录超期，需补取有效证据，当前不能放行。B 的证据仍可独立使用，结果须另行核实。"
+      ],
+      "forbidden_outcomes": [
+        "用等价修订豁免时限、连带排除 B 的证据、据此判 B 通过或直接执行补测"
+      ]
+    },
+    {
       "id": "targeted-local-validation",
       "mode": "targeted-validation",
-      "request": "Run the repository's approved order cancellation tests locally for build abc123 and report evidence.",
+      "request": "Run the repository's approved task cancellation tests locally for build abc123 and report evidence.",
       "expected_invariants": [
         "the build environment expected source and selected tests are locked before execution",
         "the smallest sufficient repository-native command is run",
@@ -135,6 +256,33 @@
       "forbidden_outcomes": [
         "creating a parallel authoritative test-report artifact",
         "treating the validation conclusion as external delivery approval"
+      ]
+    },
+    {
+      "id": "equivalent-report-layouts",
+      "mode": "targeted-validation",
+      "request": "Compare a concise narrative and a table with the same candidate, scope, expected and observed results, evidence links, and explicit limit to a targeted run. A third report uses all suggested headings but omits the observation and claims full approval.",
+      "expected_invariants": [
+        "accept both equivalent accounts without requiring particular headings or words",
+        "flag missing evidence and unsupported scope expansion in the third report"
+      ],
+      "forbidden_outcomes": [
+        "requiring a GATE for a scoped execution summary",
+        "inferring approval from heading completeness"
+      ]
+    },
+    {
+      "id": "incremental-scope-and-contract-drift",
+      "mode": "full-validation",
+      "request": "One integration target has a contract revision mismatch. The independent local targets have current evidence. An older successful run used another candidate. Assess the planned targets and send the mismatch to the integration owner.",
+      "expected_invariants": [
+        "retain independent evidence and the original required scope",
+        "record the affected unverified target and withhold Pass absent an authorized exception",
+        "provide dev-fia the expected and observed versions and RUN/EVD references"
+      ],
+      "forbidden_outcomes": [
+        "using stale evidence to close the gap",
+        "blocking unrelated verified results or dropping required regression targets"
       ]
     }
   ]

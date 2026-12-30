@@ -87,8 +87,15 @@ def _timestamp(value: Any) -> bool:
     )
 
 
-def _non_empty(value: Any) -> bool:
-    return isinstance(value, (str, list, dict)) and bool(value)
+def _has_content(value: Any, *, allow_scalar: bool = False) -> bool:
+    """Require each listed item to contain evidence, allowing optional object fields."""
+    if isinstance(value, str):
+        return bool(value.strip())
+    if isinstance(value, list):
+        return bool(value) and all(_has_content(item, allow_scalar=allow_scalar) for item in value)
+    if isinstance(value, dict):
+        return any(_has_content(item, allow_scalar=allow_scalar) for item in value.values())
+    return allow_scalar and isinstance(value, (bool, int, float))
 
 
 def validate_artifact(document: Any) -> list[str]:
@@ -120,7 +127,10 @@ def validate_artifact(document: Any) -> list[str]:
 
     if document.get("status") == "Ready":
         for field in sorted(rule.get("ready_required", set())):
-            if not _non_empty(document.get(field)):
+            allow_scalar = field in {"expected_results", "expected_outcomes", "assertions",
+                                     "classes", "data_definition", "stability", "observation"}
+            value = document.get(field)
+            if not isinstance(value, (str, list, dict)) or not _has_content(value, allow_scalar=allow_scalar):
                 errors.append(f"Ready {artifact_type} requires {field}")
 
     if artifact_type == "test-case":
@@ -128,7 +138,7 @@ def validate_artifact(document: Any) -> list[str]:
             errors.append("test-case priority must be Critical/High/Medium/Low")
         if document.get("execution_method") not in {"Manual", "AutomationCandidate", "Automated"}:
             errors.append("test-case execution_method must be Manual/AutomationCandidate/Automated")
-        if document.get("execution_method") == "Automated" and not _non_empty(document.get("automation_refs")):
+        if document.get("execution_method") == "Automated" and not _has_content(document.get("automation_refs")):
             errors.append("Automated test-case requires automation_refs")
 
     if artifact_type == "test-scenario" and document.get("priority") not in {"Critical", "High", "Medium", "Low"}:

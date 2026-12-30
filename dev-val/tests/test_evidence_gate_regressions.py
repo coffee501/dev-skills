@@ -63,6 +63,22 @@ class EvidenceGateRegressions(unittest.TestCase):
             "invalidation_conditions": ["candidate or environment changes"],
         }
 
+    def test_pending_reuse_blocks_current_target_without_expiring_history(self):
+        evidence = self.evidence()
+        self.assertEqual(self.validator.validate_artifact(evidence), [])
+        for review in ("PotentiallyAffected", "NeedsReview"):
+            with self.subTest(review=review):
+                self.assertTrue(self.validator.validate_artifact(dict(evidence, status=review)))
+        for status in ("Expired", "Revoked"):
+            self.assertEqual(self.validator.validate_artifact(dict(evidence, status=status)), [])
+
+        gate = self.gate()
+        gate.update(status="Blocked", unverified_scope=["VAL-1@v1"],
+                    reason="Applicability of the earlier observation is unresolved")
+        gate["target_results"][0].update(result="Blocked", unmet_conditions=["COND-1"])
+        self.assertEqual(self.validator.validate_artifact(gate), [])
+        self.assertTrue(self.validator.validate_artifact(dict(gate, status="Pass")))
+
     def test_pass_rejects_nonpassing_target_states(self):
         for state in ("Fail", "Blocked", "Expired", "NotAssessed"):
             with self.subTest(state=state):
@@ -91,13 +107,13 @@ class EvidenceGateRegressions(unittest.TestCase):
     def test_model_scope_exclusion_does_not_waive_required_integration(self):
         gate = self.gate()
         gate["reason"] = "RUN-1@v1 covers the isolated model only"
-        gate["risks"] = ["No conclusion about real MES integration"]
+        gate["risks"] = ["No conclusion about live external integration"]
         self.assertEqual(self.validator.validate_artifact(gate), [])
         gate["reason"] = "Integration required but unavailable"
-        gate["unverified_scope"] = ["GAP-MES-INTEGRATION"]
+        gate["unverified_scope"] = ["GAP-EXTERNAL-INTEGRATION"]
         gate["risk_acceptances"] = [self.acceptance("VAL-1@v1")]
         errors = self.validator.validate_artifact(gate)
-        self.assertTrue(any("GAP-MES-INTEGRATION" in error for error in errors), errors)
+        self.assertTrue(any("GAP-EXTERNAL-INTEGRATION" in error for error in errors), errors)
 
     def test_current_gate_gaps_require_scoped_risk_acceptance(self):
         for field in ("failures", "missing_or_expired", "quarantined_or_skipped", "unverified_scope"):
@@ -187,7 +203,7 @@ class EvidenceGateRegressions(unittest.TestCase):
     def test_valid_evidence_accepts_structured_observations_and_locators(self):
         evidence = self.evidence()
         evidence["observations"] = [{"result": "Passed"}, {"value": 0}, {"value": False}]
-        evidence["raw_locators"] = [{"locator": "report.xml", "testcase": "orders"}]
+        evidence["raw_locators"] = [{"locator": "report.xml", "testcase": "retry"}]
         self.assertEqual(self.validator.validate_artifact(evidence), [])
 
     def normalize_xml(self, xml):

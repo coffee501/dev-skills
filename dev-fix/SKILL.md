@@ -5,7 +5,7 @@ description: "诊断 Bug、复现异常、定位根因并协调修复与回归�
 
 # 缺陷分析与修复
 
-受理时读取[报告规则](references/report-contract.md)，按[统一模板](templates/fix-report.md)建立或续写一份报告。每次返回交付最新报告或路径、证据缺口与下一责任方。
+受理时读取[报告规则](references/report-contract.md)，建立或续写同一缺陷的报告。优先沿用项目现有结构，需要时参考[报告模板](templates/fix-report.md)。每次返回交付最新报告或路径、证据缺口与下一责任方。
 
 ## 独立入口与调度
 

@@ -10,23 +10,23 @@ from check_rule_coordination import pending
 
 class RuleCoordinationTests(unittest.TestCase):
     def setUp(self):
-        self.data = dict(candidate="git:a", scope="orders", assessments={
-            role: dict(candidate="git:a", scope="orders", impact="Unchanged", basis=basis)
+        self.data = dict(candidate="git:a", scope="tasks", assessments={
+            role: dict(candidate="git:a", scope="tasks", impact="Unchanged", basis=basis)
             for role, basis in [("dev-req", "REQ-1"), ("dev-impl", "diff:a"), ("dev-cr", "REV-1")]
         })
         self.data["reconciliation"] = dict(
-            candidate="git:a", scope="orders", basis="CTX-1@v1",
-            rules=["RULE-1@v1"], behaviors=["refund:standard"],
-            checks=[dict(rule="RULE-1@v1", behavior="refund:standard",
+            candidate="git:a", scope="tasks", basis="CTX-1@v1",
+            rules=["RULE-1@v1"], behaviors=["review:standard"],
+            checks=[dict(rule="RULE-1@v1", behavior="review:standard",
                          existing_rule_assessment="Aligned", basis="TC-1@v1")],
         )
 
     def test_unchanged_does_not_hide_historical_omissions(self):
         check = self.data["reconciliation"]
-        check["behaviors"].append("refund:vip")
+        check["behaviors"].append("review:exempt")
         self.assertIn("reconciliation", pending(self.data))
-        finding = dict(behavior="refund:vip", existing_rule_assessment="Missing",
-                       basis="config:vip", affects_current=False)
+        finding = dict(behavior="review:exempt", existing_rule_assessment="Missing",
+                       basis="config:exempt", affects_current=False)
         check["checks"].append(finding)
         self.assertTrue(pending(self.data))
         finding.update(owner="dev-req", follow_up="HOF-1")
@@ -46,8 +46,8 @@ class RuleCoordinationTests(unittest.TestCase):
 
     def test_one_path_cannot_be_matched_and_missing(self):
         checks = self.data["reconciliation"]["checks"]
-        checks.append(dict(behavior="refund:standard", existing_rule_assessment="Missing",
-                           basis="config:vip", affects_current=False,
+        checks.append(dict(behavior="review:standard", existing_rule_assessment="Missing",
+                           basis="config:exempt", affects_current=False,
                            owner="dev-req", follow_up="HOF-1"))
         for order in (checks, checks[::-1]):
             self.data["reconciliation"]["checks"] = order
@@ -83,15 +83,15 @@ class RuleCoordinationTests(unittest.TestCase):
     def changed(self):
         for item in self.data["assessments"].values():
             item["impact"] = "Changed"
-        common = dict(candidate="git:a", scope="orders",
-                      base=dict(repository="orders", commit="a"*40, rule_library_version="v1"),
+        common = dict(candidate="git:a", scope="tasks",
+                      base=dict(repository="tasks", commit="a"*40, rule_library_version="v1"),
                       entry_scope=[dict(rule_id="RULE-1", version=1, operation="modify"),
                                    dict(rule_id="RULE-2", version=2, operation="add")])
         ref = "RULEINC-1@v1"
         self.data["proposal"] = dict(deepcopy(common), basis="proposal@v1")
         for step in ("binding", "merge"):
             self.data[step] = dict(deepcopy(common), basis=ref, rule_increment_ref=ref)
-        self.data["propagation"] = dict(candidate="git:a", scope="orders", basis="HOF-1@v1",
+        self.data["propagation"] = dict(candidate="git:a", scope="tasks", basis="HOF-1@v1",
                                         sources=[ref])
 
     def test_stale_or_missing_identity(self):
@@ -141,18 +141,23 @@ class RuleCoordinationTests(unittest.TestCase):
     def test_disabled_requires_policy(self):
         for value in (" ", "Unknown", "TBD", "project-policy@v2", {}):
             self.assertEqual(pending({"disabled_by": value}), ["policy"])
-        policy = dict(project="shop", scope="orders", source="AGENTS.md", version="v2")
-        data = dict(project="shop", scope="orders", disabled_by=policy)
+        policy = dict(project="sandbox", scope="tasks", source="AGENTS.md", version="v2")
+        data = dict(project="sandbox", scope="tasks", disabled_by=policy)
         self.assertEqual(pending(data), [])
-        for key, value in (("project", "other"), ("scope", "returns"), ("version", " tBd "),
+        for key, value in (("project", "other"), ("scope", "reports"), ("version", " tBd "),
                            ("source", "UNKNOWN"), ("version", None), ("source", "待确认")):
             self.assertEqual(pending(dict(data, disabled_by=dict(policy, **{key: value}))), ["policy"])
         self.assertTrue(pending(dict(data, assessments={})))
 
     def test_single_skill_requirement_handoff(self):
         text = (ROOT / "dev-req/SKILL.md").read_text(encoding="utf-8")
-        for term in ("允许跨技能调用", "单技能", "不嵌套", "单独分派", "核对实际提案", "未完成"):
-            self.assertIn(term, text)
+        for target in ("dev-spec", "dev-orch", "RULEINC"):
+            self.assertIn(target, text)
+        self.data["assessments"]["dev-req"]["impact"] = "Changed"
+        self.assertEqual(set(pending(self.data)), {"dev-req", "dev-impl", "dev-cr"})
+        self.changed()
+        del self.data["proposal"]
+        self.assertEqual(pending(self.data), ["proposal"])
 
     def test_skill_entry_points(self):
         for name in ("dev-req", "dev-impl", "dev-cr", "dev-val", "dev-orch"):

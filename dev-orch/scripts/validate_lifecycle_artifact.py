@@ -63,7 +63,13 @@ def _timestamp(value: Any) -> bool:
 
 
 def _non_empty(value: Any) -> bool:
-    return isinstance(value, (str, list, dict)) and bool(value)
+    if isinstance(value, str):
+        return bool(value.strip())
+    if isinstance(value, list):
+        return bool(value) and all(_non_empty(item) for item in value)
+    if isinstance(value, dict):
+        return any(_non_empty(item) for item in value.values())
+    return False
 
 
 def _route_capability_errors(index: int, skill: Any, stage: Any, *, summary: bool = False) -> list[str]:

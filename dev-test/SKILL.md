@@ -45,7 +45,9 @@ description: "设计风险驱动、可追踪的后端与系统集成测试用例
 
 `TC` 生命周期、执行方式和单次结果必须分离：生命周期 `Draft/Ready/NeedsReview/Deprecated/Superseded`；执行方式 `Manual/AutomationCandidate/Automated`；执行结果 `NotRun/Passed/Failed/Blocked/Skipped`。
 
-`Ready TC` 必须具有可执行步骤、可观察预期、独立 oracle、可准备数据和环境、清理方式，并明确人工或自动化执行路径。语义、契约、实现、数据、环境或断言变化时，受影响 `Ready` 用例进入 `NeedsReview`，旧执行证据失效。
+`Ready TC` 必须具有可执行步骤、可观察预期、独立 oracle、可准备数据和环境、清理方式，并明确人工或自动化执行路径。对影响判定的前提，说明执行者如何确认它们实际成立。
+
+语义、契约、实现、数据、环境或断言变化时，受影响的 `Ready` 用例进入 `NeedsReview`。用例复审与证据有效性分别判断。影响未明时，暂停将相关证据用于当前结论，交 `dev-val` 按[失效传播规则](../dev-orch/references/invalidation-rules.md)核实。保留历史结果，不凭用例状态推定证据失效。
 
 正式 `TC/AUT` JSON 使用 `scripts/validate_test_artifact.py` 校验最低契约。校验通过只证明结构有效，不证明覆盖充分、预期正确或基线通过。
 

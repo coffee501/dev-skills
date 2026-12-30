@@ -1,0 +1,67 @@
+{
+  "protocol_version": "DEV-SUITE-8.0",
+  "id": "FIA-001",
+  "type": "frontend-interface-alignment",
+  "change": "CHG-001",
+  "version": 1,
+  "status": "ReadyForReview",
+  "owner": "integration-owner",
+  "sources": [
+    "API-001@v2",
+    "openapi.yaml@sha256:abc"
+  ],
+  "applies_to": {
+    "backend": "2.0",
+    "frontend": "consumer-a"
+  },
+  "risks": [],
+  "evidence": [
+    "openapi.yaml#/paths/~1jobs"
+  ],
+  "updated_at": "2026-08-21T12:00:00+08:00",
+  "service": "job-service",
+  "consumers": [
+    "consumer-a"
+  ],
+  "contract_refs": [
+    "API-001@v2"
+  ],
+  "contract_identity": [
+    {
+      "source_type": "OpenAPI",
+      "locator": "openapi.yaml",
+      "version": "2.0",
+      "fingerprint": "sha256:abc",
+      "authority": "api-owner",
+      "scope": "job operations"
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "SCN-001",
+      "name": "submit job"
+    }
+  ],
+  "operations": [
+    {
+      "operation_id": "submitJob",
+      "contract_ref": "API-001@v2",
+      "scenario_refs": [
+        "SCN-001"
+      ]
+    }
+  ],
+  "semantic_gaps": [],
+  "compatibility": {
+    "supported_combinations": [
+      "frontend-current/backend-2.0"
+    ]
+  },
+  "readiness": {
+    "assessment": "Ready",
+    "blockers": [],
+    "conditions": [],
+    "assessed_at": "2026-08-21T12:00:00+08:00"
+  },
+  "handoff_refs": []
+}

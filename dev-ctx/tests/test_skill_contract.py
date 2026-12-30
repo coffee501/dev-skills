@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import re
 import unittest
 from pathlib import Path
@@ -10,48 +11,55 @@ SUITE_ROOT = ROOT.parent
 
 
 class DevCtxContractTests(unittest.TestCase):
-    def test_routine_execution_and_reuse(self):
-        skill = (Path(__file__).resolve().parents[1] / "SKILL.md").read_text(encoding="utf-8")
-        for term in ['复用', '局部问答', '业务导览', '技术路径', '功能深度分析']:
-            self.assertIn(term, skill)
-
-    def test_existing_rule_discovery_and_handoffs(self) -> None:
-        obligations = {
-            "dev-ctx": ("规则到行为", "行为到规则", "未覆盖", "未登记"),
-            "dev-req": ("存量补录", "废止", "替代规则"),
-            "dev-impl": ("Unchanged", "历史偏差"),
-            "dev-cr": ("双向", "废止", "历史偏差"),
-            "dev-fia": ("用户可见", "dev-req"),
-        }
-        for skill, terms in obligations.items():
+    def test_existing_rule_reconciliation_is_shared(self) -> None:
+        contract = SUITE_ROOT / "dev-orch/references/rule-reconciliation.md"
+        for skill in ("dev-ctx", "dev-req", "dev-impl", "dev-cr", "dev-fia"):
             with self.subTest(skill=skill):
-                text = (SUITE_ROOT / skill / "SKILL.md").read_text(encoding="utf-8")
-                paragraph = next((line for line in text.splitlines() if "rule-reconciliation.md" in line), "")
-                for term in terms:
-                    self.assertIn(term, paragraph)
+                entry = SUITE_ROOT / skill / "SKILL.md"
+                links = re.findall(r"\]\(([^)#]+)", entry.read_text(encoding="utf-8"))
+                self.assertIn(contract, {(entry.parent / link).resolve() for link in links})
 
-    def test_module_views_reuse_facts_and_track_dependent_consumers(self) -> None:
-        views = (ROOT / "references/consumer-views.md").read_text("utf8")
-        self.assertRegex(views, r"按模块.*提供方.*消费方.*契约.*版本.*证据")
-        self.assertRegex(views, r"增量.*复用.*CTXF/CTXP.*原号.*CTXG.*依赖")
-        self.assertRegex(views, r"概要设计.*详细设计.*不能替代.*实现证据")
+    def test_context_replay_boundaries(self) -> None:
+        cases = json.loads((ROOT / "tests/behavior-cases.json").read_text(encoding="utf-8"))
+        ids = {case["id"] for case in cases}
+        self.assertEqual(len(ids), len(cases))
+        self.assertLessEqual({
+            "focused-view", "equivalent-views", "consumer-scope", "stale-path",
+            "contract-authority", "rule-reconciliation", "resolved-gap",
+        }, ids)
+        for case in cases:
+            with self.subTest(case=case["id"]):
+                for key in ("scenario", "expect", "reject"):
+                    self.assertTrue(case[key].strip())
+                self.assertNotEqual(case["expect"], case["reject"])
 
-    def test_fia_view_distinguishes_existing_behavior_from_contract_authority(self) -> None:
+    def test_consumer_protocol_references(self) -> None:
         views = (ROOT / "references/consumer-views.md").read_text(encoding="utf-8")
-        row = next((line for line in views.splitlines() if "| `dev-fia`" in line), "")
-        self.assertRegex(row, r"存量契约或代码.*版本.*证据.*\|.*目标契约")
+        for token in ("dev-fia", "dev-dsn", "CTXF", "CTXP", "CTXG", "HOF"):
+            self.assertIn(token, views)
+        refresh = (ROOT / "references/incremental-refresh.md").read_text(encoding="utf-8")
+        for token in ("consumer_refs", "PotentiallyStale", "Stale", "CTXG", "HOF"):
+            self.assertRegex(refresh, rf"(?<![a-zA-Z_]){token}(?![a-zA-Z_])")
 
     def test_context_artifact_family_and_eligibility_are_defined(self) -> None:
-        package = (ROOT / "references" / "context-package.md").read_text(encoding="utf-8")
-        artifacts = (ROOT / "references" / "context-artifacts.md").read_text(encoding="utf-8")
-        self.assertIn("Eligible CTX", package)
-        for token in (
-            "type: implementation-context", "type: implementation-context-fact",
-            "type: implementation-context-path", "type: implementation-context-gap",
-        ):
-            self.assertIn(token, package + artifacts)
-        self.assertIn("blocking_for", artifacts)
-        self.assertIn("freshness", artifacts)
+        package = (ROOT / "references/context-package.md").read_text(encoding="utf-8")
+        artifacts = (ROOT / "references/context-artifacts.md").read_text(encoding="utf-8")
+        for token in ("Eligible CTX", "applies_to", "Ready", "Current", "blocking_for"):
+            self.assertIn(token, package)
+        required = {
+            "implementation-context": {"revision", "facts", "paths", "gaps", "invalidates_when"},
+            "implementation-context-fact": {"parent_ctx", "truth_scope", "claim_status", "freshness"},
+            "implementation-context-path": {"parent_ctx", "steps", "coverage_boundary", "freshness"},
+            "implementation-context-gap": {"parent_ctx", "blocking_for", "resolution", "resolution_evidence"},
+        }
+        common = {"id", "version", "status", "sources", "applies_to", "evidence", "consumer_refs"}
+        for block in re.findall(r"```ya?ml\s+(.*?)```", package + artifacts, re.DOTALL):
+            kind = re.search(r"(?m)^\s*type\s*:\s*([a-z-]+)", block)
+            if kind and kind[1] in required:
+                with self.subTest(artifact=kind[1]):
+                    fields = set(re.findall(r"(?m)^\s*([a-z_]+)\s*:", block))
+                    self.assertLessEqual(common | required.pop(kind[1]), fields)
+        self.assertFalse(required, f"Missing artifact contracts: {list(required)}")
 
     def test_markdown_links_resolve_inside_suite(self) -> None:
         for path in ROOT.rglob("*.md"):

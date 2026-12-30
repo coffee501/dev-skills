@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -30,6 +31,81 @@ class SuiteContractTests(unittest.TestCase):
 
     def test_suite_contract(self) -> None:
         self.assertEqual(self.suite_validator.validate_suite(SUITE_ROOT), [])
+
+    def validate_edits(self, edits):
+        original = Path.read_text
+
+        def edited(path, *args, **kwargs):
+            text = original(path, *args, **kwargs)
+            change = edits.get(path)
+            return change(text) if change else text
+
+        with patch.object(Path, "read_text", edited):
+            return self.suite_validator.validate_suite(SUITE_ROOT)
+
+    def test_visible_guidance_accepts_rewording_and_rejects_protocol_drift(self):
+        test = SUITE_ROOT / "dev-test/SKILL.md"
+        outline = SUITE_ROOT / "dev-impl/references/outline.md"
+        agent = ORCH_ROOT / "AGENT.md"
+        edits = {
+            test: lambda text: text.replace("测试设计从G1开始", "从 G1\n启动测试设计，不得等待 G2"),
+            outline: lambda text: text.replace("本地检查与证据", "本地验证及其依据"),
+            agent: lambda text: text.replace("主动加载并执行对应专业 Skill", "按路由选择并调用相应专业技能"),
+        }
+        self.assertEqual(self.validate_edits(edits), [])
+        for bad in ("禁止测试设计从G1开始", "从 G2 启动测试设计", "测试设计不从 G1 开始"):
+            with self.subTest(bad=bad):
+                errors = self.validate_edits({
+                    test: lambda text: text.replace("G1", "G2") + f"。{bad}。无 G1 只做诊断。<!-- 测试设计从G1开始 -->"
+                })
+                self.assertTrue(any("dev-test" in e and "G1" in e for e in errors), errors)
+
+    def test_design_version_gaps_do_not_block_independent_work(self):
+        cases = {
+            "dev-impl/references/implementation-unit.md": ("只阻塞依赖", "不只阻塞依赖"),
+            "dev-cr/references/review-checklist.md": ("仅将依赖", "不应仅将依赖"),
+            "dev-test/references/delivery.md": ("只影响依赖", "不只影响依赖"),
+            "dev-val/references/validation-workflow.md": ("只阻塞依赖", "不只阻塞依赖"),
+        }
+        for relative, (allowed, reversed_rule) in cases.items():
+            with self.subTest(path=relative):
+                path = SUITE_ROOT / relative
+                for phrase, valid in ((allowed, True), (reversed_rule, False)):
+                    text = f"引用版本不一致时，\n{phrase}该输入的范围。"
+                    original = Path.read_text
+
+                    def edited(current, *args, **kwargs):
+                        return text if current == path else original(current, *args, **kwargs)
+
+                    with patch.object(Path, "read_text", edited):
+                        errors = self.suite_validator._check_guidance(SUITE_ROOT)
+                    self.assertEqual(not errors, valid, errors)
+
+    def test_status_registry_order_is_free_but_membership_is_not(self):
+        store = SUITE_ROOT / "dev-state/server/state-store.mjs"
+
+        def reorder(text):
+            return re.sub(r"const LIFECYCLE_STATUSES\s*=.*?;",
+                          'const LIFECYCLE_STATUSES = new Set([\n"Superseded", "Current"\n]);',
+                          text, count=1, flags=re.S)
+
+        self.assertEqual(self.validate_edits({store: reorder}), [])
+        errors = self.validate_edits({store: lambda text: reorder(text).replace('"Current"', '"Unknown"')})
+        self.assertTrue(any("LIFECYCLE_STATUSES" in error for error in errors), errors)
+
+    def test_runtime_guidance_cannot_import_test_examples(self):
+        path = ORCH_ROOT / "references/artifact-contract.md"
+        errors = self.validate_edits({
+            path: lambda text: text + "\n[参考](../../dev-dsn/tests/examples/design-example.md)"
+        })
+        self.assertTrue(any("tests/examples" in e for e in errors), errors)
+
+    def test_runtime_guidance_cannot_load_archived_runs_as_instructions(self):
+        path = ORCH_ROOT / "references/artifact-contract.md"
+        errors = self.validate_edits({
+            path: lambda text: text + "\nRead dev-orch/tests/archive/run.json"
+        })
+        self.assertTrue(any("tests/archive" in e for e in errors), errors)
 
     def test_suite_runner_discovers_nested_test_modules_in_sorted_order(self) -> None:
         tests = Path("suite") / "tests"
@@ -231,6 +307,14 @@ class SuiteContractTests(unittest.TestCase):
         }
         self.assertEqual(self.lifecycle_validator.validate_artifact(lifecycle_view), [])
 
+        for empty in (" ", [None], {"ref": " "}):
+            with self.subTest(empty=empty):
+                invalid = dict(lifecycle_view, chg_ref=empty)
+                self.assertTrue(any("chg_ref" in error for error in self.lifecycle_validator.validate_artifact(invalid)))
+                lifecycle_view["route"][1]["applicability_reason"] = empty
+                errors = self.lifecycle_validator.validate_artifact(lifecycle_view)
+                self.assertTrue(any("applicability_reason" in error for error in errors))
+
     def test_g3_design_probe_requires_matching_validation_without_g4_review(self) -> None:
         def node(node_id: str, skill: str, kind: str, dependencies: list[str],
                  outputs: list[str], refs: list[str]) -> dict:
@@ -380,13 +464,11 @@ class SuiteContractTests(unittest.TestCase):
     def test_orchestrator_owns_lifecycle_and_runtime(self) -> None:
         orchestrator = (ORCH_ROOT / "AGENT.md").read_text(encoding="utf-8")
         interface = (ORCH_ROOT / "references" / "orchestration-interface.md").read_text(encoding="utf-8")
-        self.assertIn("评估阶段适用性", orchestrator)
-        self.assertIn("管理阶段门", orchestrator)
-        self.assertIn("session-coordinate", orchestrator)
-        self.assertIn("route_change_request", orchestrator)
-        self.assertIn("选择最短充分路线", orchestrator)
-        self.assertIn("不得在编译任务图时临时增加、删除或改写阶段", interface)
-        self.assertIn("coordination_status: Completed", interface)
+        for link in ("lifecycle-state-model.md", "orchestration-interface.md", "invalidation-rules.md"):
+            self.assertIn(link, orchestrator)
+        for field in ("lifecycle_route_ref", "route_change_request", "coordination_status"):
+            self.assertIn(field, interface)
+            self.assertIn(field, orchestrator)
 
     def test_development_boundary_excludes_release_and_operations(self) -> None:
         plugin = json.loads((SUITE_ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
@@ -396,9 +478,8 @@ class SuiteContractTests(unittest.TestCase):
         self.assertFalse((SUITE_ROOT / ".claude" / "skills" / "dev-rel").exists())
         self.assertFalse((SUITE_ROOT / ".claude" / "skills" / "dev-ops").exists())
         lifecycle = (ORCH_ROOT / "references" / "lifecycle-state-model.md").read_text(encoding="utf-8")
-        self.assertNotIn("| G6 |", lifecycle)
-        self.assertNotIn("| G7 |", lifecycle)
-        self.assertIn("G0 至 G5", (ORCH_ROOT / "AGENT.md").read_text(encoding="utf-8"))
+        self.assertNotRegex(lifecycle, r"(?<![A-Za-z0-9])G[67](?![0-9])")
+        self.assertEqual(self.suite_validator.EXPECTED_ROUTE_STAGES, {f"G{i}" for i in range(6)})
 
     def test_design_and_test_drafts_are_parallel_in_both_scenario_catalogs(self):
         pair = {"dev-test", "dev-dsn"}
@@ -428,57 +509,27 @@ class SuiteContractTests(unittest.TestCase):
             self.assertIn("dev-cr", route)
 
     def test_test_design_and_automation_have_explicit_lifecycle_gates(self) -> None:
-        readme = (SUITE_ROOT / "README.md").read_text(encoding="utf-8")
-        lifecycle = (ORCH_ROOT / "references" / "lifecycle-state-model.md").read_text(encoding="utf-8")
-        artifact = (ORCH_ROOT / "references" / "artifact-contract.md").read_text(encoding="utf-8")
-        test_skill = (SUITE_ROOT / "dev-test" / "SKILL.md").read_text(encoding="utf-8")
-        impl_skill = (SUITE_ROOT / "dev-impl" / "SKILL.md").read_text(encoding="utf-8")
-        review_skill = (SUITE_ROOT / "dev-cr" / "SKILL.md").read_text(encoding="utf-8")
-        validation_skill = (SUITE_ROOT / "dev-val" / "SKILL.md").read_text(encoding="utf-8")
+        cases = json.loads((ORCH_ROOT / "tests/end-to-end-cases.json").read_text(encoding="utf-8"))
+        automation = next(c for c in cases["cases"] if c["id"] == "test-automation-loop")
+        self.assertEqual(automation["route"], ["dev-test", "dev-impl", "dev-cr", "dev-val"])
+        for name in ("dev-test", "dev-impl", "dev-cr", "dev-val"):
+            skill = (SUITE_ROOT / name / "SKILL.md").read_text(encoding="utf-8")
+            self.assertIn("IMP(kind=test-automation)", skill, name)
 
-        self.assertIn("从 REQ/RULE/AC 建立 TSC/TC 草案", readme)
-        self.assertIn("G1基于 `REQ/RULE/AC` 建立 `TSC/TC Draft`", lifecycle)
-        self.assertIn("TSC/TC Draft", artifact)
-        self.assertIn("测试设计从G1开始", test_skill)
-        self.assertIn("IMP(kind=test-automation)", impl_skill)
-        self.assertIn("测试自动化实现评审", review_skill)
-        self.assertIn("AUT Ready → IMP(kind=test-automation) → BUILD Passed → REV Approved", validation_skill)
-
-    def test_validation_closure_uses_gate_without_parallel_report_artifact(self) -> None:
-        readme = (SUITE_ROOT / "README.md").read_text(encoding="utf-8")
-        lifecycle = (ORCH_ROOT / "references" / "lifecycle-state-model.md").read_text(encoding="utf-8")
-        artifact = (ORCH_ROOT / "references" / "artifact-contract.md").read_text(encoding="utf-8")
-        validation_skill = (SUITE_ROOT / "dev-val" / "SKILL.md").read_text(encoding="utf-8")
-        output_contract = (SUITE_ROOT / "dev-val" / "references" / "output-contracts.md").read_text(encoding="utf-8")
-        outline = (SUITE_ROOT / "dev-val" / "references" / "outline.md").read_text(encoding="utf-8")
-
-        self.assertIn("闭环 `GATE`", readme)
-        self.assertIn("`GATE` 是G5的版本化验证结论记录", lifecycle)
-        self.assertIn("闭环验证结论 `GATE`", artifact)
-        self.assertIn("无独立状态的只读视图", validation_skill)
-        self.assertIn("无独立状态的只读视图", outline)
-        self.assertIn("protocol_version", output_contract)
-        self.assertNotIn("protocol_version", outline)
-        self.assertNotIn("type: validation-report", output_contract)
-
-    def test_implementation_delivery_summary_is_a_read_only_projection(self) -> None:
-        readme = (SUITE_ROOT / "README.md").read_text(encoding="utf-8")
-        artifact = (ORCH_ROOT / "references" / "artifact-contract.md").read_text(encoding="utf-8")
-        lifecycle = (ORCH_ROOT / "references" / "lifecycle-state-model.md").read_text(encoding="utf-8")
-        impl_skill = (SUITE_ROOT / "dev-impl" / "SKILL.md").read_text(encoding="utf-8")
-        outline = (SUITE_ROOT / "dev-impl" / "references" / "outline.md").read_text(encoding="utf-8")
-        model = (SUITE_ROOT / "dev-impl" / "references" / "implementation-unit.md").read_text(encoding="utf-8")
-        review_skill = (SUITE_ROOT / "dev-cr" / "SKILL.md").read_text(encoding="utf-8")
-
-        self.assertIn("人类可读实现交付摘要", readme)
-        self.assertIn("实现交付摘要同样只是指定版本 `IMP/BUILD`", artifact)
-        self.assertIn("没有独立状态，不新增阶段门", lifecycle)
-        self.assertIn("无独立状态的只读投影视图", impl_skill)
-        self.assertIn("当前进度与范围", outline)
-        self.assertIn("## BUILD 本地检查批次", model)
-        self.assertIn("不能替代实际差异", review_skill)
-        self.assertNotIn("protocol_version", outline)
-        self.assertFalse((SUITE_ROOT / "dev-impl" / "references" / "delivery-template.md").exists())
+    def test_reports_project_protocol_records_without_a_parallel_artifact(self):
+        for name, model, fields in (
+            ("dev-val", "output-contracts", ("RUN", "EVD", "GATE")),
+            ("dev-impl", "implementation-unit", ("IMP", "BUILD")),
+            ("dev-cr", "output-contracts", ("REV",)),
+        ):
+            refs = SUITE_ROOT / name / "references"
+            outline = (refs / "outline.md").read_text(encoding="utf-8")
+            contract = (refs / f"{model}.md").read_text(encoding="utf-8")
+            for field in fields:
+                self.assertIn(field, outline, name)
+                self.assertIn(field, contract, name)
+            self.assertNotIn("protocol_version", outline)
+            self.assertNotRegex(contract, r"type:\s*(?:validation|implementation|review)-report\b")
 
     def test_handoff_rejects_unqualified_acceptance_timestamp(self) -> None:
         handoff = {

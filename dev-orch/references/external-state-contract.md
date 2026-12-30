@@ -60,7 +60,7 @@ devstate://workspace/{workspace_id}/change/{change_id}/{object_type}/{object_id}
 
 8.x 正式路线的专业节点限定为 `dev-ctx/dev-fix/dev-req/dev-dsn/dev-fia/dev-impl/dev-cr/dev-test/dev-val`，阶段限定为 `G0` 至 `G5`。正式诊断 `dev-fix` 位于 G0。`dev-orch` 是控制入口，`dev-spec` 在正式路线外执行。`dev-ctx` 可承担 G0 上下文核实。仅需业务导览、功能现状说明或局部问答时用 `direct`，无需建立正式状态。
 
-G3 分册从 `dependencies` 读取适用的直接设计上游。每个独立模块用稳定且不同的 `node_id`。例如 G2 声明 `expected_outputs: ["DEC","MOD-order"]`，完成时提供 `outputs: ["DEC-core@v2","MOD-order@v1"]`，每个依赖它的 G3 在 `input_versions` 精确引用这两个版本。公共约定可用上游 G3 的 `DATA/API` 引用。按实际共享范围拆分节点，避免无关模块互相等待。
+G3 分册从 `dependencies` 读取适用的直接设计上游。每个独立模块用稳定且不同的 `node_id`。例如 G2 声明 `expected_outputs: ["DEC","MOD-core"]`，完成时提供 `outputs: ["DEC-core@v2","MOD-core@v1"]`，每个依赖它的 G3 在 `input_versions` 精确引用这两个版本。公共约定可用上游 G3 的 `DATA/API` 引用。按实际共享范围拆分节点，避免无关模块互相等待。
 
 状态服务在认领、绑定运行和成功收尾时，按工作区、变更、节点取最近一次成功快照，核对依赖指纹和逐级设计输入。G2、G3 标记完成时，路线声明的设计类型或具体编号必须有对应输出，少交或同号多版返回 `INVALID_ARGUMENT`。每个输出的设计编号只能带一个正整数版本。若已登记制品，还要符合当前类型、版本和有效性。缺少、混用或过期返回 `STALE_INPUT`，可按阻塞或取消收尾。无类型声明且无版本输出的历史节点只校验完成和路线范围。`Completed` 不能代替正文评审或 G2/G3 确认。未声明设计依赖的直接 G3 独立执行。
 
@@ -107,7 +107,7 @@ Python 校验器仍按 7.x 解释历史记录。旧快照与审计按原身份�
 
 ### FIA 核对工作项
 
-正式路线的初稿和对应产品实现分别在 `outputs` 返回版本引用，如 `FIA-orders@v1` 和 `IMP-orders@v2`。核对工作项的 `input_versions` 引用适用契约、当前 FIA 和对应 IMP，另附实际差异和构建定位信息。契约身份、消费范围及差异语义由 `dev-fia` 核实。
+正式路线的初稿和对应产品实现分别在 `outputs` 返回版本引用。核对工作项的 `input_versions` 引用适用契约、当前 FIA 和对应 IMP，另附实际差异和构建定位信息。契约身份、消费范围及差异语义由 `dev-fia` 核实。
 
 `work_claim`、`agent_run_bind` 和成功 `work_complete` 按工作区、变更和节点依赖闭包指纹核实最近完成的输入。FIA 取初稿和同一核对节点最近一次成功输出中较新的记录。各产品节点均须完成，任一必需版本缺失或已过期时返回 `STALE_INPUT`。新候选须使用新版本引用，重新派发核对。旧核对记录仍可追溯。
 

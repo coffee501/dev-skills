@@ -16,36 +16,39 @@ class DesignEvidence(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.base = Path(directory.name)
         self.arch = """# 系统边界
-## FLOW-002 部分派车
-订单域持有写入权。派车与拆单同一事务，冲突整体回滚。
+## FLOW-002 并行处理前的批次拆分
+批次模块持有写入权。调度登记与批次拆分在同一事务内完成，冲突整体回滚。
 ## 模块任务
-| 订单 | FLOW-002 | VAL-002 | 拆单守恒 |
-| 派车 | FLOW-002 | VAL-002 | 触发拆单 |
+| 批次 | FLOW-002 | VAL-002 | 分片前后记录总数不变 |
+| 调度 | FLOW-002 | VAL-002 | 触发批次拆分 |
 """
-        self.detail = """# 订单
-| DET-103 | 拆单 |
-## DET-103 拆单
+        self.detail = """# 批次
+| DET-103 | 拆分批次 |
+## DET-103 拆分批次
 继承 FLOW-002、VAL-002，关联 AC-004、DVAL-101。
 ### 算法
 ```text
 校验分配
-新建子单并迁移关联
-若子单量合计不等于原量则回滚
+若任一原记录被遗漏或重复分配则拒绝
+创建分片并迁移记录关联
+若各分片记录数之和不等于原批次记录数则回滚
 写事件并提交
 ```
-## DET-104 派车
-调用 DET-103，冲突方不留新单。
+## DET-104 登记调度
+调用 DET-103，冲突方不保留新分片。
 """
         self.rules = [
-            {"file": "概要.md", "section": "FLOW-002 部分派车",
-             "requires": ["订单域持有写入权", "冲突整体回滚"]},
+            {"file": "概要.md", "section": "FLOW-002 并行处理前的批次拆分",
+             "requires": ["批次模块持有写入权", "冲突整体回滚"]},
             {"file": "概要.md", "section": "模块任务",
-             "requires": ["订单 | FLOW-002 | VAL-002 | 拆单守恒", "派车 | FLOW-002 | VAL-002 | 触发拆单"]},
-            {"file": "订单.md", "section": "DET-103 拆单",
+             "requires": ["批次 | FLOW-002 | VAL-002 | 分片前后记录总数不变",
+                          "调度 | FLOW-002 | VAL-002 | 触发批次拆分"]},
+            {"file": "详设.md", "section": "DET-103 拆分批次",
              "requires": ["FLOW-002、VAL-002", "AC-004、DVAL-101"],
-             "ordered": ["校验分配", "新建子单并迁移关联", "若子单量合计不等于原量则回滚", "写事件并提交"]},
-            {"file": "订单.md", "section": "DET-104 派车",
-             "requires": ["调用 DET-103", "冲突方不留新单"]},
+             "ordered": ["校验分配", "若任一原记录被遗漏或重复分配则拒绝", "创建分片并迁移记录关联",
+                         "若各分片记录数之和不等于原批次记录数则回滚", "写事件并提交"]},
+            {"file": "详设.md", "section": "DET-104 登记调度",
+             "requires": ["调用 DET-103", "冲突方不保留新分片"]},
         ]
 
     def test_typed_contracts_are_scoped_to_each_end_and_direction(self):
@@ -54,7 +57,7 @@ class DesignEvidence(unittest.TestCase):
             {"file": name, "section": section, "contracts": [
                 {"entry": entry, "column": column, "fields": fields}]}
             for name, section, entry, column in [
-                ("读取详设.md", "读取", "read", 3), ("订单.md", "导入", "import", 2)]]
+                ("读取详设.md", "读取", "read", 3), ("详设.md", "导入", "import", 2)]]
         reader = self.base / "读取详设.md"
         contract = "# 读取\n入口 | 入 | 出\n---|---|---\nread | q:Query | ids:Key[]、note:Text?"
         reader.write_text(contract, encoding="utf-8")
@@ -88,7 +91,7 @@ class DesignEvidence(unittest.TestCase):
     def test_contract_suffixes_cannot_turn_arrays_or_optional_fields_into_scalars(self):
         doc = "# 解析\n方法 | 输出\n---|---\nparse | "
         spec = {"entry": "parse", "column": 2, "fields": ["line.number:Int"]}
-        rule = {"file": "订单.md", "section": "解析", "contracts": [spec]}
+        rule = {"file": "详设.md", "section": "解析", "contracts": [spec]}
         for value in ["Int []", "Int ?", "Int [ ] ?", "Int<Long>", "Int.Other"]:
             with self.subTest(value=value):
                 self.detail = doc + "line.number:" + value
@@ -100,7 +103,7 @@ class DesignEvidence(unittest.TestCase):
         self.assertTrue(self.errors([rule]))
 
     def test_recovery_uses_evidence_available_at_each_interruption(self):
-        rules = [{"file": "订单.md", "section": "导入", "relations": [
+        rules = [{"file": "详设.md", "section": "导入", "relations": [
             {"when": ["受理"], "expect": ["保存行号"]},
             {"when": ["恢复"], "expect": ["读取行号"], "reject": ["重新编号"]},
             {"when": ["结果未知"], "expect": ["先查证", "核实提交结果"]},
@@ -122,7 +125,7 @@ class DesignEvidence(unittest.TestCase):
 
     def errors(self, rules=None):
         (self.base / "概要.md").write_text(self.arch, encoding="utf-8")
-        (self.base / "订单.md").write_text(self.detail, encoding="utf-8")
+        (self.base / "详设.md").write_text(self.detail, encoding="utf-8")
         return check(self.base, self.rules if rules is None else rules)
 
     def test_multiple_books_standalone_and_combined(self):
@@ -130,21 +133,62 @@ class DesignEvidence(unittest.TestCase):
         self.assertEqual(self.errors(self.rules[:2]), [])
         self.assertEqual(self.errors(self.rules[2:]), [])
         self.detail = self.arch + self.detail
-        self.assertEqual(self.errors([dict(rule, file="订单.md") for rule in self.rules]), [])
+        self.assertEqual(self.errors([dict(rule, file="详设.md") for rule in self.rules]), [])
 
     def test_delivery_example_accepts_a_single_feature_without_history(self):
         guide = (ROOT / "references/delivery.md").read_text(encoding="utf-8")
         rules = json.loads(guide.split("```json\n", 1)[1].split("```", 1)[0])
         draft = self.base / "草稿.md"
-        current = "# 保存草稿\n## 处理\n版本过期时不写入。"
+        current = "# DET-03 保存草稿\n## 处理\n版本过期时不写入。"
         draft.write_text(current, encoding="utf-8")
         self.assertEqual(check(self.base, rules), [])
-        draft.write_text(current.replace("不写入", "仍提交") + "\n# 历史\n" +
+        draft.write_text(current.replace("不写入", "不拒绝，仍提交") + "\n# 历史\n" +
                          "## 处理\n版本过期时拒绝。", encoding="utf-8")
         self.assertTrue(check(self.base, rules))
 
+    def test_single_subject_relations_do_not_require_headings_or_tables(self):
+        rule = {"file": "详设.md", "scope": "document", "relations": [
+            {"when": ["显式 0", "值为零"], "expect": ["关闭", "停用"],
+             "reject": ["继承上层值", "不关闭"]}]}
+        for text in ("显式 0 表示关闭。", "# 配置生效规则\n值为零时停用。",
+                     "## 读取配置\n- **显式 0** 表示关闭。",
+                     "输入 | 结果\n--- | ---\n显式 0 | 关闭"):
+            with self.subTest(text=text):
+                self.detail = text
+                self.assertEqual(self.errors([rule]), [])
+        for text in ("不能认为显式 0 表示关闭，应当继承上层值。", "值为零时不关闭。",
+                     "显式 0 时跳过。\n\n缺省时关闭。", "## 显式 0 表示关闭"):
+            with self.subTest(text=text):
+                self.detail = text
+                self.assertTrue(self.errors([rule]))
+
+    def test_heading_id_survives_rewording_without_borrowing_from_other_units(self):
+        rule = {"file": "详设.md", "section_id": "DET-103", "relations": [
+            {"when": ["版本过期"], "expect": ["拒绝"], "reject": ["仍提交"]}]}
+        for title in ("## DET-103 保存", "### 2. 更新草稿（`DET-103`）", "# **DET-103**"):
+            self.detail = f"{title}\n版本过期时拒绝。"
+            self.assertEqual(self.errors([rule]), [])
+        for wrong in ("DET-1030", "DET-103-a", "DET-103.1", "XDET-103", "DET-103@v2"):
+            self.detail = f"## {wrong}\n版本过期时拒绝。"
+            self.assertTrue(self.errors([rule]))
+        good = "## DET-103\n版本过期时拒绝。\n"
+        for bad in (good + good, "<!--\n" + good + "-->", "```md\n" + good + "```",
+                    "## DET-103\n版本过期时仍提交。\n## 历史\n版本过期时拒绝。"):
+            self.detail = bad
+            self.assertTrue(self.errors([rule]))
+
+    def test_scope_is_explicit_and_never_widens_on_lookup_failure(self):
+        base = {"file": "详设.md", "relations": [{"when": ["冲突"], "expect": ["拒绝"]}]}
+        self.detail = "## DET-1 保存\n冲突时拒绝。"
+        for spec in ({}, {"section": "保存"}, {"scope": "unknown"}, {"section_id": ""},
+                     {"section_id": ["DET-1"]}, {"section_id": "DET-1", "section": "DET-1 保存"},
+                     {"section_id": "DET-1", "scope": "document"},
+                     {"scope": "document", "section": "DET-1 保存"}):
+            with self.subTest(spec=spec):
+                self.assertTrue(self.errors([dict(base, **spec)]))
+
     def test_relations_allow_equivalent_steps_and_tables_without_old_signatures(self):
-        rules = [{"file": "订单.md", "section": "合并草稿",
+        rules = [{"file": "详设.md", "section": "合并草稿",
                   "relations": [{"when": ["版本过期", "版本冲突"], "expect": ["拒绝", "不写入"],
                                  "reject": ["仍提交"]}]}]
         for text in ["1. 版本过期就拒绝本次保存。", "遇到**版本冲突**时，\n不写入任何草稿。",
@@ -155,7 +199,7 @@ class DesignEvidence(unittest.TestCase):
                 self.assertEqual(self.errors(rules), [])
 
     def test_relations_cannot_borrow_the_result_from_a_different_branch(self):
-        rules = [{"file": "订单.md", "section": "合并草稿",
+        rules = [{"file": "详设.md", "section": "合并草稿",
                   "relations": [{"when": ["冲突"], "expect": ["拒绝"], "reject": ["仍提交"]}]}]
         for text in ["冲突时返回。\n\n无权限则拒绝。", "1. 冲突时返回\n2. 其他情况拒绝",
                      "| 冲突 | 返回 |\n| 越权 | 拒绝 |", "<!-- 冲突则拒绝 -->",
@@ -167,7 +211,7 @@ class DesignEvidence(unittest.TestCase):
                 self.assertTrue(self.errors(rules))
 
     def test_relations_respect_quoted_blocks_and_table_boundaries(self):
-        rules = [{"file": "订单.md", "section": "保存",
+        rules = [{"file": "详设.md", "section": "保存",
                   "relations": [{"when": ["冲突"], "expect": ["拒绝"], "reject": ["放行"]}]}]
         for text, valid in [
             ("> - 冲突时放弃\n> - 越权时拒绝", False),
@@ -189,7 +233,7 @@ class DesignEvidence(unittest.TestCase):
                 self.assertEqual(not self.errors(rules), valid)
 
     def test_only_a_table_header_and_separator_turn_pipes_into_row_boundaries(self):
-        rules = [{"file": "订单.md", "section": "保存",
+        rules = [{"file": "详设.md", "section": "保存",
                   "relations": [{"when": ["冲突"], "expect": ["拒绝"], "reject": ["放行"]}]}]
         for text, valid in [
             ("冲突 | 越权 => 拒绝", True),
@@ -206,11 +250,11 @@ class DesignEvidence(unittest.TestCase):
                 self.assertEqual(not self.errors(rules), valid)
 
     def test_relations_preserve_calculation_and_ignore_emphasis(self):
-        rules = [{"file": "订单.md", "section": "费用",
-                  "relations": [{"when": ["整箱"], "expect": ["总量=箱数*容量"]}]}]
-        self.detail = "# 费用\n**整箱**时\n**总量** = 箱数 * 容量"
+        rules = [{"file": "详设.md", "section": "数据长度",
+                  "relations": [{"when": ["等长分块"], "expect": ["总长度=块数*块长"]}]}]
+        self.detail = "# 数据长度\n**等长分块**时\n**总长度** = 块数 * 块长"
         self.assertEqual(self.errors(rules), [])
-        self.detail = "# 费用\n整箱时，`总量=箱数容量`"
+        self.detail = "# 数据长度\n等长分块时，`总长度=块数块长`"
         self.assertTrue(self.errors(rules))
 
     def test_invalid_relation_rules_are_not_silently_ignored(self):
@@ -221,8 +265,8 @@ class DesignEvidence(unittest.TestCase):
                 self.assertTrue(self.errors([dict(self.rules[2], relations=value)]))
 
     def test_critical_lines_keep_branch_result_and_order_local_to_the_feature(self):
-        steps = ["校验分配", "若子单量合计不等于原量则回滚", "写事件并提交"]
-        rules = [{"file": "订单.md", "section": ["DET-103 拆单", "算法"], "lines": steps}]
+        steps = ["校验分配", "若各分片记录数之和不等于原批次记录数则回滚", "写事件并提交"]
+        rules = [{"file": "详设.md", "section": ["DET-103 拆分批次", "算法"], "lines": steps}]
         self.detail += "\n### 算法\n" + "\n".join(steps)
         self.detail = self.detail.replace(steps[1], "  " + steps[1] + "  ", 1)
         self.assertEqual(self.errors(rules), [])
@@ -243,7 +287,7 @@ class DesignEvidence(unittest.TestCase):
     def test_caller_and_provider_agree_on_current_result_even_if_history_differs(self):
         self.detail += "\n## 历史\n只返回首项\n## 目标\n返回全部结果\n"
         self.arch += "\n## 调用方\n消费全部结果\n"
-        rules = [{"file": "订单.md", "section": "目标", "lines": ["返回全部结果"]},
+        rules = [{"file": "详设.md", "section": "目标", "lines": ["返回全部结果"]},
                  {"file": "概要.md", "section": "调用方", "lines": ["消费全部结果"]}]
         self.assertEqual(self.errors(rules), [])
         self.detail = self.detail.replace("只返回首项", "返回全部结果")
@@ -282,33 +326,33 @@ class DesignEvidence(unittest.TestCase):
         self.assertEqual([part.strip() for part in headings["结果"]], ["空列表", "已提交"])
 
     def test_architecture_covers_capabilities_and_shared_guarantees_without_programs(self):
-        original = """# 文档库
+        original = """# 版本检索
 ## 功能与模块
 | 需求 | 能力 | 责任模块 |
 | --- | --- | --- |
-| REQ-001 | 检索 | 查询域 |
-| REQ-002 | 归档 | 档案域 |
+| REQ-001 | 检索 | 查询模块 |
+| REQ-002 | 发布版本 | 存储模块 |
 ## 版本可见性
-档案域是版本唯一写入方。归档生效后通知查询域。
-索引同步失败时仍可检索旧版本，由查询域负责恢复。
+存储模块是版本唯一写入方。版本发布生效后通知查询模块。
+索引同步失败时仍可检索旧版本，由查询模块负责恢复。
 """
         rules = [
             {"file": "概要.md", "section": "功能与模块",
-             "rows": [["REQ-001", "检索", "查询域"], ["REQ-002", "归档", "档案域"]]},
+             "rows": [["REQ-001", "检索", "查询模块"], ["REQ-002", "发布版本", "存储模块"]]},
             {"file": "概要.md", "section": "版本可见性",
-             "requires": ["档案域是版本唯一写入方", "仍可检索旧版本", "由查询域负责恢复"],
-             "ordered": ["归档生效", "通知查询域"]},
+             "requires": ["存储模块是版本唯一写入方", "仍可检索旧版本", "由查询模块负责恢复"],
+             "ordered": ["版本发布生效", "通知查询模块"]},
         ]
         self.arch = original
         self.detail = ""
         self.assertEqual(self.errors(rules), [])
         self.detail = original
         for broken in (
-            original.replace("检索 | 查询域", "检索 | 档案域"),
+            original.replace("检索 | 查询模块", "检索 | 存储模块"),
             original.split("## 版本可见性")[0],
-            original.replace("归档生效后通知查询域", "通知查询域后归档生效"),
+            original.replace("版本发布生效后通知查询模块", "通知查询模块后版本发布生效"),
             original.replace("唯一写入方", "读取方"),
-            original.replace("由查询域负责恢复", "恢复待定") + "\n## 历史方案\n由查询域负责恢复",
+            original.replace("由查询模块负责恢复", "恢复待定") + "\n## 历史方案\n由查询模块负责恢复",
         ):
             with self.subTest(broken=broken):
                 self.arch = broken
@@ -316,7 +360,7 @@ class DesignEvidence(unittest.TestCase):
 
     def test_detail_cannot_substitute_an_architecture_promise_for_implementation(self):
         self.assertEqual(self.errors(), [])
-        self.detail = self.detail.replace("若子单量合计不等于原量则回滚", "保证拆单守恒")
+        self.detail = self.detail.replace("若各分片记录数之和不等于原批次记录数则回滚", "保证分片前后记录总数不变")
         self.assertEqual(self.errors(self.rules[:2]), [])
         self.assertTrue(self.errors(self.rules[2:]))
 
@@ -324,38 +368,39 @@ class DesignEvidence(unittest.TestCase):
         original = self.detail
         for change in (
             original.split("## DET-103")[0],
-            original.replace("## DET-103 拆单", "## DET-103 查询"),
+            original.replace("## DET-103 拆分批次", "## DET-103 查询"),
             original.replace("DVAL-101", "DVAL-102"),
             original.replace("### 算法", "## 其他单元"),
+            original.replace("若任一原记录被遗漏或重复分配则拒绝", "仅校验总数"),
             original.replace("不等于", "等于"),
             original.replace("校验分配\n", "").replace("写事件并提交", "写事件并提交\n校验分配"),
-            original + "## DET-103 拆单\n过期副本",
+            original + "## DET-103 拆分批次\n过期副本",
         ):
             self.detail = change
             with self.subTest(text=change):
                 self.assertTrue(self.errors())
 
     def test_scope_and_version_cannot_be_borrowed(self):
-        self.arch = self.arch.replace("派车 | FLOW-002", "派车 | FLOW-003")
+        self.arch = self.arch.replace("调度 | FLOW-002", "调度 | FLOW-003")
         self.assertTrue(self.errors())
         self.assertEqual(self.errors(self.rules[2:]), [])
         self.assertTrue(self.errors([dict(self.rules[2], file="不存在.md")]))
 
     def test_no_empty_or_malformed_approval(self):
         for rules in ([], [{}], [dict(self.rules[0], requires=[])],
-                      [dict(self.rules[0], requires="订单")], [dict(self.rules[0], typo=["订单"])],
+                      [dict(self.rules[0], requires="批次")], [dict(self.rules[0], typo=["批次"])],
                       [dict(self.rules[0], file="../外部文件.md")]):
             with self.subTest(rules=rules):
                 self.assertTrue(self.errors(rules))
 
     def test_heading_in_example_does_not_count(self):
-        self.detail = "```md\n## DET-104 派车\n调用 DET-103，冲突方不留新单。\n```\n"
+        self.detail = "```md\n## DET-104 登记调度\n调用 DET-103，冲突方不保留新分片。\n```\n"
         self.assertTrue(self.errors(self.rules[-1:]))
 
     def test_repeated_headings_are_scoped_to_the_selected_feature(self):
         self.detail = ("# 设计\n## 导入\n### 异常处理\n撤销写入\n"
                        "## 导出\n### 异常处理\n清理临时文件\n")
-        rule = {"file": "订单.md", "section": ["导入", "异常处理"], "requires": ["撤销写入"]}
+        rule = {"file": "详设.md", "section": ["导入", "异常处理"], "requires": ["撤销写入"]}
         self.assertEqual(self.errors([rule]), [])
         for section in ("异常处理", ["导出", "异常处理"], ["设计", "异常处理"],
                         [], ["导入", ""], ["导入", None], [["导入"]]):
@@ -365,7 +410,7 @@ class DesignEvidence(unittest.TestCase):
         self.assertTrue(self.errors([rule]))
 
     def test_table_layout_does_not_change_the_expected_contract(self):
-        rule = {"file": "订单.md", "section": "字段", "rows": [["版本", "必填"]]}
+        rule = {"file": "详设.md", "section": "字段", "rows": [["版本", "必填"]]}
         self.detail = "## 字段\n名称 | 约束\n--- | ---\n版本 | 必填\n"
         self.assertEqual(self.errors([rule]), [])
         self.detail = self.detail.replace("必填", "可空")
@@ -397,15 +442,15 @@ class DesignEvidence(unittest.TestCase):
 
     def test_contract_facts_stay_in_the_same_table_row(self):
         table = ("| 字段 | 类型 | 约束 |\n| :--- | --- | ---: |\n"
-                 "| order_id | varchar(36) | NN |\n| qty | decimal(18,6) | 可空 |\n")
-        rule = {"file": "订单.md", "section": "字段定义",
-                "rows": [["order_id", "varchar(36)", "NN"], ["qty", "decimal(18,6)", "可空"]]}
+                 "| batch_id | varchar(36) | NN |\n| weight | decimal(18,6) | 可空 |\n")
+        rule = {"file": "详设.md", "section": "字段定义",
+                "rows": [["batch_id", "varchar(36)", "NN"], ["weight", "decimal(18,6)", "可空"]]}
         self.detail += "## 字段定义\n"
         prefix = self.detail
         self.detail += table
         self.assertEqual(self.errors([rule]), [])
         for broken in (table.replace("NN", "可空").replace("18,6) | 可空", "18,6) | NN"),
-                       table.replace("qty", "actual_qty"), table.replace("18,6", "18,3"),
+                       table.replace("weight", "actual_weight"), table.replace("18,6", "18,3"),
                        "```md\n" + table + "```", "<!--\n" + table + "-->",
                        "## 历史版本\n" + table, table.split("\n", 2)[2], table + "\n" + table):
             self.detail = prefix + broken
@@ -414,9 +459,9 @@ class DesignEvidence(unittest.TestCase):
 
     def test_contract_rows_preserve_escaped_pipes_and_ignore_example_tables(self):
         table = ("| 方法 | 路径 | 权限 |\n| --- | --- | --- |\n"
-                 "| POST | /orders/split | OWNER\\|ADMIN |\n")
-        rule = {"file": "订单.md", "section": "访问",
-                "rows": [["POST", "/orders/split", "OWNER|ADMIN"]]}
+                 "| POST | /batches/split | OWNER\\|ADMIN |\n")
+        rule = {"file": "详设.md", "section": "访问",
+                "rows": [["POST", "/batches/split", "OWNER|ADMIN"]]}
         self.detail += "## 访问\n~~~~md\n" + table + "~~~~\n" + table
         self.assertEqual(self.errors([rule]), [])
         self.detail = self.detail.removesuffix(table) + table.replace(r"\|", "|")
@@ -428,24 +473,24 @@ class DesignEvidence(unittest.TestCase):
             self.assertTrue(self.errors([dict(base, rows=bad)]))
         self.assertTrue(self.errors([dict(base, rows=[["a", "b"]], diagram="flowchart")]))
 
-    def test_rename_examples_distinguish_module_results_from_program_steps(self):
-        refs = ROOT / "references"
-        self.arch = (refs / "architecture-example.md").read_text(encoding="utf-8")
-        self.detail = (refs / "design-example.md").read_text(encoding="utf-8")
-        rules = [
-            {"file": "概要.md", "section": "2. 系统边界与总体架构", "diagram": "flowchart",
-             "requires": ["M -->|唯一写入方| S", "Q -->|只读已提交结果| S"]},
-            {"file": "概要.md", "section": "4. 核心流程与模块协作", "diagram": "sequenceDiagram",
-             "requires": ["M-->>W: 整批冲突", "M-->>W: 结果待核实"]},
-            {"file": "订单.md", "section": "批量改名期间读取条目", "diagram": "sequenceDiagram",
-             "ordered": ["事务内更新 A", "独立读取 A", "B 版本冲突", "回滚本批", "再次请求 A"]},
-        ]
-        self.assertEqual(self.errors(rules), [])
-        self.arch = self.arch.replace("M-->>W: 结果待核实", "M-->>W: 修改失败")
-        self.assertTrue(self.errors(rules[:2]))
-        self.assertEqual(self.errors(rules[2:]), [])
-        self.detail = self.detail.replace("W->>S: 回滚本批", "W->>S: 保证整批生效")
-        self.assertTrue(self.errors(rules[2:]))
+    def test_selection_examples_distinguish_promised_result_from_implementation(self):
+        examples = ROOT / "tests/examples"
+        self.arch = (examples / "architecture-example.md").read_text(encoding="utf-8")
+        self.detail = (examples / "design-example.md").read_text(encoding="utf-8")
+        # Check this scenario's failure semantics without prescribing headings or diagrams.
+        overview = {"file": "概要.md", "scope": "document", "relations": [
+            {"when": ["读取失败"], "expect": ["只返回错误"], "reject": ["仍返回已选项"]}]}
+        detail = {"file": "详设.md", "section_id": "DET-01", "relations": [
+            {"when": ["读取失败"], "expect": ["返回原错误", "传回原错误"],
+             "reject": ["退出循环", "返回已选项"]}]}
+        self.assertEqual(self.errors([overview, detail]), [])
+        self.detail = self.detail.replace("直接返回原错误", "传回原错误")
+        self.assertEqual(self.errors([detail]), [])
+        self.detail = self.detail.replace("传回原错误", "退出循环")
+        self.assertTrue(self.errors([detail]))
+        self.assertEqual(self.errors([overview]), [])
+        self.arch = self.arch.replace("读取失败只返回错误", "读取失败仍返回已选项")
+        self.assertTrue(self.errors([overview]))
 
     def test_sequence_checks_order_inside_diagram_only(self):
         self.arch = self.arch.split("## 模块任务")[0]

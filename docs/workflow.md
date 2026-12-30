@@ -183,7 +183,7 @@ flowchart TD
 | G2 概要 | 按[概要设计指南](../dev-dsn/references/architecture.md)说明整体技术方案，把每项能力对应到责任模块，沿核心场景核对协作、数据权威和失败后果。按[概要目录](../dev-dsn/references/architecture-outline.md)组织，依据[概要交付](../dev-dsn/references/architecture-delivery.md)核对 `DEC/MOD/FLOW/VAL`、模块级详设输入及约束 |
 | G3 详细 | 沿调用链说明[实现单元](../dev-dsn/references/implementation-unit.md)、核心方法、数据读写、契约、并发、异常、迁移与回滚。按[详细目录](../dev-dsn/references/outline.md)组织内容，依据[详细交付](../dev-dsn/references/delivery.md)核对 AC、实现落点、可观察结果和验证点 |
 
-用批量改名对照两个阶段。[概要示例](../dev-dsn/references/architecture-example.md)说明谁决定整批是否生效、并发读取能看到什么。[详设示例](../dev-dsn/references/design-example.md)给出条件更新、回滚和返回结果。程序级开发计划随 G3 交付。已有架构能够满足要求时直接交付详设。
+已有架构能够满足要求时直接交付详设。程序级开发计划随 G3 交付。评审时从实际输入推演关键分支和可观察结果。即使项目合并章节、调整标题或改用文字说明，也按同一需求和约束核对结论。
 
 局部决策可合册为《技术设计说明书》。复杂项目可按概要、公共约定和模块详细设计分册。详设从模块任务进入具体 `DET` 正文或有效的原设计引用，保留跨对象状态联动、核心算法、失败路径与验证依据。
 
@@ -221,7 +221,7 @@ flowchart LR
 
 ### dev-fix：诊断缺陷与跟踪修复
 
-用 `$dev-orch 只分析订单偶发重复，不修改代码` 获取诊断报告。用 `$dev-fix 修复分页末页遗漏并回归` 启动修复。独立诊断与报告由 dev-fix 完成，要求实施时主会话自动接续 dev-orch。专业子任务仅返回证据。正式路线将诊断放在 G0，已确认的根因可以复用。实施、独立评审和验证继续遵循 G4、G5 的适用条件。
+用 `$dev-orch 只分析任务偶发重复执行，不修改代码` 获取诊断报告。用 `$dev-fix 修复分页末页遗漏并回归` 启动修复。独立诊断与报告由 dev-fix 完成，要求实施时主会话自动接续 dev-orch。专业子任务仅返回证据。正式路线将诊断放在 G0，已确认的根因可以复用。实施、独立评审和验证继续遵循 G4、G5 的适用条件。
 
 [技能说明](../dev-fix/SKILL.md)与[报告模板](../dev-fix/templates/fix-report.md)覆盖快速修复、标准修复和深度诊断。
 

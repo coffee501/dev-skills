@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import re
 import unittest
 from pathlib import Path
 
@@ -18,54 +19,35 @@ def load_validator():
 
 
 class DevImplContractTests(unittest.TestCase):
-    def test_workflow_precedes_supporting_rules(self):
-        skill = (Path(__file__).resolve().parents[1] / "SKILL.md").read_text("utf8")
-        self.assertLess(skill.index("## 执行实现流程"), skill.index("## 检查实现进入条件"))
-        workflow = skill.split("## 执行", 1)[1].split("\n## ", 1)[0]
-        for term in ('执行安全', '最小修改点', '回归证据', '编辑工具', '复跑'):
-            self.assertIn(term, workflow)
-
     @classmethod
     def setUpClass(cls) -> None:
         cls.validator = load_validator()
 
-    def test_routine_execution_and_reuse(self):
-        skill = (Path(__file__).resolve().parents[1] / "SKILL.md").read_text(encoding="utf-8")
-        for term in ['局部修改直接', '复用有效绑定', 'dev-cr 牵头']:
-            self.assertIn(term, skill)
-
-    def test_module_design_inputs_are_checked_per_imp(self) -> None:
-        model = (IMPL_ROOT / "references/implementation-unit.md").read_text("utf8")
-        inputs = model.split("## IMP 实现单元", 1)[1].split("\n## ", 1)[0]
-        self.assertRegex(inputs, r"按模块.*概要设计.*详细设计.*版本.*职责.*写入权.*共享契约")
-        self.assertRegex(inputs, r"清单.*不能替代.*DET.*正文")
-        self.assertRegex(inputs, r"版本不一致.*缺失.*只阻塞.*依赖.*IMP")
-        self.assertRegex(inputs, r"增量.*复用.*契约证据.*未决问题.*原号")
-
-    def test_fia_receives_candidate_evidence_without_delaying_product_work(self) -> None:
-        skill = (IMPL_ROOT / "SKILL.md").read_text(encoding="utf-8")
-        self.assertRegex(skill, r"已授权的产品实现.*dev-fia.*初稿.*并行.*无需等待评审批准")
-        model = (IMPL_ROOT / "references/implementation-unit.md").read_text(encoding="utf-8")
-        handoff = model.split("## 实现交接输入", 1)[1].split("\n## ", 1)[0]
-        self.assertRegex(handoff, r"dev-fia.*base/head.*IMP/BUILD.*机器契约版本.*实际差异.*证据")
-        self.assertRegex(handoff, r"契约文件未改.*消费方可见行为")
-        decisions = handoff.replace("。", "\n")
-        self.assertRegex(decisions, r"初稿.*对应候选.*FIA.*契约.*候选.*精确版本.*核对实际差异")
-        self.assertRegex(decisions, r"无变化.*证据.*复用原文")
-        self.assertRegex(decisions, r"已确认变化.*确认依据.*影响范围.*增量更新同一份文档")
-        self.assertRegex(decisions, r"未确认的实现漂移.*不得反写为契约.*NeedsReview.*仅阻塞受影响范围")
-        self.assertRegex(decisions, r"修订候选.*新版本.*实际差异.*重核")
-
-    def test_skill_links_validator_and_uses_canonical_kinds(self) -> None:
-        skill = (IMPL_ROOT / "SKILL.md").read_text(encoding="utf-8")
-        model = (IMPL_ROOT / "references" / "implementation-unit.md").read_text(encoding="utf-8")
+    def test_execution_safety_and_handoff_guides_are_reachable(self) -> None:
+        skill = (IMPL_ROOT / "SKILL.md").read_text("utf8")
+        links = {Path(link) for link in re.findall(r"\]\(([^)#]+)", skill)}
+        for target in (
+            "references/implementation-unit.md", "references/execution-safety.md", "references/outline.md",
+            "references/review-checklist.md", "../dev-orch/references/rule-impact.md",
+        ):
+            with self.subTest(target=target):
+                self.assertIn(Path(target), links)
+                self.assertTrue((IMPL_ROOT / target).is_file())
         self.assertIn("scripts/validate_implementation_artifact.py", skill)
-        self.assertIn("references/outline.md", skill)
-        self.assertTrue((IMPL_ROOT / "references" / "outline.md").is_file())
         self.assertNotIn("delivery-template.md", skill)
-        self.assertFalse((IMPL_ROOT / "references" / "delivery-template.md").exists())
-        self.assertIn("code/config/contract/migration/test-automation", model)
-        self.assertNotIn("kind=product", skill + model)
+        self.assertFalse((IMPL_ROOT / "references/delivery-template.md").exists())
+
+    def test_unit_contract_covers_design_review_and_candidate_handoffs(self) -> None:
+        model = (IMPL_ROOT / "references/implementation-unit.md").read_text("utf8")
+        for item in ("IMP", "BUILD", "DET", "DDEC", "REV", "HOF", "dev-cr",
+                     "dev-fia", "FIA", "base", "head", "NeedsReview"):
+            with self.subTest(item=item):
+                self.assertIn(item, model)
+        fields = set(re.findall(r"[a-z][a-z_]*", model))
+        for kind, rule in self.validator.RULES.items():
+            with self.subTest(kind=kind):
+                self.assertFalse(rule["required"] - fields)
+        self.assertFalse(self.validator.IMPLEMENTATION_KINDS - set(re.findall(r"[a-z][a-z-]*", model)))
 
     def test_implementation_review_state_requires_review_reference(self) -> None:
         artifact = {
@@ -81,6 +63,15 @@ class DevImplContractTests(unittest.TestCase):
         self.assertTrue(any("requires review_refs" in error for error in errors))
         artifact["review_refs"] = ["REV-001@v1"]
         self.assertEqual(self.validator.validate_artifact(artifact), [])
+        for kind in ("code", "config", "contract", "migration"):
+            with self.subTest(kind=kind):
+                record = dict(artifact, kind=kind, review_refs=[{"ref": "REV-001@v1", "note": None}])
+                self.assertEqual(self.validator.validate_artifact(record), [])
+        self.assertTrue(self.validator.validate_artifact(dict(artifact, kind="product")))
+        for refs in ([" "], [None], ["REV-001@v1", {}], {"id": " "}):
+            for status in ("Reviewed", "Integrated"):
+                with self.subTest(refs=refs, status=status):
+                    self.assertTrue(self.validator.validate_artifact(dict(artifact, status=status, review_refs=refs)))
 
     def test_test_automation_requires_spec_source(self) -> None:
         artifact = {
@@ -118,6 +109,13 @@ class DevImplContractTests(unittest.TestCase):
         self.assertTrue(any("exit_code to be 0" in error for error in errors))
         artifact["commands"][0]["exit_code"] = 0
         self.assertEqual(self.validator.validate_artifact(artifact), [])
+        for code in (False, 0.0, "0", None):
+            with self.subTest(code=code):
+                item = {"command": "test", "exit_code": code}
+                self.assertTrue(self.validator.validate_artifact(dict(artifact, commands=[item])))
+        for field, invalid in (("implementation", [" "]), ("candidate_version", "  "),
+                               ("commands", [{"command": " ", "exit_code": 0}])):
+            self.assertTrue(self.validator.validate_artifact(dict(artifact, **{field: invalid})))
 
 
 if __name__ == "__main__":

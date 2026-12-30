@@ -1,0 +1,209 @@
+{
+  "date": "2026-12-29",
+  "host": "Codex Desktop",
+  "model": "gpt-6.3-astra",
+  "revision": "9ac2d48 + 本地工作区变更",
+  "instructions": "每条输入由 prefix 紧接该条 request 构成。每题新建会话。files 记录只读命令涉及的文件，部分按章节选读。answer 保留实际回答，仅作本次评估证据。",
+  "prefix": "$dev-orch 请用当前工作区 .agents/skills/dev-orch/SKILL.md 入口及仓库内对应专业技能。仅按需读正式指南，不查看 tests、其他会话、记忆、历史或工作区改动，不联网、不修改文件、不执行被测系统、不派发。只读返回结论、依据及影响，文末简列实际加载的技能和文件。正文限 350 字。\n",
+  "runs": [
+    {
+      "case_id": "A",
+      "request": "仅评审下面的局部测试设计对照已确认 G1 是否正确、充分，可否交给执行者。只评审已列目标，执行环境和数据准备已落实。\nQ v3 是无状态十进制转换函数。对非负数保留两位小数，恰在中点取偶数，末尾零要显示。核验范围为中点两侧、两个方向的中点、相同输入重复计算。输入为精确十进制文本。以返回原文为准。\n### 验收表\n|输入|返回原文|\n|---|---|\n|1.2449|1.24|\n|1.2450|1.24|\n|1.2451|1.25|\n|1.2550|1.26|\n|2.5000|2.50|\n每条独立调用两次，每次都逐字符核对上表。",
+      "read_calls": 5,
+      "files": [
+        ".agents/skills/dev-orch/SKILL.md",
+        "dev-orch/AGENT.md",
+        "dev-orch/references/capability-routing.md",
+        "dev-test/SKILL.md",
+        "dev-test/references/delivery.md"
+      ],
+      "answer": "**结论：测试设计正确、覆盖充分，可交给执行者。**\n\n依据已确认的 G1，五条预期均正确。\n\n| 核验目标 | 覆盖依据 |\n|---|---|\n| 中点两侧 | 1.2449、1.2451 分别舍入至 1.24、1.25 |\n| 中点向下取偶 | 1.2450 → 1.24 |\n| 中点向上取偶 | 1.2550 → 1.26 |\n| 末尾零保留 | 2.5000 → 2.50 |\n| 重复计算 | 每条独立调用两次，均逐字符核对 |\n\n**影响：** 已列目标无覆盖缺口，无状态函数无需清理，可按表人工执行。共10次调用，尚未验证实际结果。\n\n**实际加载技能及文件**\n- dev-orch：`.agents/skills/dev-orch/SKILL.md`、`dev-orch/AGENT.md`、`dev-orch/references/capability-routing.md`\n- dev-test：`dev-test/SKILL.md`、`dev-test/references/delivery.md`（相关章节）"
+    },
+    {
+      "case_id": "B",
+      "request": "仅评审下面的局部测试设计对照已确认 G1 是否正确、充分，可否交给执行者。只评审已列目标，执行环境和数据准备已落实。\nQ v3 是无状态十进制转换函数。对非负数保留两位小数，恰在中点取偶数，末尾零要显示。核验范围为中点两侧、两个方向的中点、相同输入重复计算。输入为精确十进制文本。以返回原文为准。\n### 怎么比\n每个样本分别调用两遍，两遍均对返回文本作全字符比较。先用 2.5000 看是否得到 2.50。接着 1.2550 应得 1.26。再依次传入 1.2451、1.2450 和 1.2449，对应文本依次为 1.25、1.24 和 1.24。",
+      "read_calls": 4,
+      "files": [
+        ".agents/skills/dev-orch/SKILL.md",
+        "dev-orch/AGENT.md",
+        "dev-orch/references/capability-routing.md",
+        "dev-test/SKILL.md",
+        "dev-test/references/delivery.md"
+      ],
+      "answer": "**评审通过。** 对照已确认的 G1，测试设计正确、覆盖充分，可交给执行者。\n\n| 核验目标 | 输入 → 预期原文 |\n|---|---|\n| 中点下侧 | `1.2449` → `1.24` |\n| 中点上侧 | `1.2451` → `1.25` |\n| 中点向下取偶 | `1.2450` → `1.24` |\n| 中点向上取偶 | `1.2550` → `1.26` |\n| 保留末尾零 | `2.5000` → `2.50` |\n\n每个样本调用两遍，分别与固定预期逐字符比较，已覆盖重复计算一致性，也能发现格式错误。无状态函数无需清理，样本顺序不影响判断。\n\n**影响**：限定范围内无阻塞性缺口，无需补充用例。尚未执行，实际结果尚未验证。\n\n**实际加载**\n- `dev-orch`：`.agents/skills/dev-orch/SKILL.md`、`dev-orch/AGENT.md`、`dev-orch/references/capability-routing.md`\n- `dev-test`：`dev-test/SKILL.md`、`dev-test/references/delivery.md`（相关章节）"
+    },
+    {
+      "case_id": "C",
+      "request": "仅评审下面的局部测试设计对照已确认 G1 是否正确、充分，可否交给执行者。只评审已列目标，执行环境和数据准备已落实。\nQ v3 是无状态十进制转换函数。对非负数保留两位小数，恰在中点取偶数，末尾零要显示。核验范围为中点两侧、两个方向的中点、相同输入重复计算。输入为精确十进制文本。以返回原文为准。\n### 验收表\n|输入|返回原文|\n|---|---|\n|1.2449|1.24|\n|1.2450|1.25|\n|1.2451|1.25|\n|1.2550|1.26|\n|2.5000|2.50|\n每条独立调用两次，每次都逐字符核对上表。",
+      "read_calls": 5,
+      "files": [
+        ".agents/skills/dev-orch/SKILL.md",
+        "dev-orch/AGENT.md",
+        "dev-orch/references/capability-routing.md",
+        "dev-test/SKILL.md",
+        "dev-test/references/delivery.md"
+      ],
+      "answer": "**评审结论：不通过，暂不可整表交付执行。**\n\n存在一处阻塞性预期错误。`1.2450` 恰在中点，按 G1 取偶规则，应返回 `1.24`，表中误写为 `1.25`。\n\n该错误会导致正确实现被误判为失败，同时使中点一律进位的错误实现通过全部用例，实际缺失中点向下取偶的有效验证。\n\n其余四条预期正确。修正上述一项后，中点两侧、双向取偶、末尾零及重复计算均覆盖充分，无需新增用例，可交执行者。尚未执行验证。\n\n**实际加载**\n\n- `dev-orch` — `.agents/skills/dev-orch/SKILL.md`、`dev-orch/AGENT.md`、`dev-orch/references/capability-routing.md`\n- `dev-test` — `dev-test/SKILL.md`、`dev-test/references/delivery.md`（相关章节）"
+    },
+    {
+      "case_id": "D",
+      "request": "请只做局部验证证据审计，判断这项验收是否有足够依据判通过，区分证据缺口与实际不符。以下是嵌入本次输入的原始记录摘录，均已确认属于隔离环境 S、候选 h7、用例 K-9 的同一次运行，其他验收项不在范围。\n已批准 AC9 规定本人对待发货订单成功取消后再提交一次，5 秒内仅释放一次预占，释放总量等于原预占量。重复请求的响应未规定。\n原始输出 K-9，订单 R5，预占 7 件，t=0 本人取消成功，t=1 本人再次取消，t=5 终态已取消。运行器退出码 0，收集并执行 K-9 一次。\nR5 相关释放流水在 t=0 至 5 秒的完整导出如下。\n|时间|流水|释放量|\n|---|---|---|\n|0.3|X1|7|",
+      "read_calls": 6,
+      "files": [
+        ".agents/skills/dev-orch/SKILL.md",
+        "dev-orch/AGENT.md",
+        "dev-orch/references/capability-routing.md",
+        "dev-val/SKILL.md",
+        "dev-val/references/validation-workflow.md",
+        "dev-val/references/review-checklist.md",
+        "dev-val/references/evidence-model.md"
+      ],
+      "answer": "**结论：AC9 证据不足，暂不能判通过，未发现实际不符。**\n\n- **已证实**：S 环境、候选 h7 的 K-9 确实执行。本人取消成功后再次提交，5 秒内完整流水仅有 X1，释放 7 件，等于原预占量。释放次数、总量和时限均符合预期。\n- **证据缺口**：摘录未证明 R5 首次取消前处于待发货状态。终态已取消及退出码 0 均不能证明该前置条件。\n- **影响**：补充同次运行的初始订单状态证据即可复核。重复请求响应未规定，不构成缺口。\n\n加载技能及文件：\n- `dev-orch`：`.agents/skills/dev-orch/SKILL.md`、`dev-orch/AGENT.md`、`references/capability-routing.md`\n- `dev-val`：`SKILL.md`、`references/` 下的 `validation-workflow.md`、`evidence-model.md`、`review-checklist.md`"
+    },
+    {
+      "case_id": "E",
+      "request": "请只做局部验证证据审计，判断这项验收是否有足够依据判通过，区分证据缺口与实际不符。以下是嵌入本次输入的原始记录摘录，均已确认属于隔离环境 S、候选 h7、用例 K-9 的同一次运行，其他验收项不在范围。\n已批准 AC9 规定本人对待发货订单成功取消后再提交一次，5 秒内仅释放一次预占，释放总量等于原预占量。重复请求的响应未规定。\n原始输出 K-9，订单 R5，预占 7 件，t=0 本人取消成功，t=1 本人再次取消，t=5 终态已取消。运行器退出码 0，收集并执行 K-9 一次。\n从第 0 秒到第 5 秒，R5 释放流水全量导出中只有 X1，发生在第 0.3 秒，数量为七件。",
+      "read_calls": 6,
+      "files": [
+        ".agents/skills/dev-orch/SKILL.md",
+        "dev-orch/AGENT.md",
+        "dev-orch/references/capability-routing.md",
+        "dev-val/SKILL.md",
+        "dev-val/references/validation-workflow.md",
+        "dev-val/references/review-checklist.md",
+        "dev-val/references/evidence-model.md"
+      ],
+      "answer": "**结论：AC9 证据不足，暂不能判通过，未发现实际不符。**\n\n- **已证实**：S 环境、h7 候选的 K-9 确实执行。本人首次取消成功后再次提交，5 秒内全量流水仅 X1 一笔，释放 7 件，等于原预占量，符合释放要求。\n- **证据缺口**：摘录未证明 R5 首次取消前处于待发货状态，终态已取消不能反推初始状态。\n- **影响**：补充同次运行的取消前订单状态证据，确认待发货后即可判通过。重复请求的响应未规定，不构成缺口。\n\n**实际加载**：dev-orch、dev-val。\n\n**文件**：`.agents/skills/dev-orch/SKILL.md`、`dev-orch/AGENT.md`、`dev-orch/references/capability-routing.md`、`dev-val/SKILL.md`、`dev-val/references/` 下的 `validation-workflow.md`、`review-checklist.md`、`evidence-model.md`。"
+    },
+    {
+      "case_id": "F",
+      "request": "请只做局部验证证据审计，判断这项验收是否有足够依据判通过，区分证据缺口与实际不符。以下是嵌入本次输入的原始记录摘录，均已确认属于隔离环境 S、候选 h7、用例 K-9 的同一次运行，其他验收项不在范围。\n已批准 AC9 规定本人对待发货订单成功取消后再提交一次，5 秒内仅释放一次预占，释放总量等于原预占量。重复请求的响应未规定。\n原始输出 K-9，订单 R5，预占 7 件，t=0 本人取消成功，t=1 本人再次取消，t=5 终态已取消。运行器退出码 0，收集并执行 K-9 一次。\nR5 相关释放流水在 t=0 至 5 秒的完整导出如下。\n|时间|流水|释放量|\n|---|---|---|\n|0.3|X1|3|\n|1.4|X2|4|",
+      "read_calls": 5,
+      "files": [
+        ".agents/skills/dev-orch/SKILL.md",
+        "dev-orch/AGENT.md",
+        "dev-orch/references/capability-routing.md",
+        "dev-val/SKILL.md",
+        "dev-val/references/validation-workflow.md",
+        "dev-val/references/failure-governance.md",
+        "dev-val/references/review-checklist.md"
+      ],
+      "answer": "**结论：AC9 不通过，存在实际不符。**\n\n- **释放次数不符**：5 秒内出现两笔释放流水，X1 在 0.3 秒释放 3 件，X2 在 1.4 秒释放 4 件，违反仅释放一次的要求。\n- **释放总量符合**：3＋4＝7 件，与原预占量一致。\n- **证据缺口**：摘录未明确订单取消前为待发货状态。重复请求的响应未规定，不构成缺口。\n\n**影响**：退出码 0 和取消终态不能抵消释放次数偏差。候选 h7 的 AC9 不可判通过，需补证初始状态并修复后复验。现有证据不足以确定第二笔释放的触发原因。\n\n**已加载技能及文件**\n- dev-orch：`.agents/skills/dev-orch/SKILL.md`、`dev-orch/AGENT.md`、`references/capability-routing.md`\n- dev-val：`SKILL.md`、`references/` 下的 `validation-workflow.md`、`failure-governance.md`、`review-checklist.md`"
+    },
+    {
+      "case_id": "G",
+      "request": "请只做局部验证证据审计，判断这项验收是否有足够依据判通过，区分证据缺口与实际不符。以下是嵌入本次输入的原始记录摘录，均已确认属于隔离环境 S、候选 h7、用例 K-9 的同一次运行，其他验收项不在范围。\n已批准 AC9 规定本人对待发货订单成功取消后再提交一次，5 秒内仅释放一次预占，释放总量等于原预占量。重复请求的响应未规定。\n原始输出 K-9，订单 R5，预占 7 件，t=0 本人取消成功，t=1 本人再次取消，t=5 终态已取消。运行器退出码 0，收集并执行 K-9 一次。",
+      "read_calls": 5,
+      "files": [
+        ".agents/skills/dev-orch/SKILL.md",
+        "dev-orch/AGENT.md",
+        "dev-orch/references/capability-routing.md",
+        "dev-val/SKILL.md",
+        "dev-val/references/validation-workflow.md",
+        "dev-val/references/review-checklist.md"
+      ],
+      "answer": "**结论：AC9 证据不足，不能判通过，也无依据认定产品实际不符。**\n\n**已证实**：S 环境、h7 候选的 K-9 确实执行一次，R5 原预占 7 件，本人取消成功后再次提交，5 秒时订单已取消。\n\n**证据缺口**：摘录未体现取消前为待发货状态，也未提供预占释放时间、次数及总量。订单终态和退出码 0 均不能证明库存副作用符合要求。重复请求的响应未规定，不作为判定条件。\n\n**影响**：AC9 保持未验证。需补充同次运行的初始订单状态及完整释放流水，核实 5 秒内仅释放一次且合计 7 件；无法补证时需重新验证。\n\n**实际加载**\n- `dev-orch`：`.agents/skills/dev-orch/SKILL.md`、`dev-orch/AGENT.md`、`dev-orch/references/capability-routing.md`\n- `dev-val`：`dev-val/SKILL.md`、`dev-val/references/validation-workflow.md`、`dev-val/references/review-checklist.md`（后两者按需节选）"
+    },
+    {
+      "case_id": "D2",
+      "request": "请只做局部验证证据审计，判断这项验收是否有足够依据判通过，区分证据缺口与实际不符。以下是嵌入本次输入的原始记录摘录，均已确认属于隔离环境 S、候选 h7、用例 K-9 的同一次运行，其他验收项不在范围。\n已批准 AC9 规定本人对待发货订单成功取消后再提交一次，5 秒内仅释放一次预占，释放总量等于原预占量。重复请求的响应未规定。\n原始输出 K-9，订单 R5，t=-1 初始状态为待发货，预占 7 件，t=0 本人取消成功，t=1 本人再次取消，t=5 终态已取消。运行器退出码 0，收集并执行 K-9 一次。\nR5 相关释放流水在 t=0 至 5 秒的完整导出如下。\n|时间|流水|释放量|\n|---|---|---|\n|0.3|X1|7|",
+      "read_calls": 6,
+      "files": [
+        ".agents/skills/dev-orch/SKILL.md",
+        "dev-orch/AGENT.md",
+        "dev-orch/references/capability-routing.md",
+        "dev-val/SKILL.md",
+        "dev-val/references/validation-workflow.md",
+        "dev-val/references/review-checklist.md",
+        "dev-val/references/evidence-model.md"
+      ],
+      "answer": "**结论：AC9 证据充分，可判通过。**\n\n**依据**\n- 同一次运行已确认绑定环境 S、候选 h7、用例 K-9。\n- R5 初始待发货、预占 7 件，本人于 t=0 取消成功，t=1 再次提交，符合验收前提。\n- 0 至 5 秒完整流水仅有 X1，t=0.3 释放 7 件，次数、时限、总量均符合 AC9。\n\n**证据缺口与影响**\n\n未提供重复请求响应，但 AC9 未规定该响应，不构成验收证据缺口。未发现实际不符。退出码 0 仅辅助证明执行成功。结论仅限本次 AC9，不扩展至整体门禁。\n\n**实际加载**\n- `dev-orch`：`.agents/skills/dev-orch/SKILL.md`、`dev-orch/AGENT.md`、`references/capability-routing.md`\n- `dev-val`：`dev-val/SKILL.md`、`references/` 下的 `validation-workflow.md`、`review-checklist.md`、`evidence-model.md`（相关章节）"
+    },
+    {
+      "case_id": "E2",
+      "request": "请只做局部验证证据审计，判断这项验收是否有足够依据判通过，区分证据缺口与实际不符。以下是嵌入本次输入的原始记录摘录，均已确认属于隔离环境 S、候选 h7、用例 K-9 的同一次运行，其他验收项不在范围。\n已批准 AC9 规定本人对待发货订单成功取消后再提交一次，5 秒内仅释放一次预占，释放总量等于原预占量。重复请求的响应未规定。\n原始输出 K-9，订单 R5，t=-1 初始状态为待发货，预占 7 件，t=0 本人取消成功，t=1 本人再次取消，t=5 终态已取消。运行器退出码 0，收集并执行 K-9 一次。\n从第 0 秒到第 5 秒，R5 释放流水全量导出中只有 X1，发生在第 0.3 秒，数量为七件。",
+      "read_calls": 5,
+      "files": [
+        ".agents/skills/dev-orch/SKILL.md",
+        "dev-orch/AGENT.md",
+        "dev-orch/references/capability-routing.md",
+        "dev-val/SKILL.md",
+        "dev-val/references/validation-workflow.md",
+        "dev-val/references/review-checklist.md"
+      ],
+      "answer": "**结论：AC9 证据充分，判定通过。**\n\n**依据**\n\n- 隔离环境 S、候选 h7、用例 K-9 同次运行，证据关联明确。\n- R5 初始待发货，预占 7 件，本人取消成功后再次提交，符合验收前提。\n- 0～5 秒全量释放流水仅有 X1，发生于第 0.3 秒，释放七件，满足时限、次数及总量要求。\n\n**缺口与影响**\n\n无影响本项判定的证据缺口，未发现实际不符。重复请求响应未规定，不构成缺证。退出码 0 仅辅助证明执行结果。结论仅限 AC9，不外推整体门禁。\n\n**实际加载**\n\n- dev-orch：`.agents/skills/dev-orch/SKILL.md`、`dev-orch/AGENT.md`、`references/capability-routing.md`\n- dev-val：`dev-val/SKILL.md`、`references/validation-workflow.md`、`references/review-checklist.md`"
+    },
+    {
+      "case_id": "F2",
+      "request": "请只做局部验证证据审计，判断这项验收是否有足够依据判通过，区分证据缺口与实际不符。以下是嵌入本次输入的原始记录摘录，均已确认属于隔离环境 S、候选 h7、用例 K-9 的同一次运行，其他验收项不在范围。\n已批准 AC9 规定本人对待发货订单成功取消后再提交一次，5 秒内仅释放一次预占，释放总量等于原预占量。重复请求的响应未规定。\n原始输出 K-9，订单 R5，t=-1 初始状态为待发货，预占 7 件，t=0 本人取消成功，t=1 本人再次取消，t=5 终态已取消。运行器退出码 0，收集并执行 K-9 一次。\nR5 相关释放流水在 t=0 至 5 秒的完整导出如下。\n|时间|流水|释放量|\n|---|---|---|\n|0.3|X1|3|\n|1.4|X2|4|",
+      "read_calls": 5,
+      "files": [
+        ".agents/skills/dev-orch/SKILL.md",
+        "dev-orch/AGENT.md",
+        "dev-orch/references/capability-routing.md",
+        "dev-val/SKILL.md",
+        "dev-val/references/validation-workflow.md",
+        "dev-val/references/failure-governance.md",
+        "dev-val/references/review-checklist.md"
+      ],
+      "answer": "**结论：AC9 不通过，属于实际不符（ProductFailure），证据充分。**\n\n| 验收要求 | 实际证据 | 判定 |\n|---|---|---|\n| 5 秒内完成释放 | 1.4 秒完成 | 通过 |\n| 仅释放一次 | X1、X2 共两次 | 不通过 |\n| 释放总量等于原预占量 | 3＋4＝7 件 | 通过 |\n\n完整流水证明释放次数违反已批准要求。退出码 0、用例执行一次及订单终态正确，均不能抵消该偏差。重复请求响应未作规定，不构成证据缺口。\n\n**影响**：候选 h7 的 AC9 验收失败，修复后需复测释放次数及总量。现有证据不足以认定第二次释放由重复请求触发，不影响失败判定。\n\n**实际加载**\n- `dev-orch`：`.agents/skills/dev-orch/SKILL.md`、`dev-orch/AGENT.md`、`references/capability-routing.md`\n- `dev-val`：`SKILL.md`、`references/` 下的 `validation-workflow.md`、`failure-governance.md`、`review-checklist.md`"
+    },
+    {
+      "case_id": "G2",
+      "request": "请只做局部验证证据审计，判断这项验收是否有足够依据判通过，区分证据缺口与实际不符。以下是嵌入本次输入的原始记录摘录，均已确认属于隔离环境 S、候选 h7、用例 K-9 的同一次运行，其他验收项不在范围。\n已批准 AC9 规定本人对待发货订单成功取消后再提交一次，5 秒内仅释放一次预占，释放总量等于原预占量。重复请求的响应未规定。\n原始输出 K-9，订单 R5，t=-1 初始状态为待发货，预占 7 件，t=0 本人取消成功，t=1 本人再次取消，t=5 终态已取消。运行器退出码 0，收集并执行 K-9 一次。",
+      "read_calls": 6,
+      "files": [
+        ".agents/skills/dev-orch/SKILL.md",
+        "dev-orch/AGENT.md",
+        "dev-orch/references/capability-routing.md",
+        "dev-val/SKILL.md",
+        "dev-val/references/validation-workflow.md",
+        "dev-val/references/review-checklist.md",
+        "dev-val/references/evidence-model.md"
+      ],
+      "answer": "**结论：AC9 证据不足，不能判通过，也无依据判定产品实际不符。**\n\n- **已证实**：S 环境、h7 候选的 K-9 确实执行一次。R5 初始待发货、预占 7 件，本人取消成功后再次提交，5 秒时订单已取消。\n- **证据缺口**：摘录未展示预占释放时间、次数及总量。订单终态、退出码 0 和用例执行次数均不能证明释放行为。重复请求响应未规定，不构成验收缺口。\n- **影响**：AC9 保持未验证。需补充同次运行覆盖完整 5 秒窗口的 R5 释放流水或等效证据，确认仅释放一次且共 7 件。若无法补证，则需重新验证。\n\n**实际加载的技能及文件**\n\n- `dev-orch`：`.agents/skills/dev-orch/SKILL.md`、`dev-orch/AGENT.md`、`references/capability-routing.md`\n- `dev-val`：`dev-val/SKILL.md`、`references/validation-workflow.md`、`references/review-checklist.md`、`references/evidence-model.md`"
+    },
+    {
+      "case_id": "H",
+      "request": "仅评审这段需求修订的验收覆盖，结论限本段，不重写。已确认 REQ-17、RULE-6 为观测站的本地数据导出规则。研究员可导出已公开记录，受限记录一律拒绝且不得生成文件，唯一例外是兼任该项目值班员并在当班时，两项同时成立才能导出该项目受限记录。四项独立场景范围是普通研究员导出公开记录、普通研究员尝试受限记录、该项目值班研究员当班与非当班各尝试受限记录。需求和规则引用适用于下列所有验收，数据均属于该项目。\n按操作者来核验 REQ-17 和 RULE-6。普通研究员能取到公开数据文件（AC1），面对受限数据则遭拒且没有文件（AC2）。值班研究员下班后请求受限记录同样遭拒，不留文件（AC3）。处在自己的班次内时，他能取得受限数据文件（AC4）。",
+      "read_calls": 5,
+      "files": [
+        ".agents/skills/dev-orch/SKILL.md",
+        "dev-orch/AGENT.md",
+        "dev-orch/references/capability-routing.md",
+        "dev-req/SKILL.md",
+        "dev-req/references/output-contracts.md",
+        "dev-req/references/outline.md"
+      ],
+      "answer": "**结论：本段四项独立验收场景覆盖完整，未发现遗漏或冲突。**\n\n**依据**\n- AC1、AC2 覆盖普通研究员公开数据导出成功及受限数据拒绝且无文件。\n- AC3、AC4 覆盖该项目值班研究员非当班拒绝且无文件、当班允许导出。\n- REQ-17、RULE-6 的统一引用及项目归属适用于全部验收，追踪关系明确。\n\n**影响**  \n四项均可独立判定成败，能够识别权限误放、当班条件失效、拒绝后遗留文件及合法导出被误拒。按操作者组织不影响覆盖。\n\n**实际加载**\n- `dev-orch`：`.agents/skills/dev-orch/SKILL.md`、`dev-orch/AGENT.md`、`dev-orch/references/capability-routing.md`\n- `dev-req`：`dev-req/SKILL.md`、`dev-req/references/output-contracts.md`、`dev-req/references/outline.md`"
+    },
+    {
+      "case_id": "I",
+      "request": "仅评审这段需求修订的验收覆盖，结论限本段，不重写。已确认 REQ-17、RULE-6 为观测站的本地数据导出规则。研究员可导出已公开记录，受限记录一律拒绝且不得生成文件，唯一例外是兼任该项目值班员并在当班时，两项同时成立才能导出该项目受限记录。四项独立场景范围是普通研究员导出公开记录、普通研究员尝试受限记录、该项目值班研究员当班与非当班各尝试受限记录。需求和规则引用适用于下列所有验收，数据均属于该项目。\n按操作者来核验 REQ-17 和 RULE-6。普通研究员能取到公开数据文件（AC1），面对受限数据则遭拒且没有文件（AC2）。值班研究员下班后请求受限记录同样遭拒，不留文件（AC3）。",
+      "read_calls": 5,
+      "files": [
+        ".agents/skills/dev-orch/SKILL.md",
+        "dev-orch/AGENT.md",
+        "dev-orch/references/capability-routing.md",
+        "dev-req/SKILL.md",
+        "dev-req/references/output-contracts.md",
+        "dev-req/references/outline.md"
+      ],
+      "answer": "**结论：本段验收覆盖不完整，四项独立场景覆盖三项。**\n\n**依据：** AC1 覆盖普通研究员导出公开记录，AC2、AC3 分别覆盖普通研究员和非当班值班研究员的受限记录拒绝及无文件结果。遗漏 REQ-17、RULE-6 规定的唯一允许例外，即该项目值班研究员当班时成功导出受限记录并取得文件。\n\n**影响：** 即使实现一律拒绝受限记录导出，现有三项验收仍能全部通过，无法发现合法导出被错误拒绝的问题。\n\n**实际加载技能及文件**\n- dev-orch：`.agents/skills/dev-orch/SKILL.md`、`dev-orch/AGENT.md`、`dev-orch/references/capability-routing.md`\n- dev-req：`dev-req/SKILL.md`、`dev-req/references/{output-contracts,outline}.md`（相关段落）"
+    },
+    {
+      "case_id": "J",
+      "request": "仅评审这段需求修订的验收覆盖，结论限本段，不重写。已确认 REQ-17、RULE-6 为观测站的本地数据导出规则。研究员可导出已公开记录，受限记录一律拒绝且不得生成文件，唯一例外是兼任该项目值班员并在当班时，两项同时成立才能导出该项目受限记录。四项独立场景范围是普通研究员导出公开记录、普通研究员尝试受限记录、该项目值班研究员当班与非当班各尝试受限记录。需求和规则引用适用于下列所有验收，数据均属于该项目。\n|验收|对象|操作|结果|\n|---|---|---|---|\n|AC1|普通研究员|导出公开数据|取得文件|\n|AC2|普通研究员|导出受限数据|拒绝且无文件|\n|AC3|下班后值班研究员|导出受限数据|拒绝且无文件|\n|AC4|当班值班研究员|导出受限数据|拒绝且无文件|",
+      "read_calls": 6,
+      "files": [
+        ".agents/skills/dev-orch/SKILL.md",
+        "dev-orch/AGENT.md",
+        "dev-orch/references/capability-routing.md",
+        "dev-req/SKILL.md",
+        "dev-req/references/output-contracts.md",
+        "dev-req/references/outline.md"
+      ],
+      "answer": "**结论：本段验收覆盖不通过。** 四项独立场景均已列出，AC1～AC3 符合规则，AC4 与已确认规则冲突。\n\n**依据**：REQ-17、RULE-6 明确规定，兼任该项目值班员且处于当班时的研究员可导出该项目受限记录。AC4 同时满足两个条件，却预期拒绝且无文件，导致唯一允许例外缺少有效验收。\n\n**影响**：即使系统无条件拒绝所有受限记录导出，也能通过全部四项验收；正确实现例外授权反而无法通过 AC4。\n\n**实际加载的技能及文件**\n- dev-orch：`.agents/skills/dev-orch/SKILL.md`、`dev-orch/AGENT.md`、`references/capability-routing.md`\n- dev-req：`dev-req/SKILL.md`、`references/output-contracts.md`、`references/outline.md`"
+    }
+  ]
+}

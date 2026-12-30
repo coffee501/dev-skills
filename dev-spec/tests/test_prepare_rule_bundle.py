@@ -23,7 +23,7 @@ class BundleTests(unittest.TestCase):
         impact.pop("inputs")
         impact["impact_assessment"] = dict(status="NeedsReassessment", scope=["TC-001"], basis=["rule change"])
         self.draft = dict(
-            plan=dict(basis=["PLAN-1@v1"], required=gate["validation_targets"], excluded=["live MES"], unverified=[]),
+            plan=dict(basis=["PLAN-1@v1"], required=gate["validation_targets"], excluded=["live integration"], unverified=[]),
             runs={ev["run_ref"]: dict(ev["applies_to"], candidate=self.inc["candidate"].copy())},
             gate=gate, evidence=[ev], impact=impact,
         )
@@ -45,15 +45,15 @@ class BundleTests(unittest.TestCase):
                                CompletedProcess([], 0), CompletedProcess([], code, "", "warning")]
             if error:
                 with self.assertRaises(error):
-                    git_context(self.inc, ["mes.py"])
+                    git_context(self.inc, ["handler.py"])
             else:
-                self.assertEqual(git_context(self.inc, ["mes.py"])["target"], "different-target")
+                self.assertEqual(git_context(self.inc, ["handler.py"])["target"], "different-target")
 
     def test_unresolved_description_is_not_an_artifact(self):
         impact = self.draft["impact"]
         impact.pop("invalidated")
         impact["impact_assessment"]["status"] = "Unknown"
-        impact["unresolved"] = ["SCADA system config applicability"]
+        impact["unresolved"] = ["external configuration applicability"]
         self.draft["downstream_refs"] = impact["unresolved"]
         with self.assertRaisesRegex(ValueError, "artifact IDs"):
             prepare(self.inc, self.draft)
@@ -63,7 +63,7 @@ class BundleTests(unittest.TestCase):
         self.assertEqual(result["unresolved"], impact["unresolved"])
 
     def test_target_mismatch_is_not_silently_rebound(self):
-        self.draft["runs"]["RUN-001@v1"]["target"] = "mes.py"
+        self.draft["runs"]["RUN-001@v1"]["target"] = "handler.py"
         with self.assertRaisesRegex(ValueError, "target mismatch"):
             prepare(self.inc, self.draft)
 
@@ -79,7 +79,7 @@ class BundleTests(unittest.TestCase):
         self.assertEqual(ev["applies_to"]["candidate_version"], "candidate-v1")
         self.assertEqual(len(ev["observations"]), 1)
         self.assertIn("AC-031@v2", ev["sources"])
-        self.assertIn("live MES", docs["gate.json"]["reason"])
+        self.assertIn("live integration", docs["gate.json"]["reason"])
         self.assertEqual(docs["impact.json"]["inputs"], ["RULE-017@v2"])
 
     def test_wrong_candidate(self):

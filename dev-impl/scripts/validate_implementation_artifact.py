@@ -46,8 +46,12 @@ def _timestamp(value: Any) -> bool:
     )
 
 
-def _non_empty(value: Any) -> bool:
-    return isinstance(value, (str, list, dict)) and bool(value)
+def _has_reference(value: Any) -> bool:
+    if isinstance(value, list):
+        return bool(value) and all(_has_reference(item) for item in value)
+    if isinstance(value, dict):
+        return any(_has_reference(item) for item in value.values())
+    return isinstance(value, str) and bool(value.strip())
 
 
 def validate_artifact(document: Any) -> list[str]:
@@ -80,7 +84,7 @@ def validate_artifact(document: Any) -> list[str]:
     if artifact_type == "implementation":
         if document.get("kind") not in IMPLEMENTATION_KINDS:
             errors.append("implementation kind must be code/config/contract/migration/test-automation")
-        if document.get("status") in {"Reviewed", "Integrated"} and not _non_empty(document.get("review_refs")):
+        if document.get("status") in {"Reviewed", "Integrated"} and not _has_reference(document.get("review_refs")):
             errors.append("Reviewed or Integrated implementation requires review_refs")
         if document.get("kind") == "test-automation":
             sources = document.get("sources")
@@ -94,16 +98,20 @@ def validate_artifact(document: Any) -> list[str]:
                 errors.append("test-automation implementation requires a versioned TC or AUT source")
 
     if artifact_type == "local-check-batch":
-        if not _non_empty(document.get("implementation")):
+        if not _has_reference(document.get("implementation")):
             errors.append("local-check-batch requires implementation references")
-        if not _non_empty(document.get("candidate_version")):
+        if not _has_reference(document.get("candidate_version")):
             errors.append("local-check-batch requires candidate_version")
         commands = document.get("commands")
         if document.get("status") == "Passed":
             if not isinstance(commands, list) or not commands:
                 errors.append("Passed local-check-batch requires commands")
-            elif any(not isinstance(item, dict) or item.get("exit_code") != 0 for item in commands):
-                errors.append("Passed local-check-batch requires every command exit_code to be 0")
+            else:
+                for index, item in enumerate(commands):
+                    if not isinstance(item, dict) or not _has_reference(item.get("command")):
+                        errors.append(f"commands[{index}] requires a non-empty command")
+                    if not isinstance(item, dict) or type(item.get("exit_code")) is not int or item["exit_code"] != 0:
+                        errors.append(f"commands[{index}] requires exit_code to be 0 (integer)")
 
     return errors
 

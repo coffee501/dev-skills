@@ -6,6 +6,8 @@
 
 正式 `REV` 可沿用 `DEV-SUITE-8.0`；校验器也接受 8.1，专业产物规则相同；7.0 和 7.1 存量产物继续兼容。包含 `protocol_version/id/type/change/version/status/owner/sources/applies_to/risks/evidence/updated_at`，按需提供 `supersedes`。
 
+批准前逐项核实候选、审查范围和证据。空白字符串、空对象和无内容的列表项不能充当引用。记录形式可不同，须能追溯实际差异和审查依据。
+
 ## REV 字段
 
 类型为 `code-review`，ID使用 `REV-*`。该类型名为协议兼容标识，语义上表示对完整实现候选的独立审查，不限于源代码风格检查。至少包含：

@@ -211,6 +211,34 @@ def check_contracts(body, specs, label):
                 yield f"{where} 应唯一定义 {field}，实际类型 {types}"
 
 
+def evidence_scope(rule, text, paths):
+    """Resolve only the requested scope. Never fall back to another section."""
+    if "scope" in rule:
+        return "全文", [text]
+    if "section_id" in rule:
+        key = rule["section_id"]
+        token = re.compile(rf"(?<![A-Za-z0-9_.@-]){re.escape(key)}(?![A-Za-z0-9_.@-])")
+        # Each heading is indexed once by its own title, plus paths with parents.
+        return key, [body for path, bodies in paths.items()
+                     if len(path) == 1 and token.search(path[0]) for body in bodies]
+    section = rule["section"]
+    titles = section if isinstance(section, list) else [section]
+    return " / ".join(titles), paths.get(tuple(titles), [])
+
+
+def valid_scope(rule):
+    if len(rule.keys() & {"section", "section_id", "scope"}) != 1:
+        return False
+    if "scope" in rule:
+        return rule["scope"] == "document"
+    if "section_id" in rule:
+        key = rule["section_id"]
+        return isinstance(key, str) and bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.@-]*", key))
+    section = rule["section"]
+    titles = section if isinstance(section, list) else [section]
+    return bool(titles) and all(isinstance(t, str) and t.strip() for t in titles)
+
+
 def check(base, rules):
     if not isinstance(rules, list) or not rules:
         return ["预期清单必须为非空数组"]
@@ -218,12 +246,15 @@ def check(base, rules):
     books = {}
     for i, rule in enumerate(rules, 1):
         if not isinstance(rule, dict) or rule.keys() - {
-            "file", "section", "requires", "ordered", "diagram", "rows", "lines", "relations", "contracts"
+            "file", "section", "section_id", "scope", "requires", "ordered", "diagram",
+            "rows", "lines", "relations", "contracts"
         }:
             errors.append(f"第 {i} 项格式错误或出现未知字段")
             continue
-        name, section = rule.get("file"), rule.get("section")
-        titles = section if isinstance(section, list) else [section]
+        name = rule.get("file")
+        if not valid_scope(rule):
+            errors.append(f"第 {i} 项须指定一种有效范围：section、section_id 或 scope=document")
+            continue
         diagram = rule.get("diagram")
         if "diagram" in rule and (not isinstance(diagram, str) or not re.fullmatch(r"[a-zA-Z][\w-]*", diagram)):
             errors.append(f"第 {i} 项 diagram 应为 Mermaid 图类型")
@@ -251,23 +282,23 @@ def check(base, rules):
                     not all(isinstance(c, str) and c.strip() for c in row) for row in rows)):
             errors.append(f"第 {i} 项 rows 应为非空表格行数组，不能与 diagram 混用")
             continue
-        if (not titles or not all(isinstance(x, str) and x.strip() for x in [name, *titles])
+        if (not isinstance(name, str) or not name.strip()
                 or not all(isinstance(x, list) for x in (required, ordered))
                 or not (required or ordered or rows or lines or relations or contracts)
                 or not all(isinstance(x, str) and x.strip() for x in required + ordered)):
-            errors.append(f"第 {i} 项缺少有效的文档、章节或预期")
+            errors.append(f"第 {i} 项缺少有效的文档或预期")
             continue
         path = (base / name).resolve()
         if not path.is_relative_to(base.resolve()) or not path.is_file():
             errors.append(f"找不到清单目录内的文件 {name}")
             continue
         if path not in books:
-            books[path] = section_paths(path.read_text(encoding="utf-8-sig"))
-        parts = books[path].get(tuple(titles), [])
-        label = " / ".join([name, *titles])
+            text = re.sub(r"<!--.*?(?:-->|\Z)", "", path.read_text(encoding="utf-8-sig"), flags=re.S)
+            books[path] = text, section_paths(text)
+        location, parts = evidence_scope(rule, *books[path])
+        label = f"{name} / {location}"
         if len(parts) != 1:
-            hint = "，请用父子标题数组限定范围" if len(parts) > 1 else ""
-            errors.append(f"{label} 应唯一，实际 {len(parts)} 处{hint}")
+            errors.append(f"{label} 匹配 {len(parts)} 处，无法唯一定位，请复核清单范围")
             continue
         body = parts[0]
         if contracts:
@@ -316,6 +347,7 @@ def main():
         parser.error(str(exc))
     if errors:
         print("\n".join(errors))
+        print("请复核清单、证据位置和实际行为，未命中不能直接判为设计缺陷。")
         return 1
     print(f"已核对 {len(rules)} 组局部证据，仍需评审设计语义。")
     return 0

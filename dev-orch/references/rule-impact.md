@@ -2,7 +2,7 @@
 
 规则库默认启用。每次开发变更按业务范围在已有需求、实现摘要和 REV 中记录判定、依据及适用版本。按范围拆开处理，不能用一个已核实模块覆盖另一模块。无需新建阶段、状态对象或项目文件。业务查询、设计探针、存量补录和只读说明不强制走开发交付流程。
 
-按[业务约束的收录范围](../../dev-spec/references/rule-library.md)对照基准与目标。查询范围、默认值、匹配方式等已确认的业务行为变化，即使没有独立规则编号或流程变化，也判 Changed。涉及流程时，从受影响的入口沿分支核对执行顺序、交接条件、状态和业务结果。共享规则要反查其他使用路径。即使单项阈值不变，若原先可直接完成的业务改为必须先审批，也判 Changed。仅重排文档且有行为等价依据时判 Unchanged。路径衔接缺证时按 Unknown 处理。
+按[业务约束的收录范围](../../dev-spec/references/rule-library.md)对照基准与目标。查询范围、默认值、匹配方式等已确认的业务行为变化，即使没有独立规则编号或流程变化，也判 Changed。涉及流程时，从受影响的入口沿分支核对执行顺序、交接条件、状态和业务结果。共享规则要反查其他使用路径。即使单项条件不变，新增必经步骤也判 Changed。仅重排文档且有行为等价依据时判 Unchanged。路径衔接缺证时按 Unknown 处理。
 
 | 判定 | 必要依据与动作 |
 | --- | --- |
@@ -25,22 +25,7 @@
 
 ## 跨阶段核对
 
-汇总完整开发交付且需求、实现和评审都适用时，可用 `python dev-orch/scripts/check_rule_coordination.py` 从标准输入核对已有证据摘要。按同一候选和范围回查各阶段依据后再传入，前期提案无需预知候选。示例为已核实无变化的场景。
-
-```json
-{"candidate":"git:a","scope":"orders",
- "reconciliation":{"candidate":"git:a","scope":"orders","basis":"CTX-1@v1",
-   "rules":["RULE-1@v1"],"behaviors":["refund:standard","refund:vip"],
-   "checks":[
-     {"rule":"RULE-1@v1","behavior":"refund:standard","existing_rule_assessment":"Aligned","basis":"TC-1@v1"},
-     {"behavior":"refund:vip","existing_rule_assessment":"Missing","basis":"CTX-1@v1#vip","affects_current":false,"owner":"dev-req","follow_up":"HOF-1"}
-   ]},
- "assessments":{
-  "dev-req":{"candidate":"git:a","scope":"orders","impact":"Unchanged","basis":"REQ-1@v2"},
-  "dev-impl":{"candidate":"git:a","scope":"orders","impact":"Unchanged","basis":"diff:a"},
-  "dev-cr":{"candidate":"git:a","scope":"orders","impact":"Unchanged","basis":"REV-1@v1"}
-}}
-```
+汇总完整开发交付且需求、实现和评审都适用时，可用 `python dev-orch/scripts/check_rule_coordination.py` 从标准输入核对已有证据摘要。按同一候选和范围回查各阶段依据后再传入，前期提案无需预知候选。顶层提供 `candidate`、`scope`、`reconciliation` 与 `assessments`。后者分别以 `dev-req`、`dev-impl` 和 `dev-cr` 为键，各自记录同一 `candidate`、`scope` 及独立的 `impact` 和 `basis`。
 
 完整开发交付摘要的 reconciliation 按当前候选和范围回查变更前基准，basis 定位核对依据。rules、behaviors 分别摘自独立清单，checks 须覆盖两侧所有项目。同一行为不能同时列为已匹配和缺失，例外分支须用独立路径标识。Aligned 和 Drifted 须同时指出规则和行为，Missing 只列行为，Obsolete 至少列规则，Unknown 至少列待查的一侧。未解决项只有具备不影响本次的证据、显式 affects_current=false、owner 和 follow_up 时才不阻塞。输出 follow_ups 仍列出这些问题。确无业务路径时三张列表均为空并给出 not_applicable 理由，不能用空清单表示尚未调查。此摘要供协调脚本使用，单阶段工作无需创建文件。
 
@@ -49,6 +34,6 @@ Changed 还需 proposal、binding、merge、propagation 四项，各含相同 ca
 - proposal、binding、merge 都提供相同的不可变 base（rule_library_version 加 repository 与完整 commit，或同一版本字段加已核实的 external_snapshot，按[增量契约](../../dev-spec/references/rule-library.md)二选一）及顺序一致的 entry_scope（每项为 rule_id、version、operation）。提案 basis 指向提案版本，提案阶段不要求预先取得增量编号。
 - binding 和 merge 的 rule_increment_ref 与 basis 均使用同一精确增量引用，例如 `RULEINC-1@v1`。propagation 的 basis 指向已核实传播的通知，sources 从通知原文摘录并包含已合入的增量引用。仅有 Prepared 草稿不能作为传播完成依据。
 
-Disabled 单独输入，例如 `{"project":"shop","scope":"orders","disabled_by":{"project":"shop","scope":"orders","source":"AGENTS.md","version":"v2"}}`。顶层为目标项目和范围，内层为政策覆盖对象、来源和版本。先查证原文明确关闭且版本有效，再按已覆盖范围填写。旧版单字符串、占位值或混入普通阶段记录均不接受。
+Disabled 单独提供 `project`、`scope` 和 `disabled_by`，后者包含 `project`、`scope`、`source`、`version`。顶层为目标项目和范围，内层为政策覆盖对象、来源和版本。先查证原文明确关闭且版本有效，再按已覆盖范围填写。旧版单字符串、占位值或混入普通阶段记录均不接受。
 
 退出码 1 指示待补项。空清单只能说明摘要通过检查，脚本不读取证据正文，不能证明规则语义完整、授权合入或确认门禁。阶段不适用时按路线记录依据，不能伪造引用。

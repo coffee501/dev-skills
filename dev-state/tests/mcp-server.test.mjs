@@ -234,7 +234,7 @@ test("MCP starts FIA alongside two implementations and reconciles only the compl
       const work = { ...common, work_item_id: "WIT-" + node_id };
       const prepared = await call("work_prepare", {
         ...work, node_id, skill: route.find((item) => item.node_id === node_id).skill, expected_version: 0,
-        input_versions: ["API-orders@v1", ...inputs], lifecycle_route_ref: lifecycle.state_uri, route_version: lifecycle.version,
+        input_versions: ["API-records@v1", ...inputs], lifecycle_route_ref: lifecycle.state_uri, route_version: lifecycle.version,
       });
       return () => call("work_claim", { ...work, agent_id: node_id, expected_version: prepared.version });
     };
@@ -243,14 +243,14 @@ test("MCP starts FIA alongside two implementations and reconciles only the compl
       agent_id: claim.payload.agent_id, input_fingerprint: claim.payload.input_fingerprint, outputs, evidence,
     });
     const [draft, read, write] = await Promise.all(["draft", "read", "write"].map(async (key) => (await prepare(key))()));
-    const check = await prepare("check", ["FIA-orders@v1", "IMP-read@v2", "IMP-write@v1"]);
+    const check = await prepare("check", ["FIA-records@v1", "IMP-read@v2", "IMP-write@v1"]);
     await complete(read, ["IMP-read@v2", "BUILD-read@v2"]);
-    await complete(draft, ["FIA-orders@v1"]);
+    await complete(draft, ["FIA-records@v1"]);
     assert.equal(await check(), "STALE_INPUT");
     await complete(write, ["IMP-write@v1", "BUILD-write@v1"]);
-    const result = await complete(await check(), ["FIA-orders@v2"], ["comparison@v1"]);
+    const result = await complete(await check(), ["FIA-records@v2"], ["comparison@v1"]);
     assert.equal(result.status, "Completed");
-    assert.deepEqual(result.payload.outputs, ["FIA-orders@v2"]);
+    assert.deepEqual(result.payload.outputs, ["FIA-records@v2"]);
     assert.deepEqual(result.payload.evidence, ["comparison@v1"]);
   } finally { await server.close(); }
 });

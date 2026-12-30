@@ -62,8 +62,8 @@ class RuleMergeTests(unittest.TestCase):
             "candidate": {"id": "build-001", "version": "candidate-v1"},
             "entry_scope": [{"rule_id": "RULE-017", "version": 2, "operation": "modify"}],
             "confirmation_refs": ["CONF-001@v1"], "gate_ref": "GATE-001@v1",
-            "evidence_refs": ["EVD-001@v1"], "result_locations": ["order/cancellation.md#RULE-017"],
-            "diff_summary": "changed cancellation timeout from 30 to 15 minutes",
+            "evidence_refs": ["EVD-001@v1"], "result_locations": ["request/timeout.md#RULE-017"],
+            "diff_summary": "changed confirmation timeout from 30 to 15 minutes",
             "guard_results": {"increment_gate": "Pass", "index": "Pass", "archive": "Pass"},
             "updated_at": "2026-01-01T00:00:00+08:00",
         }
@@ -151,8 +151,8 @@ class RuleMergeTests(unittest.TestCase):
             "updated_at": "2026-01-01T00:00:00+08:00",
             "run_ref": "RUN-001@v1", "test_refs": ["TC-001@v1"],
             "expected_sources": ["AC-031@v2"],
-            "observations": ["cancellation timeout is 15 minutes"],
-            "raw_locators": ["reports/order-cancellation.txt"],
+            "observations": ["unconfirmed request terminated at 15 minutes"],
+            "raw_locators": ["reports/request-timeout.txt"],
             "validity": {"freshness_until": "2026-06-01T00:00:00+08:00", "invalidation_conditions": []},
         }
 
@@ -206,7 +206,7 @@ class RuleMergeTests(unittest.TestCase):
         inc, gate, archive = self.increment(), self.gate(), self.archive()
         evd, impact = self.evidence(), self.impact()
         for item in (inc, gate, evd):
-            item["applies_to"]["target"] = "mes.py"
+            item["applies_to"]["target"] = "handler.py"
         inc["entry_scope"].append({"rule_id": "RULE-018", "version": "1.3", "operation": "add"})
         inc["confirmation"]["scope"].append("RULE-018")
         inc["confirmation"]["rule_sources"]["RULE-018@1.3"] = ["REQ-001@v1"]
@@ -227,7 +227,7 @@ class RuleMergeTests(unittest.TestCase):
         impact["inputs"].append("RULE-018@1.3")
         self.assertIn("impact_assessment", errors())
         impact["impact_assessment"] = {
-            "status": "Unknown", "scope": ["MES model"], "basis": ["External consumers not indexed"]
+            "status": "Unknown", "scope": ["request handler"], "basis": ["External consumers not indexed"]
         }
         self.assertEqual(errors(), "")
 

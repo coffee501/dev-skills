@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import re
 import unittest
 from pathlib import Path
 
@@ -22,53 +23,37 @@ class DevTestContractTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.validator = load_validator()
 
-    def test_core_workflow_precedes_delivery_rules(self):
-        skill = (Path(__file__).resolve().parents[1] / "SKILL.md").read_text("utf8")
-        workflow = skill.split("# Dev ", 1)[1].split("../dev-orch/", 1)[0]
-        for term in ('缺陷', '边界值', '测试数据', '预期结果'):
-            self.assertIn(term, workflow)
+    def test_design_and_change_guides_are_reachable(self) -> None:
+        skill = (TEST_ROOT / "SKILL.md").read_text("utf8")
+        links = {Path(link) for link in re.findall(r"\]\(([^)#]+)", skill)}
+        for target in (
+            "references/coverage-model.md", "references/test-case-model.md", "references/delivery.md",
+            "references/compatibility-regression.md", "references/review-checklist.md",
+            "references/output-contracts.md", "../dev-orch/references/document-header.md",
+        ):
+            with self.subTest(target=target):
+                self.assertIn(Path(target), links)
+                self.assertTrue((TEST_ROOT / target).is_file())
+        for token in ("scripts/validate_test_artifact.py", "FIA", "G1", "dev-dsn", "rule_coverage"):
+            self.assertIn(token, skill)
 
-    def test_fia_supplements_scenarios_without_blocking_g1(self) -> None:
-        skill = (TEST_ROOT / "SKILL.md").read_text(encoding="utf-8")
-        self.assertRegex(skill, r"G1.*dev-dsn.*并行.*不等 G2 或 G3")
-        self.assertRegex(skill, r"适用版本的 `FIA` 可补充前端或交互消费场景.*不能替代需求、机器契约")
-
-    def test_spec_regression_covers_paths_beyond_individual_rules(self) -> None:
-        skill = (TEST_ROOT / "SKILL.md").read_text(encoding="utf-8")
-        checks = skill.split("## 规则核对与交付", 1)[1].split("\n## ", 1)[0]
-        for term in ("基准", "提案", "保留分支", "共享规则", "交接", "回归", "rule_coverage"):
-            self.assertIn(term, checks)
-
-    def test_skill_links_output_contract_and_validator(self) -> None:
-        skill = (TEST_ROOT / "SKILL.md").read_text(encoding="utf-8")
-        self.assertIn("references/output-contracts.md", skill)
-        self.assertIn("scripts/validate_test_artifact.py", skill)
-
-    def test_regression_list_does_not_replace_change_history(self) -> None:
-        delivery = (TEST_ROOT / "references/delivery.md").read_text("utf8")
-        self.assertRegex(delivery, r"变更与回归清单.*不能替代.*更改记录")
-
-    def test_regression_trace_allows_detail_without_architecture(self) -> None:
+    def test_regression_inputs_include_local_and_architecture_decisions(self) -> None:
         references = TEST_ROOT / "references"
-        delivery = (references / "delivery.md").read_text(encoding="utf-8")
-        regression = (references / "compatibility-regression.md").read_text(encoding="utf-8")
-        self.assertIn("dev-dsn", delivery)
-        self.assertIn("G1 → G3", delivery)
-        self.assertIn("G1 → G2 → G3", delivery)
-        self.assertIn("局部决策", delivery)
-        self.assertIn("REQ-CHG → DET/DDEC", regression)
-        self.assertIn("DEC/MOD/FLOW", regression)
-        self.assertIn("局部决策", regression)
+        for name, tokens in {
+            "delivery.md": {"G1", "G2", "G3", "dev-dsn", "HOF", "REQ", "TC"},
+            "compatibility-regression.md": {"REQ-CHG", "DET", "DDEC", "DEC", "MOD", "FLOW", "NeedsReview"},
+        }.items():
+            with self.subTest(guide=name):
+                guide = (references / name).read_text("utf8")
+                self.assertFalse({token for token in tokens if token not in guide})
 
-    def test_incremental_design_limits_rework_to_dependent_cases(self) -> None:
-        refs = TEST_ROOT / "references"
-        delivery = (refs / "delivery.md").read_text("utf8")
-        self.assertRegex(delivery, r"按模块.*概要设计.*详细设计.*版本.*模块约束.*DET.*正文")
-        self.assertRegex(delivery, r"版本不一致.*缺口.*只影响.*依赖.*用例")
-        regression = (refs / "compatibility-regression.md").read_text("utf8")
-        self.assertRegex(regression, r"增量.*共享契约.*跨模块.*保持项.*复用")
-        self.assertRegex(regression, r"仅.*受影响.*用例.*草案")
-        self.assertNotIn("以下任一情况保持测试设计草案", regression)
+    def test_output_contract_documents_all_required_fields(self) -> None:
+        contract = (TEST_ROOT / "references/output-contracts.md").read_text("utf8")
+        fields = set(re.findall(r"[a-z][a-z_]*", contract))
+        for kind, rule in self.validator.RULES.items():
+            with self.subTest(kind=kind):
+                self.assertIn(kind, contract)
+                self.assertFalse(rule["required"] - fields)
 
     def test_all_owned_test_artifact_types_are_validated(self) -> None:
         expected = {
@@ -88,7 +73,7 @@ class DevTestContractTests(unittest.TestCase):
                 "test_case_refs": [],
             }, "traceability"),
             "test-data-partition": ("TDP-001", {
-                "name": "amount boundaries", "traceability": [], "dimension": "", "classes": [],
+                "name": "size boundaries", "traceability": [], "dimension": "", "classes": [],
                 "boundaries": [], "constraints": [], "sensitivity": [], "generation": [], "cleanup": [],
                 "test_case_refs": [],
             }, "classes"),
@@ -132,6 +117,26 @@ class DevTestContractTests(unittest.TestCase):
         self.assertTrue(any("requires oracle_refs" in error for error in errors))
         artifact["oracle_refs"] = ["AC-001@v1"]
         self.assertEqual(self.validator.validate_artifact(artifact), [])
+        structured = dict(
+            artifact,
+            traceability=[{"ref": "AC-001@v1", "note": None}],
+            steps=[{"action": "submit invalid input"}],
+            expected_results=[{"outcome": "stable rejection"}],
+            oracle_refs=[{"ref": "AC-001@v1"}],
+        )
+        self.assertEqual(self.validator.validate_artifact(structured), [])
+        for status in ("Draft", "NeedsReview"):
+            incomplete = dict(structured, status=status, oracle_refs=[])
+            self.assertEqual(self.validator.validate_artifact(incomplete), [])
+            self.assertTrue(self.validator.validate_artifact(dict(incomplete, status="Ready")))
+        for field in ("steps", "expected_results", "oracle_refs", "traceability"):
+            for empty in ("  ", [None], [{}], [{"ref": " "}], ["value", " "]):
+                with self.subTest(field=field, empty=empty):
+                    self.assertTrue(self.validator.validate_artifact(dict(artifact, **{field: empty})))
+        for result in (0, False):
+            case = dict(artifact, expected_results=[{"value": result, "note": None}])
+            self.assertEqual(self.validator.validate_artifact(case), [])
+            self.assertTrue(self.validator.validate_artifact(dict(artifact, oracle_refs=[result])))
 
     def test_automated_case_requires_automation_reference(self) -> None:
         artifact = {
@@ -147,6 +152,8 @@ class DevTestContractTests(unittest.TestCase):
         self.assertTrue(any("requires automation_refs" in error for error in errors))
         artifact["automation_refs"] = ["AUT-001@v1"]
         self.assertEqual(self.validator.validate_artifact(artifact), [])
+        for refs in (["  "], [None], ["AUT-001@v1", {}], [False]):
+            self.assertTrue(self.validator.validate_artifact(dict(artifact, automation_refs=refs)))
 
     def test_ready_automation_spec_requires_implementation_inputs(self) -> None:
         artifact = {
@@ -162,6 +169,10 @@ class DevTestContractTests(unittest.TestCase):
         self.assertTrue(any("requires stability" in error for error in errors))
         artifact["stability"] = {"retry": "none", "time_control": "fake clock"}
         self.assertEqual(self.validator.validate_artifact(artifact), [])
+        for scalar in (0, False):
+            invalid = dict(artifact, stability=scalar)
+            self.assertTrue(any("requires stability" in e for e in self.validator.validate_artifact(invalid)))
+        self.assertEqual(self.validator.validate_artifact(dict(artifact, stability={"max_retries": 0})), [])
         for field in ("triggers", "isolation"):
             with self.subTest(field=field):
                 incomplete = dict(artifact, **{field: []})

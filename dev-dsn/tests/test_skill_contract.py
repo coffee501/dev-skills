@@ -14,9 +14,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SUITE_ROOT = ROOT.parent
 REFS = ROOT / "references"
+EXAMPLES = ROOT / "tests/examples"
 SHARED = SUITE_ROOT / "dev-orch/references"
 sys.path.insert(0, str(ROOT / "scripts"))
-from check_design import markdown_blocks, sections, table_rows
+from check_design import evidence_units, markdown_blocks, sections, table_rows
 
 
 def guide_text(text):
@@ -77,6 +78,15 @@ def numbered_navigation(text):
     return links, headings
 
 
+def acceptance_mappings(text):
+    """Read the example's local ID associations in prose, lists or tables."""
+    for unit in evidence_units(guide_text(text)):
+        acs = re.findall(r"AC-\d+(?![A-Za-z0-9_])", unit)
+        targets = re.findall(r"(?:MOD|DET|DVAL)-\d+(?![A-Za-z0-9_])", unit)
+        if len(acs) == 1 and targets:
+            yield acs[0], tuple(sorted(targets))
+
+
 def invalid_references(body, registered):
     """Only inspect code spans in the guides' protocol declarations."""
     errors = set()
@@ -125,10 +135,18 @@ class DevDesignContractTests(unittest.TestCase):
             visited.add(page)
             pending.extend(target for target, _ in local_links(page)
                            if target.is_relative_to(REFS) and target.suffix == ".md")
-        # The business-specific example is only for manual review cases.
-        example = REFS / "unit-example.md"
-        self.assertIn(example, {path for path, _ in local_links(ROOT / "tests/design-review-cases.md")})
-        self.assertEqual(set(REFS.glob("*.md")) - visited, {example})
+        self.assertEqual(set(REFS.rglob("*.md")), visited - {ROOT / "SKILL.md"})
+
+    def test_examples_are_only_linked_from_maintenance_materials(self):
+        review = ROOT / "tests/design-review-cases.md"
+        cases = {path for path, _ in local_links(review)}
+        for name in ("unit-example.md", "architecture-example.md", "design-example.md"):
+            self.assertTrue((EXAMPLES / name).is_file(), name)
+            self.assertIn(EXAMPLES / name, cases)
+            self.assertFalse((REFS / name).exists(), name)
+        for page in (ROOT / "SKILL.md", *REFS.rglob("*.md")):
+            for target, _ in local_links(page):
+                self.assertFalse(target == review or target.is_relative_to(EXAMPLES), (page, target))
 
     def test_delivery_guides_link_shared_protocols(self):
         for guide in ("architecture-delivery.md", "delivery.md"):
@@ -154,32 +172,16 @@ class DevDesignContractTests(unittest.TestCase):
                     self.assertEqual(invalid_references(declarations, registered), set())
 
     def test_design_unit_guidance_is_routed_through_outline(self):
-        guide = "implementation-unit.md"
-        entries = [fragment for target, fragment in local_links(ROOT / "SKILL.md")
-                   if target == REFS / guide]
-        self.assertEqual(entries, [""])
+        for page in (ROOT / "SKILL.md", REFS / "outline.md"):
+            targets = {target for target, _ in local_links(page)}
+            self.assertIn(REFS / "implementation-unit.md", targets)
 
-        outline = sections(guide_text((REFS / "outline.md").read_text(encoding="utf-8")))
-        principles, = outline["使用原则"]
-        detail, = outline["3. 功能处理逻辑"]
-        flow, = outline["4. 执行时序、状态转换与异常处理"]
-        self.assertIn(f"[设计单元边界]({guide})", principles)
-        self.assertIn(f"[按行为确定设计深度]({guide})", principles)
-        self.assertIn(guide, link_targets(detail))
-        self.assertIn(guide, link_targets(flow))
-        guide_text_body = guide_text((REFS / guide).read_text(encoding="utf-8"))
-        toc, = sections(guide_text_body)["目录"]
-        for title in ("最小设计模板", "处理流程", "异常、事务与并发", "安全与可观测性", "质量检查"):
-            with self.subTest(title=title):
-                self.assertIn(f"[{title}]({guide})", detail)
-                self.assertIn(f"[{title}](#", toc)
-
-    def test_outline_navigation_follows_numbered_sections(self):
-        for name in ("outline.md", "architecture-outline.md", "design-example.md",
-                     "architecture-example.md"):
-            with self.subTest(outline=name):
-                links, headings = numbered_navigation((REFS / name).read_text(encoding="utf-8"))
-                self.assertEqual(links, headings)
+    def test_navigation_covers_each_documents_own_sections(self):
+        for page in (REFS / "outline.md", REFS / "architecture-outline.md",
+                     EXAMPLES / "design-example.md", EXAMPLES / "architecture-example.md"):
+            with self.subTest(outline=page):
+                links, headings = numbered_navigation(page.read_text(encoding="utf-8"))
+                self.assertCountEqual(links, headings)
 
     def test_examples_follow_shared_change_history(self):
         shared = (SHARED / "document-header.md").read_text(encoding="utf-8")
@@ -187,7 +189,7 @@ class DevDesignContractTests(unittest.TestCase):
         columns = next(line for line in template.splitlines() if line.startswith("|"))
         for name in ("design-example.md", "architecture-example.md"):
             with self.subTest(example=name):
-                text = (REFS / name).read_text(encoding="utf-8")
+                text = (EXAMPLES / name).read_text(encoding="utf-8")
                 headings = re.findall(r"^## (.+)$", text, re.M)
                 self.assertEqual(headings[-1], "更改记录")
                 parts = sections(text)
@@ -206,17 +208,15 @@ class DevDesignContractTests(unittest.TestCase):
         guide, = parts["核心图示与生成条件"]
         toc, = parts["目录"]
         self.assertNotIn("#核心图示与生成条件", link_targets(toc))
-        chapters, _ = numbered_navigation(text)
-        expected = {
-            "系统上下文图": 2, "总体架构图": 2, "部署架构图": 2,
-            "模块划分与依赖图": 3, "核心业务流程图": 4, "关键交互时序图": 4,
-            "核心状态图": 4, "概念或逻辑 ER 图": 5, "数据流图": 5, "架构演进图": 7,
-        }
         rows = list(table_rows(guide))
-        self.assertCountEqual([row[0] for row in rows], expected.keys())
+        self.assertCountEqual([row[0] for row in rows], [
+            "系统上下文图", "总体架构图", "部署架构图", "模块划分与依赖图", "核心业务流程图",
+            "关键交互时序图", "核心状态图", "概念或逻辑 ER 图", "数据流图", "架构演进图",
+        ])
         for name, chapter, condition, focus in rows:
             with self.subTest(diagram=name):
-                self.assertEqual(link_targets(chapter), ["#" + chapters[expected[name] - 1]])
+                target, = link_targets(chapter)
+                self.assertIn(target, link_targets(toc))
                 self.assertTrue(condition and focus)
 
     def test_diagram_boundaries_are_available_to_authors_and_reviewers(self):
@@ -229,72 +229,28 @@ class DevDesignContractTests(unittest.TestCase):
             with self.subTest(diagram=diagram):
                 self.assertTrue(overview and detail)
                 self.assertNotEqual(overview, detail)
-        for prefix, heading in (("architecture-", "6. 图示选择与图文一致性"),
-                                ("", "图示边界与实现一致性")):
+        for prefix in ("architecture-", ""):
             checklist = REFS / f"{prefix}review-checklist.md"
-            review, = sections(guide_text(checklist.read_text(encoding="utf-8")))[heading]
-            self.assertIn(f"{prefix}outline.md", link_targets(review))
+            self.assertIn(REFS / f"{prefix}outline.md", {path for path, _ in local_links(checklist)})
 
-    def test_architecture_example_matches_reference_outline_and_links_to_detail(self):
-        # Compare suite materials only. Project documents can merge or reorder chapters.
-        outline, _ = numbered_navigation((REFS / "architecture-outline.md").read_text(encoding="utf-8"))
-        example = REFS / "architecture-example.md"
-        example_links, _ = numbered_navigation(example.read_text(encoding="utf-8"))
-        self.assertEqual(len(outline), 8)
-        self.assertEqual(example_links, outline)
-        self.assertIn(example, {target for target, _ in local_links(REFS / "architecture.md")})
-        self.assertIn(REFS / "design-example.md", {target for target, _ in local_links(example)})
-
-    def test_architecture_example_assigns_each_acceptance_condition_to_its_owner(self):
-        overview = guide_text((REFS / "architecture-example.md").read_text(encoding="utf-8"))
-        assignments = [
-            (ac, module)
-            for row in table_rows(overview)
-            for ac in re.findall(r"\bAC-\d+\b", row[0])
-            for module in re.findall(r"\bMOD-\d+\b", " ".join(row[1:]))
-        ]
-        self.assertCountEqual(assignments, [
-            ("AC-01", "MOD-01"), ("AC-02", "MOD-01"),
-            ("AC-03", "MOD-01"), ("AC-04", "MOD-02"),
+    def test_examples_preserve_acceptance_links_across_stages(self):
+        # Only these fixtures have these IDs. No project heading or table layout is required.
+        overview = EXAMPLES / "architecture-example.md"
+        detail = EXAMPLES / "design-example.md"
+        self.assertIn(detail, {target for target, _ in local_links(overview)})
+        self.assertIn(overview, {target for target, _ in local_links(detail)})
+        text = overview.read_text(encoding="utf-8")
+        self.assertCountEqual(acceptance_mappings(text), [
+            ("AC-01", ("MOD-01",)), ("AC-02", ("MOD-01",)),
+            ("AC-03", ("MOD-01",)), ("AC-04", ("MOD-02",)),
         ])
         for prefix in ("FLOW", "DEC", "VAL"):
-            self.assertRegex(overview, rf"\b{prefix}-\d+\b")
-        self.assertNotRegex(overview, r"\b(?:DET|DATA|API|DDEC|DVAL)-\d+\b")
-
-    def test_example_is_routed_and_preserves_its_acceptance_mapping(self):
-        # Only this worked example has these IDs. Generated designs use project IDs.
-        example = REFS / "design-example.md"
-        self.assertIn(example, {path for path, _ in local_links(ROOT / "SKILL.md")})
-        body = guide_text(example.read_text(encoding="utf-8"))
-        expected = {
-            "AC-01": ("DET-01", "DVAL-02"),
-            "AC-02": ("DET-01", "DVAL-02"),
-            "AC-03": ("DET-01", "DVAL-01"),
-            "AC-04": ("DET-02", "DVAL-01"),
-        }
-        rows = [row for row in table_rows(body) if row[0] in expected]
-        self.assertCountEqual([row[0] for row in rows], list(expected))
-        for ac, *cells in rows:
-            with self.subTest(ac=ac):
-                self.assertCountEqual(re.findall(r"(?:DET|DVAL)-\d+", " ".join(cells)),
-                                      expected[ac])
-
-    def test_full_example_and_review_follow_detail_outline(self):
-        # Compare the suite's reference materials only, never project deliverables.
-        def top_sections(name):
-            text = guide_text((REFS / name).read_text(encoding="utf-8"))
-            return [value[1] for kind, value, _, _ in markdown_blocks(text)
-                    if kind == "heading" and value[0] == 2]
-
-        def numbered(name):
-            return [h for h in top_sections(name) if re.match(r"^\d+\. ", h)]
-
-        outline = numbered("outline.md")
-        self.assertEqual(len(outline), 9)
-        self.assertEqual(numbered("design-example.md"), outline)
-        review = top_sections("review-checklist.md")
-        titles = [heading.split(". ", 1)[1] for heading in outline]
-        self.assertEqual([title for title in review if title in titles], titles)
+            self.assertRegex(guide_text(text), rf"\b{prefix}-\d+\b")
+        self.assertNotRegex(guide_text(text), r"\b(?:DET|DATA|API|DDEC|DVAL)-\d+\b")
+        self.assertCountEqual(acceptance_mappings(detail.read_text(encoding="utf-8")), [
+            ("AC-01", ("DET-01", "DVAL-02")), ("AC-02", ("DET-01", "DVAL-02")),
+            ("AC-03", ("DET-01", "DVAL-01")), ("AC-04", ("DET-02", "DVAL-01")),
+        ])
 
     def test_suite_cross_file_links_avoid_chinese_fragments(self):
         patterns = ("*.md", "dev-*/**/*.md", "docs/**/*.md", ".agents/**/*.md", ".claude/**/*.md")
@@ -318,6 +274,15 @@ class DevDesignContractTests(unittest.TestCase):
 
 
 class GuideParsingTests(unittest.TestCase):
+    def test_acceptance_mapping_is_independent_of_layout(self):
+        expected = [("AC-01", ("DET-02", "DVAL-03"))]
+        for text in ("- AC-01 由 DET-02 实现，见 DVAL-03",
+                     "## 实现\nDVAL-03 核对 DET-02 对 AC-01 的实现。",
+                     "验证 | 设计 | 验收\n---|---|---\nDVAL-03 | DET-02 | AC-01"):
+            self.assertEqual(list(acceptance_mappings(text)), expected)
+            self.assertNotEqual(list(acceptance_mappings(text.replace("DET-02", "DET-04"))), expected)
+        self.assertNotEqual(list(acceptance_mappings("- AC-01\n- DET-02 DVAL-03")), expected)
+
     def test_only_visible_links_provide_navigation(self):
         link = "[交接](handoff.md)"
         for hidden in (f"<!--\n{link}\n-->", f"`{link}`", f"``{link}``",

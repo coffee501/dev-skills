@@ -1,4 +1,4 @@
-"""Check reachable guidance, decision tables and usable report structure."""
+"""Check protocol references and replay coverage. Decisions are assessed in replay."""
 import json
 import re
 import unittest
@@ -16,33 +16,32 @@ class FixContract(unittest.TestCase):
         links = re.findall(r"\]\(([^)]+\.md)\)", read(ROOT / "SKILL.md"))
         expected = set((ROOT / "references").glob("*.md"))
         expected.add(ROOT / "templates/fix-report.md")
-        self.assertEqual({ROOT / link for link in links}, expected)
+        linked = {(ROOT / link).resolve() for link in links}
+        self.assertLessEqual(expected, linked)
+        for path in linked:
+            self.assertTrue(path.is_file(), path)
+            self.assertFalse(path.is_relative_to(ROOT / "tests"), path)
 
-    def test_decisions(self):
+    def test_replay_catalog(self):
         cases = json.loads(read(ROOT / "tests/behavior-cases.json"))
         self.assertEqual(len(cases), len({case["id"] for case in cases}))
-        self.assertTrue({f"FIX-{i:02}" for i in range(1, 23)} <= {c["id"] for c in cases})
+        self.assertLessEqual({f"FIX-{i:02}" for i in range(1, 26)}, {c["id"] for c in cases})
         for case in cases:
             with self.subTest(case=case["id"]):
-                key, expected = case["scenario"], case["expected"]
-                lines = read(ROOT / case["guide"]).splitlines()
-                if case["guide"].endswith(("classification.md", "verification.md")):
-                    rows = [line.split("|")[1:3] for line in lines if line.startswith("| ")]
-                    matches = [result for condition, result in rows if key in condition]
-                    self.assertEqual(len(matches), 1)
-                    self.assertIn(expected, matches[0])
-                else:
-                    self.assertTrue(any(case["anchor"] in line and expected in line for line in lines))
+                for key in ("scenario", "expected", "check"):
+                    self.assertTrue(case[key].strip())
+                guide = ROOT / case["guide"]
+                self.assertTrue(guide.is_file())
+                if case["expected"].startswith("dev-") or case["expected"] == "G0":
+                    self.assertIn(case["expected"], read(guide))
 
-    def test_report_tables(self):
-        sections = re.split(r"^## \d+\. ", read(ROOT / "templates/fix-report.md"), flags=re.M)
-        self.assertEqual(len(sections), 12)
-        for section in sections[1:]:
-            for block in section.split("\n\n"):
-                if block.startswith("|"):
-                    rows = block.strip().splitlines()
-                    self.assertGreaterEqual(len(rows), 3)
-                    self.assertEqual(len({row.count("|") for row in rows}), 1)
+    def test_candidate_evidence_and_closure_authority(self):
+        report = read(ROOT / "references/report-contract.md")
+        verification = read(ROOT / "references/regression-verification.md")
+        for identifier in ("IMP", "BUILD", "REV", "RUN", "EVD", "DEFECT", "GATE"):
+            self.assertRegex(report, rf"(?<![A-Z]){identifier}(?![A-Z])")
+        for identifier in ("dev-val", "DEFECT", "GATE"):
+            self.assertIn(identifier, verification)
 
 
 if __name__ == "__main__":

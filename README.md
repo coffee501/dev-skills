@@ -30,7 +30,7 @@
 - **Codex**：使用 `$dev-orch <任务>` 在普通主会话加载智能体核心；专业 Skill 仍可独立调用。`.codex/agents/dev-orch.toml` 用于派生智能体配置。
 - **Claude Code项目模式**：在本仓库或保留 `.claude/skills` 结构的项目中启动，使用 `/dev-orch` 等命令。
 - **Claude Code插件模式**：在仓库根目录使用 `claude --plugin-dir .` 加载，使用 `/dev-skills:dev-orch` 等命令。
-- **前端接口对接** 使用 `/dev-skills:dev-fia <服务、消费方和契约位置>`，默认按[菜单文档模板](dev-fia/references/outline.md)输出，每个菜单一份，不生成前端代码。
+- **前端接口对接** 使用 `/dev-skills:dev-fia <服务、消费方和契约位置>`，按[对接指南](dev-fia/references/outline.md)和实际消费边界组织文档，不生成前端代码。
 - **理解现有业务与实现**可用 `$dev-ctx <功能、业务域或问题>` 或 `/dev-skills:dev-ctx <功能、业务域或问题>`，也可通过 `dev-orch` 选用。
 - **业务规则库**固定维护在目标项目根目录的 `.rules/`，从 `.rules/README.md` 按业务能力和场景查阅[现行规格](dev-spec/references/rule-library.md)。默认随需求确认维护提案，验证通过后按授权自动合入并回读完整路径。项目可在 AGENTS.md 声明“关闭规则库自动维护”。也可用 `$dev-spec <能力、场景、流程或规则编号>` 或 `/dev-skills:dev-spec <范围>` 查询版本、预览增量或按授权合入。
 
@@ -100,7 +100,7 @@ flowchart TD
 
 | 实际需求 | 正式路线中的设计阶段 |
 | --- | --- |
-| 在现有订单查询链路增加筛选条件 | 直接 G3，沿用已核实的职责与契约 |
+| 在现有记录查询链路增加筛选条件 | 直接 G3，沿用已核实的职责与契约 |
 | 决定由哪个已有模块触发通知，其他边界不变 | 将局部决策写入 G3 |
 | 拆分服务并转移数据写入权，需共同确定一致性与恢复策略 | 先 G2 后 G3，两个节点均由 `dev-dsn` 负责 |
 
@@ -123,11 +123,11 @@ flowchart TD
 
 开发变更按[业务规则影响判定](dev-orch/references/rule-impact.md)核对需求、实际差异与独立评审。规则维护受阻时可继续已授权的普通测试，分别报告验证和维护结果。只读、单阶段请求只返回当前范围的结论与缺口。
 
-10.7.0 起，`dev-fia` 默认按[七章菜单模板](dev-fia/references/outline.md)编写前端对接文档，每个菜单一份。按需补充操作资格、非展示字段、联动与异常恢复。合并[契约来源与证据核实](dev-fia/references/contract-sources.md)说明，统一按[就绪检查](dev-fia/references/readiness-checklist.md)评估联调条件。
+10.7.0 起，`dev-fia` 提供[前端对接指南](dev-fia/references/outline.md)，按消费场景组织内容。按需补充操作资格、非展示字段、联动与异常恢复。合并[契约来源与证据核实](dev-fia/references/contract-sources.md)说明，统一按[就绪检查](dev-fia/references/readiness-checklist.md)评估联调条件。
 
-10.6.0 起，`dev-dsn` 的[概要设计](dev-dsn/references/architecture-outline.md)按模块职责、数据归属和协作约束组织，列出十类核心图示的生成条件。[详细设计](dev-dsn/references/outline.md)说明程序、契约和处理步骤。可对照批量改名的[概要示例](dev-dsn/references/architecture-example.md)与[详设示例](dev-dsn/references/design-example.md)，核对两个阶段的图示粒度与评审重点。
+10.6.0 起，`dev-dsn` 的[概要设计](dev-dsn/references/architecture-outline.md)按模块职责、数据归属和协作约束组织，列出十类核心图示的生成条件。[详细设计](dev-dsn/references/outline.md)说明程序、契约和处理步骤。维护者可用[技术设计走查样例](dev-dsn/tests/design-review-cases.md)核对两个阶段的图示粒度与评审重点。
 
-10.5.0 起，`dev-dsn` 统一[详细设计目录](dev-dsn/references/outline.md)、[完整设计样例](dev-dsn/references/design-example.md)与评审清单的章节名称和职责。一级标题概括设计职责，下级标题按业务组织，章节可按需合并或省略。重编时逐项核对验收结果和历史编号的含义。
+10.5.0 起，`dev-dsn` 的[详细设计目录](dev-dsn/references/outline.md)与[评审清单](dev-dsn/references/review-checklist.md)按设计职责组织。项目可沿用自己的标题、顺序和表达方式，按需合并或省略章节。重编时逐项核对验收结果和历史编号的含义。
 
 10.4.0 起，`dev-dsn` 将复杂步骤中的独立判断拆开呈现，用图表区分调用顺序和共享数据的读写关系。[交付前走查](dev-dsn/references/delivery.md)检查分支是否容易定位、各入口能否独立走通。
 
@@ -135,7 +135,7 @@ flowchart TD
 
 10.2.0 起，`dev-spec` 按业务能力和场景维护已确认的[业务约束](dev-spec/references/rule-library.md)，`dev-req` 交接时也核对未单独编号的约束。`dev-dsn` 用流程图和判定表说明设计主路径与异常分支。
 
-10.1.0 完善了业务规则的归属判断和跨流程一致性检查。维护规则库时，按业务职责、流程目标和判断条件区分复用与新增。参见[多轮变更示例](dev-spec/references/library-example.md)。
+10.1.0 完善了业务规则的归属判断和跨流程一致性检查。维护规则库时，按业务职责、流程目标和判断条件区分复用与新增。参见[业务规则库维护指南](dev-spec/references/rule-library.md)。
 
 9.18.0 起，[dev-spec](dev-spec/SKILL.md) 按业务流程组织规格，沿用已有规则编号和版本协议。需求变更时明确变化与保留的路径，设计、实现、评审和验证共同核对分支与交接条件。合入前走查拟写入的流程，写入后从索引回读实际正文。旧库按本次涉及的范围逐步整理。
 
