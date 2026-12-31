@@ -1,5 +1,7 @@
 # 首次生成规则变更合入材料
 
+仅处理已确认的开发变更。混合正文只取确认依据覆盖的条目和分支。现状保护测试不自动成为验收依据。
+
 执行 --ready 前按[业务流程与规则](rule-library.md)从确认场景逐条核对提案。将变更规则的适用分支、交接和保持项对应到全部版本化 AC 来源，核对独立回归是否纳入验证计划。缺失时先补确认或测试设计，不能从已有测试反推范围。多条开发增量须从提案带入 rule_acceptance。旧候选缺此映射时按确认依据创建新版本并重核绑定。存量补录不使用本流程。
 
 候选绑定时，在确认依据和适用范围已核实后，用 dev-spec 的 `python scripts/prepare_rule_bundle.py --ready 已确认草稿.json increment.json` 生成新版本。草稿按 RULEINC 契约写 Draft，保留真实 confirmed_at，工具最后生成 updated_at。confirmation.scope 只列已确认的稳定编号，逐项覆盖 entry_scope 中的 rule_id；描述文字放在范围说明中。不要自行扩展确认范围或覆盖既有文件。

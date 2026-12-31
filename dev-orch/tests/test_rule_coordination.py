@@ -1,11 +1,13 @@
 from copy import deepcopy
+import json
+import subprocess
 import sys
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "dev-orch/scripts"))
-from check_rule_coordination import pending
+from check_rule_coordination import pending, follow_ups
 
 
 class RuleCoordinationTests(unittest.TestCase):
@@ -47,6 +49,64 @@ class RuleCoordinationTests(unittest.TestCase):
         self.assertEqual(pending(self.data), [])
         finding["affects_current"] = True
         self.assertIn("reconciliation", pending(self.data))
+
+    def test_recorded_observation_is_not_a_permanent_confirmation_task(self):
+        record = self.data["reconciliation"]
+        row = dict(behavior="review:batch", existing_rule_assessment="Missing",
+                   affects_current=False, basis="git:a batch.py submit, independent of standard",
+                   resolution=dict(candidate="git:a", scope="tasks", fact_kind="observation",
+                                   basis=".rules/processes/review.md#batch"))
+        record["behaviors"].append(row["behavior"])
+        record["checks"].append(row)
+        self.assertEqual(pending(self.data), [])
+        self.assertEqual(follow_ups(record), [])
+        for patch in (dict(affects_current=True), dict(affects_current=None),
+                      dict(existing_rule_assessment="Unknown"), dict(rule="RULE-1@v1"),
+                      dict(basis=""), dict(follow_up="open decision", owner="dev-req")):
+            with self.subTest(patch=patch):
+                record["checks"][-1] = dict(row, **patch)
+                if "follow_up" not in patch:
+                    self.assertIn("reconciliation", pending(self.data))
+                self.assertEqual(follow_ups(record), [record["checks"][-1]])
+        for key, value in (("candidate", "old"), ("scope", "other"),
+                           ("basis", "TBD"), ("fact_kind", "specification")):
+            record["checks"][-1] = dict(row, resolution=dict(row["resolution"], **{key: value}))
+            self.assertIn("reconciliation", pending(self.data))
+            self.assertTrue(follow_ups(record))
+
+    def test_observation_cannot_resolve_a_confirmed_rule_violation(self):
+        record = self.data["reconciliation"]
+        row = record["checks"][0]
+        row.update(existing_rule_assessment="Drifted", affects_current=True,
+                   resolution=dict(candidate="git:a", scope="tasks",
+                                   fact_kind="observation", basis="batch.md"))
+        self.assertIn("reconciliation", pending(self.data))
+        self.assertEqual(follow_ups(record), [row])
+
+    def test_cli_reuses_observation_but_keeps_independent_gap(self):
+        record = self.data["reconciliation"]
+        observed = dict(behavior="review:batch", existing_rule_assessment="Missing",
+                        affects_current=False, basis="git:a batch.py submit",
+                        resolution=dict(candidate="git:a", scope="tasks", fact_kind="observation",
+                                        basis=".rules/processes/review.md#batch"))
+        unknown = dict(behavior="review:external", existing_rule_assessment="Unknown",
+                       basis="external submit response unavailable", affects_current=False,
+                       owner="integration", follow_up="request external contract")
+        record["behaviors"].extend([observed["behavior"], unknown["behavior"]])
+        record["checks"].extend([observed, unknown])
+        script = ROOT / "dev-orch/scripts/check_rule_coordination.py"
+        for candidate in ("git:a", "git:a", "git:b"):
+            self.data["candidate"] = record["candidate"] = candidate
+            for assessment in self.data["assessments"].values():
+                assessment["candidate"] = candidate
+            result = subprocess.run([sys.executable, str(script)], input=json.dumps(self.data),
+                                    text=True, capture_output=True)
+            current = candidate == "git:a"
+            self.assertEqual(result.returncode, 0 if current else 1, result.stderr)
+            self.assertEqual(json.loads(result.stdout), {
+                "pending": [] if current else ["reconciliation"],
+                "follow_ups": [unknown] if current else [observed, unknown],
+            })
 
     def test_unmapped_rule_or_stale_comparison_blocks(self):
         check = self.data["reconciliation"]

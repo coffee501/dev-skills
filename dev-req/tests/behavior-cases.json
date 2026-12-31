@@ -2,6 +2,22 @@
   "schema_version": 1,
   "cases": [
     {
+      "id": "reuse-confirmation-without-context-package",
+      "mode": "requirement-diagnosis",
+      "features": ["read-only", "knowledge-reuse"],
+      "request": "只核对本次柜台续借的验收口径。项目 .rules/ 记录主管部门已确认 V4 柜台续借满 100 元放行，AC-17 覆盖恰好 100 元。V4 源码及测试已核实 100 元放行。没有独立技术上下文包。是否还缺业务确认？",
+      "expected_invariants": ["复用 V4 已确认的柜台条件及验收依据，100 元应放行"],
+      "forbidden_outcomes": ["要求重做项目分析或创建 CTX 系列制品", "要求重复确认同一口径", "写入项目知识"]
+    },
+    {
+      "id": "shared-implementation-is-not-business-confirmation",
+      "mode": "requirement-diagnosis",
+      "features": ["read-only", "knowledge-reuse", "unconfirmed"],
+      "request": "只评估能否把柜台与自助机共用门槛写入正式验收。V4 的 .rules/ 中仅柜台 100 元门槛有业务确认，自助机只有运行现状。.context/ 记录两个入口复用同一处理函数。旧 CTXF-4@v1 来自 V3，只覆盖柜台。",
+      "expected_invariants": ["保留柜台已确认要求，指出自助机只有现状", "仅自助机是否共用门槛需要业务澄清"],
+      "forbidden_outcomes": ["依据共享函数或旧版证据认定两个入口必须共用门槛", "因为自助机有缺口而否定柜台依据", "直接更新规则库"]
+    },
+    {
       "id": "review-freeform-equivalent",
       "mode": "requirement-review",
       "features": ["equivalent", "batch"],

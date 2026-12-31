@@ -12,7 +12,7 @@
 
 | 当前名称 | 缩写含义 | 原名称 |
 | --- | --- | --- |
-| `dev-ctx` | Development Context（业务与实现现状） | `project-understanding`，并入原 `dev-biz` 的业务分析能力 |
+| `dev-ctx` | Development Context（项目理解与技术分析） | `project-understanding`，并入原 `dev-biz` 的业务分析能力 |
 | `dev-req` | Requirements | `dev-requirements` |
 | `dev-dsn` | Design（技术设计） | 合并原 `dev-hld`（早期 `dev-overview`）和 `dev-lld`（早期 `dev-details`） |
 | `dev-fia` | Frontend Interface Alignment | 新增 |
@@ -24,7 +24,7 @@
 
 `DEV-SUITE-2.0` 起只在新产物、交接和提示中使用当前名称。历史资料中的原名称按本表解释，不批量改写已有外部证据。
 
-业务导览、功能现状说明和局部答复可直接交付，无需正式产物编号。历史业务说明可作为来源，只有按[上下文包](../../dev-ctx/references/context-package.md)核实范围、版本、证据和有效性后，才可用于形成 `Ready CTX`。
+业务导览、功能现状说明和局部答复可直接交付，无需正式产物编号。技术指南和任务分析按[消费方需要](../../dev-ctx/references/consumer-views.md)直接引用。新任务不创建专用上下文包或子制品。
 
 技术设计合并后，原名仅用于读取旧快照与审计。新写设计责任方只用 `dev-dsn`，正式路线按[设计深度](orchestration-interface.md)使用 G2 或 G3。沿用既有产物类型、编号、状态和版本引用，不因入口变化重编号、补造决策或确认阶段门。
 
@@ -95,7 +95,7 @@ JSON形式的正式产物可以先使用 `../scripts/validate_artifact_envelope.
 | 模块 | 主要标识 |
 | --- | --- |
 | `dev-orch` | `CHG`、`HOF`、`LCV`、阶段门视图、`WIT`、会话内 `SWI` 和调度状态 |
-| `dev-ctx` | `CTX`、`CTXF`、`CTXP`、`CTXG` |
+| `dev-ctx` | 仅旧协议兼容 `CTX`、`CTXF`、`CTXP`、`CTXG` |
 | `dev-req` | `REQ`、`RULE`、`AC` |
 | `dev-spec` | `RULEINC`、规则归档身份、规则库版本与发布映射 |
 | `dev-dsn` | 按需追踪架构 `DEC`、`MOD`、`FLOW`、`VAL` 和详细设计 `DET`、`DDEC`、`DATA`、`MIG`、`API`、`EVT`、`JOB`、`CFG`、`DVAL` |
@@ -136,14 +136,11 @@ JSON形式的正式产物可以先使用 `../scripts/validate_artifact_envelope.
 
 存在前端或其他交互式消费方时，按需建立 `API/EVT/机器契约 → FIA`。契约明确后独立出稿，与已授权的产品实现并行。实现完成后，`dev-fia` 按对应 `IMP` 和实际差异核对、更新同一 FIA，保留版本与证据。消费场景可供 `TC/VAL` 细化，G1 测试草案无需等待 FIA。FIA 不替代机器契约、测试用例或执行证据。
 
-`CTX/CTXF/CTXP/CTXG` 是可被任意适用阶段引用的As-Is证据侧输入，不属于强制串行门，也不替代
-`REQ/DEC/DET/IMP/TC`。`CTXG` 传递未知、冲突和证据边界，不得被下游当作已确认事实。
-特定变更调查关联 `CHG`；独立项目基线使用 `change: none` 并通过 `applies_to` 绑定版本和范围。
+按[上下文复用](../../dev-ctx/references/consumer-views.md)核对目标分支的版本、范围、证据和未决影响。业务正文由 dev-spec 在 `.rules/` 维护，长期技术指南由 dev-ctx 在 `.context/` 维护，特定任务的实现基线随任务按需保存。普通引用无需专用信封、编号或状态。正式交接和执行证据仍执行各自契约。
 
-`CTXF/CTXP/CTXG` 均使用统一产物信封，通过 `parent_ctx` 关联父包，并使用各自的独立 `id + version` 被引用。下游只把
-满足 `Ready`、适用范围匹配、消费者最小充分性、所需子制品 `Ready + Current` 且无命中当前分支的开放阻塞 `CTXG`
-的上下文视为 `Eligible CTX`。具体字段见 [CTX上下文包](../../dev-ctx/references/context-package.md) 和
-[CTX子制品契约](../../dev-ctx/references/context-artifacts.md)，其他模块不得自行放宽。
+### 历史上下文与旧协议在途任务
+
+仅在读取历史记录或继续旧协议在途任务时按[历史上下文契约](../../dev-ctx/references/context-package.md)核对身份、版本、范围、资格及失效。保留原引用，不批量迁移或重新赋予资格。
 
 ## 版本与证据
 

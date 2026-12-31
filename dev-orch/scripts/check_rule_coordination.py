@@ -53,12 +53,24 @@ def changed_gaps(data, steps, current):
     return gaps
 
 
-def restored(row, record):
+def resolved(row, record):
     resolution = row.get("resolution")
-    return (row.get("existing_rule_assessment") == "Drifted"
-            and row.get("affects_current") is True and isinstance(resolution, dict)
-            and present(resolution.get("basis"))
-            and all(resolution.get(key) == record.get(key) for key in ("candidate", "scope")))
+    if not (isinstance(resolution, dict) and present(resolution.get("basis"))
+            and present(row.get("basis")) and present(row.get("behavior"))
+            and all(present(record.get(k)) and resolution.get(k) == record[k]
+                    for k in ("candidate", "scope"))):
+        return False
+    if resolution.get("fact_kind") == "observation":
+        # Recording an unrelated behavior closes only the documentation gap.
+        return (row.get("existing_rule_assessment") == "Missing" and row.get("rule") is None
+                and row.get("affects_current") is False and "follow_up" not in row)
+    return (row.get("existing_rule_assessment") == "Drifted" and present(row.get("rule"))
+            and row.get("affects_current") is True and "fact_kind" not in resolution)
+
+
+def follow_ups(record):
+    return [row for row in record["checks"] if isinstance(row, dict)
+            and row.get("existing_rule_assessment") != "Aligned" and not resolved(row, record)]
 
 
 def reconciled(record):
@@ -94,7 +106,7 @@ def reconciled(record):
             return False
         if status in ("Aligned", "Drifted") and not (rule and behavior):
             return False
-        if status == "Aligned" or restored(row, record):
+        if status == "Aligned" or resolved(row, record):
             continue
         if status == "Missing" and rule is not None:
             return False
@@ -146,7 +158,6 @@ if __name__ == "__main__":
     result = {"pending": gaps}
     record = data.get("reconciliation") if isinstance(data, dict) else None
     if isinstance(record, dict) and isinstance(record.get("checks"), list):
-        result["follow_ups"] = [row for row in record["checks"] if isinstance(row, dict)
-                               and row.get("existing_rule_assessment") != "Aligned" and not restored(row, record)]
+        result["follow_ups"] = follow_ups(record)
     print(json.dumps(result))
     sys.exit(1 if gaps else 0)

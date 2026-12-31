@@ -1,6 +1,6 @@
 interface:
   display_name: "Dev SPEC"
-  short_description: "按业务场景维护版本化业务约束，预览规则变更并追溯确认与验收依据"
-  default_prompt: "使用 $dev-spec 查询指定版本的业务约束及关联流程，或预览已确认需求对各条路径的影响。"
+  short_description: "建立项目业务全景，按流程和场景维护已确认规格与已核实现状"
+  default_prompt: "使用 $dev-spec 梳理指定业务流程，区分正式规则、现状及证据缺口，核对变更影响。"
 policy:
   allow_implicit_invocation: true

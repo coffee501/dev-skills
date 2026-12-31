@@ -26,6 +26,7 @@ class DevCtxContractTests(unittest.TestCase):
         self.assertLessEqual({
             "focused-view", "equivalent-views", "consumer-scope", "stale-path",
             "contract-authority", "rule-reconciliation", "resolved-gap",
+            "technical-guide", "task-context", "display-only", "knowledge-feedback", "new-entry", "unrelated-change",
         }, ids)
         for case in cases:
             with self.subTest(case=case["id"]):
@@ -33,13 +34,20 @@ class DevCtxContractTests(unittest.TestCase):
                     self.assertTrue(case[key].strip())
                 self.assertNotEqual(case["expect"], case["reject"])
 
-    def test_consumer_protocol_references(self) -> None:
-        views = (ROOT / "references/consumer-views.md").read_text(encoding="utf-8")
-        for token in ("dev-fia", "dev-dsn", "CTXF", "CTXP", "CTXG", "HOF"):
-            self.assertIn(token, views)
-        refresh = (ROOT / "references/incremental-refresh.md").read_text(encoding="utf-8")
-        for token in ("consumer_refs", "PotentiallyStale", "Stale", "CTXG", "HOF"):
-            self.assertRegex(refresh, rf"(?<![a-zA-Z_]){token}(?![a-zA-Z_])")
+    def test_delivery_guides_reach_current_and_legacy_contracts(self) -> None:
+        refs = ROOT / "references"
+        for name in ("consumer-views", "incremental-refresh", "review-checklist", "outline"):
+            with self.subTest(name=name):
+                links = re.findall(r"\]\(([^)#]+)", (refs / f"{name}.md").read_text("utf-8"))
+                self.assertFalse({"context-package.md", "context-artifacts.md"} & set(links))
+        entry = (ROOT / "SKILL.md").read_text("utf-8")
+        self.assertIn("references/context-package.md", re.findall(r"\]\(([^)#]+)", entry))
+        views = (refs / "consumer-views.md").read_text("utf-8")
+        for target in ("dev-spec", "dev-fia", "dev-dsn", "dev-impl", "dev-cr", "dev-val"):
+            self.assertIn(target, views)
+        outline = (refs / "outline.md").read_text("utf-8")
+        self.assertIn("technical-knowledge.md", re.findall(r"\]\(([^)#]+)", outline))
+        self.assertIn(".context/README.md", (refs / "technical-knowledge.md").read_text("utf-8"))
 
     def test_context_artifact_family_and_eligibility_are_defined(self) -> None:
         package = (ROOT / "references/context-package.md").read_text(encoding="utf-8")

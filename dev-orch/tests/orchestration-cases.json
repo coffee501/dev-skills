@@ -13,14 +13,48 @@
       "invariants": ["does not create unnecessary orchestration", "orchestrator actively invokes dev-test", "specialist skill owns the output", "covers creation, rejection without side effects, length boundaries and retry identity without inventing unspecified responses"]
     },
     {
-      "id": "business-understanding-direct",
+      "id": "technical-guide-direct",
+      "request": "核实当前项目通用导出机制，只更新 .context/ 的技术指南，已有权威文档直接引用，不改业务规则。",
       "mode": "direct",
       "lifecycle_route_ref": null,
       "route_change_requested": false,
       "route": ["dev-ctx"],
       "parallel_groups": [],
       "requires_explicit_authorization": false,
-      "invariants": ["selects dev-ctx for a developer's introduction to an existing business domain", "ends after delivering a sourced business overview without creating lifecycle state"]
+      "invariants": ["只更新获准的技术知识，已有权威正文只引用", "不创建业务规格、正式上下文或任务状态"]
+    },
+    {
+      "id": "verified-observation-direct",
+      "request": "已有版本、入口、证据和例外均核实，只把本次新增导入渠道的实际行为更新到 .rules/，保留正式要求。",
+      "mode": "direct",
+      "lifecycle_route_ref": null,
+      "route_change_requested": false,
+      "route": ["dev-spec"],
+      "parallel_groups": [],
+      "requires_explicit_authorization": false,
+      "invariants": ["直接消费已核实的材料，不重复发起项目分析", "只更新适用场景的现状，不推广成正式要求或修改技术指南"]
+    },
+    {
+      "id": "business-understanding-direct",
+      "request": "已有适用的完整采购规格。只介绍采购从申请到入库的业务流程。",
+      "mode": "direct",
+      "lifecycle_route_ref": null,
+      "route_change_requested": false,
+      "route": ["dev-spec"],
+      "parallel_groups": [],
+      "requires_explicit_authorization": false,
+      "invariants": ["只读现有规格，区分要求与观察范围", "不扫描实现、不建状态、不转派确认"]
+    },
+    {
+      "id": "business-discovery-direct",
+      "request": "项目没有业务资料，从现有实现还原采购流程，查明批量入库的实际旁路，不建库。",
+      "mode": "direct",
+      "lifecycle_route_ref": null,
+      "route_change_requested": false,
+      "route": ["dev-ctx"],
+      "parallel_groups": [],
+      "requires_explicit_authorization": false,
+      "invariants": ["核实实际入口及旁路，不创建目录", "区分实现事实和业务意图"]
     },
     {
       "id": "feature-context-direct",
@@ -34,6 +68,7 @@
     },
     {
       "id": "business-question-direct",
+      "request": "当前版本批量入库实际经过哪个校验？仅核实这条路径。",
       "mode": "direct",
       "lifecycle_route_ref": null,
       "route_change_requested": false,

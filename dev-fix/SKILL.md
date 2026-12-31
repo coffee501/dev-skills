@@ -18,4 +18,4 @@ description: "诊断 Bug、复现异常、定位根因并协调修复与回归�
 1. 确定目标、授权、版本与停止条件。按[分类与分流](references/defect-classification.md)核对需求、验收条件、适用详细设计与契约，明确应发生、禁止发生和须保持的行为。依据不足时先查事实。
 2. 按[复现](references/reproduction.md)保留原始触发条件和错误效果，比较失败与正常样本。沿实际路径[定位根因](references/root-cause-analysis.md)，按需选读[专项诊断](references/diagnostic-patterns.md)。区分亲测、已有证据与推演。证据不足时指出最能区分原因的下一项观察，避免猜测修改。
 3. [排查影响](references/impact-analysis.md)，仅分析到此为止。要求方案或修复时，说明[修复位置与理由](references/fix-strategy.md)、保持项和能暴露错误的回归条件。沿用已有测试或原始证据。
-4. 核对实际改动是否消除根因，按[复测与关闭](references/regression-verification.md)分别判断原问题和关联回归，更新同一报告。共享协议不可用时保留本地引用、时间、来源、风险和范围，不宣称正式 HOF 或门禁通过。
+4. 核对实际改动是否消除根因，按[复测与关闭](references/regression-verification.md)分别判断原问题和关联回归，更新同一报告。复测发现原有现状或技术说明失实时，复用实施反馈，按[知识反馈](../dev-orch/references/rule-reconciliation.md)补充遗漏。共享协议不可用时保留本地引用、时间、来源、风险和范围，不宣称正式 HOF 或门禁通过。

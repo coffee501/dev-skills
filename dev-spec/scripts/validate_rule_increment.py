@@ -155,6 +155,11 @@ def _increment_errors(document: Any) -> list[str]:
         errors.append("base requires rule_library_version and either repository with immutable commit or external_snapshot with system, locator and sha256 digest")
     if document.get("work_kind", "change") not in ("change", "baseline"):
         errors.append("work_kind must be change or baseline")
+    # Only the formal scope is restricted. Its supporting evidence can include observations.
+    for label, subject in (("increment", document), ("confirmation", document.get("confirmation")),
+                           ("baseline", document.get("baseline"))):
+        if isinstance(subject, dict) and subject.get("fact_kind", "specification") != "specification":
+            errors.append(f"{label}.fact_kind must be specification when supplied")
     if not baseline and not _candidate(document.get("candidate")):
         errors.append("candidate must bind id and version")
     if baseline:

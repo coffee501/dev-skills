@@ -18,7 +18,7 @@ JSON形式的评审产物可用 `scripts/validate_review_artifact.py` 检查最�
 
 ## 评审依据与规则核对
 
-按[存量规则核对](../dev-orch/references/rule-reconciliation.md)独立双向核对触及范围，分别报告历史偏差和本次引入的问题。废止还要查找仍生效的配置、任务、消费者及退出测试。标明阻塞范围，不因无关历史缺口否决当前候选。修复历史偏差时，分别核实原失败路径已恢复、相邻应保持路径未改变。
+按[存量规则核对](../dev-orch/references/rule-reconciliation.md)独立双向核对触及范围，分别报告历史偏差和本次引入的问题。废止还要查找仍生效的配置、任务、消费者及退出测试。发现已有知识失实时按同一协议反馈。标明阻塞范围，不因无关历史缺口否决当前候选。修复历史偏差时，分别核实原失败路径已恢复、相邻应保持路径未改变。
 
 按[业务规则影响判定](../dev-orch/references/rule-impact.md)独立核查实际差异，即使需求和实现都判为 Unchanged，也要逐项核对过滤条件、权限、默认值及异常行为。在 REV 中记录候选、范围、判定与依据。发现未登记变化时报告具体位置和受影响场景，交 dev-req 确认或 dev-impl 整改，复审前不能视为已解决。
 
@@ -41,7 +41,7 @@ JSON形式的评审产物可用 `scripts/validate_review_artifact.py` 检查最�
 
 ## 建立可信输入
 
-依据仓库规则、项目配置和实际运行版本判断语言、框架及工具行为。预期取自适用的 `REQ/RULE/AC`、`DEC/MOD/FLOW/DET/DDEC` 及验证点 `VAL/DVAL`。实际行为查代码、配置、契约、迁移及测试。`IMP/BUILD`、实现摘要和 `Eligible CTX` 可定位变更和证据，不能限定验收范围。按需追查历史记录。
+依据仓库规则、项目配置和实际运行版本判断语言、框架及工具行为。预期取自适用的 `REQ/RULE/AC`、`DEC/MOD/FLOW/DET/DDEC` 及验证点 `VAL/DVAL`。实际行为查代码、配置、契约、迁移及测试。按[存量核对](../dev-orch/references/rule-reconciliation.md)查阅 `.rules/` 的适用约束和例外。借助 `.context/`、`IMP/BUILD` 和实现摘要定位证据，仍须独立核对实际入口、影响及遗漏，不能以摘要限定验收范围。按需追查历史记录。
 
 对 `IMP(kind=test-automation)` 读取关联 `TC/AUT`，独立核实测试数据、断言、隔离、稳定性及执行入口。检查实际运行能否触发设计要求的失败条件。
 

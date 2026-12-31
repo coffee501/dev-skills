@@ -2,7 +2,7 @@
 
 面向跨业务领域后端服务与系统集成开发阶段的套件。`dev-orch` 智能体理解目标、选择并主动调用专业 Skill，管理阶段路线、进度和交接；专业 Skill 也可独立使用。套件止于验证门，不执行发布、生产迁移、流量操作或生产运维。
 
-当前插件版本由根目录 `VERSION` 定义，当前值为 `10.8.0`。正式产物协议最高版本为 `DEV-SUITE-8.1`。
+当前插件版本由根目录 `VERSION` 定义，当前值为 `10.9.0`。正式产物协议最高版本为 `DEV-SUITE-8.1`。
 
 ## 架构与规则入口
 
@@ -31,8 +31,8 @@
 - **Claude Code项目模式**：在本仓库或保留 `.claude/skills` 结构的项目中启动，使用 `/dev-orch` 等命令。
 - **Claude Code插件模式**：在仓库根目录使用 `claude --plugin-dir .` 加载，使用 `/dev-skills:dev-orch` 等命令。
 - **前端接口对接** 使用 `/dev-skills:dev-fia <服务、消费方和契约位置>`，按[对接指南](dev-fia/references/outline.md)和实际消费边界组织文档，不生成前端代码。
-- **理解现有业务与实现**可用 `$dev-ctx <功能、业务域或问题>` 或 `/dev-skills:dev-ctx <功能、业务域或问题>`，也可通过 `dev-orch` 选用。
-- **业务规则库**固定维护在目标项目根目录的 `.rules/`，从 `.rules/README.md` 按业务能力和场景查阅[现行规格](dev-spec/references/rule-library.md)。默认随需求确认维护提案，验证通过后按授权自动合入并回读完整路径。项目可在 AGENTS.md 声明“关闭规则库自动维护”。也可用 `$dev-spec <能力、场景、流程或规则编号>` 或 `/dev-skills:dev-spec <范围>` 查询版本、预览增量或按授权合入。
+- **理解现有业务与实现**可用 `$dev-ctx <功能、业务域或问题>` 或 `/dev-skills:dev-ctx <功能、业务域或问题>`，也可通过 `dev-orch` 选用。默认只读。获准维护的[项目技术指南](dev-ctx/references/technical-knowledge.md)固定从目标仓库 `.context/README.md` 进入，已有权威说明只链接。
+- **项目业务规格库**按[业务流程、对象和规则](dev-spec/references/business-knowledge.md)组织已确认规格与已核实现状，固定维护在目标项目根目录的 `.rules/`，从 `.rules/README.md` 按业务能力和场景查阅[现行规格](dev-spec/references/rule-library.md)。默认随需求确认维护提案，验证通过后按授权自动合入并回读完整路径。项目可在 AGENTS.md 声明“关闭规则库自动维护”。也可用 `$dev-spec <能力、场景、流程或规则编号>` 或 `/dev-skills:dev-spec <范围>` 查询版本、预览增量或按授权合入。
 
 `dev-*/agents/openai.yaml` 是专业 Skill 的 Codex 元数据。`.agents/skills/` 提供 `dev-orch`、`dev-ctx`、`dev-spec`、`dev-fix`、`dev-dsn` 的仓库内 Codex 入口。`.claude/skills/*` 是 Claude Code 薄适配器。
 [Claude插件清单](.claude-plugin/plugin.json)负责可分发注册。适配层不复制核心流程，平台差异见
@@ -47,9 +47,9 @@ SQLite 状态库；项目中只写入用户已要求或已授权的最终文档�
 
 | 模块 | 责任 | 主要产物 |
 | --- | --- | --- |
-| [`dev-ctx`](dev-ctx/SKILL.md) | 梳理现有业务、功能衔接与实现证据 | 业务导览、功能深度分析、技术路径或局部问答，按需提供 `CTX/CTXF/CTXP/CTXG` |
+| [`dev-ctx`](dev-ctx/SKILL.md) | 梳理现有业务、功能衔接与实现证据 | 会话答复、按需任务分析及可复用技术指南 |
 | `dev-req` | 需求、规则和验收 | `REQ/RULE/AC` |
-| `dev-spec` | 按能力和场景查询及维护版本化业务约束 | 场景与规则索引、增量预览、规格和归档引用 |
+| `dev-spec` | 建立业务全景，按场景查询版本化要求与实际行为 | 流程、对象、规则、证据及差异，增量预览和归档引用 |
 | [`dev-dsn`](dev-dsn/SKILL.md) | 技术设计，按需展开架构决策 | 按需 `DEC/MOD/FLOW/VAL`，实现级 `DET/DDEC/DATA/MIG/API/EVT/JOB/CFG/DVAL` |
 | `dev-fia` | 按契约编写前端对接文档，实现后核对更新，不生成前端代码 | `FIA` |
 | `dev-fix` | 缺陷复现、根因诊断、修复协调与回归跟踪 | [缺陷分析与修复报告](dev-fix/templates/fix-report.md) |
@@ -63,7 +63,7 @@ SQLite 状态库；项目中只写入用户已要求或已授权的最终文档�
 
 ## 推荐主线
 
-只想了解现状时，可单独运行 `dev-ctx`。熟悉业务域时先看功能如何衔接。深入一个功能时，沿同一场景对照业务条件、实现依据和实际结果。只查一条技术路径或一个局部问题时，直接回答所问范围。
+了解业务全景、流程和规则先用 `dev-spec` 查已有知识。缺资料或要核实实际行为时用 `dev-ctx` 定向调查。深入一个功能时，沿同一场景对照业务条件、实现依据和实际结果。只查一条技术路径或一个局部问题时，直接回答所问范围。
 
 ```mermaid
 flowchart TD
@@ -122,6 +122,8 @@ flowchart TD
 9.6.0 起，按[存量规则核对](dev-orch/references/rule-reconciliation.md)区分历史缺口和本次变化。完整交付的协调检查新增 reconciliation 摘要。多条开发增量需从已确认提案记录 RULEINC.rule_acceptance，旧增量缺失时创建新版本并重新绑定。开发规则合入需在 GATE 提供[逐条验收与证据关系](dev-spec/references/prepare-bundle.md)；在途旧门禁按原测试记录补证或重验，不能从规则条数推断覆盖。存量补录、普通测试和历史版本查询无需构造新门禁。
 
 开发变更按[业务规则影响判定](dev-orch/references/rule-impact.md)核对需求、实际差异与独立评审。规则维护受阻时可继续已授权的普通测试，分别报告验证和维护结果。只读、单阶段请求只返回当前范围的结论与缺口。
+
+10.9.0 起，`dev-spec` 在 `.rules/` 按业务流程区分已确认规格与已核实现状，`dev-ctx` 按需核实实现并在 `.context/` 维护技术指南。各阶段直接复用适用证据。新任务无需创建 CTX 系列制品，旧记录及在途任务保留兼容。
 
 10.8.0 起，按[各技能设计原则](docs/skill-design-principles.md)统一需求、设计、实现、评审、测试、验证和修复的交接。局部修复可复用有效预期与复现证据。8.1 [正式路线](dev-orch/references/orchestration-interface.md)加强需求依赖、设计探针和候选校验。含前端对接初稿的路线须在 G4 实现节点声明产品或测试自动化 IMP。
 

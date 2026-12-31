@@ -25,9 +25,9 @@
 | 技能或服务 | 一句话核心设计原则 | 具体设计原则与衡量标准 |
 |---|---|---|
 | `dev-orch` | 用最短充分的开发路径，高效完成用户的开发目标。 | [查看具体原则](docs/skill-design-principles.md#dev-orch) |
-| `dev-ctx` | 基于真实项目证据，准确理解现有业务和实现机制。 | [查看具体原则](docs/skill-design-principles.md#dev-ctx) |
+| `dev-ctx` | 核实业务与实现，发现影响，按需维护可复用技术指南。 | [查看具体原则](docs/skill-design-principles.md#dev-ctx) |
 | `dev-req` | 将业务意图转化为明确、完整、可实现、可验收的需求。 | [查看具体原则](docs/skill-design-principles.md#dev-req) |
-| `dev-spec` | 沉淀和复用有效业务规则，保障业务演进的一致性。 | [查看具体原则](docs/skill-design-principles.md#dev-spec) |
+| `dev-spec` | 按业务流程维护已确认规格与已核实现状，明确约束、差异及影响。 | [查看具体原则](docs/skill-design-principles.md#dev-spec) |
 | `dev-dsn` | 将需求转化为合理、可实施、可验证、易维护的技术方案。 | [查看具体原则](docs/skill-design-principles.md#dev-dsn) |
 | `dev-fia` | 将真实有效的技术契约转化为前端可直接使用的对接说明。 | [查看具体原则](docs/skill-design-principles.md#dev-fia) |
 | `dev-impl` | 将需求和详细设计准确、完整、高效地转化为高质量代码。 | [查看具体原则](docs/skill-design-principles.md#dev-impl) |

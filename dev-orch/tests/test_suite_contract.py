@@ -417,11 +417,18 @@ class SuiteContractTests(unittest.TestCase):
         invariants = " ".join(item for case in cases.values() for item in case["invariants"])
         self.assertNotRegex(invariants, r"LC")
         self.assertEqual(cases["single-stage-direct-route"]["mode"], "direct")
-        for case_id in ("business-understanding-direct", "feature-context-direct", "business-question-direct"):
+        for case_id, owner in (
+            ("business-understanding-direct", "dev-spec"),
+            ("verified-observation-direct", "dev-spec"),
+            ("business-discovery-direct", "dev-ctx"),
+            ("technical-guide-direct", "dev-ctx"),
+            ("feature-context-direct", "dev-ctx"),
+            ("business-question-direct", "dev-ctx"),
+        ):
             with self.subTest(case_id=case_id):
                 business = cases[case_id]
                 self.assertEqual(business["mode"], "direct")
-                self.assertEqual(business["route"], ["dev-ctx"])
+                self.assertEqual(business["route"], [owner])
                 self.assertFalse(business["route_change_requested"])
         specification = cases["rule-specification-direct"]
         self.assertEqual(specification["mode"], "direct")

@@ -58,6 +58,8 @@ def _archive_errors(archive: Any, *, baseline: bool = False) -> list[str]:
         errors.append("rule archive missing fields: " + ", ".join(missing))
     if archive.get("type") != "rule-archive":
         errors.append("archive type must be rule-archive")
+    if archive.get("fact_kind", "specification") != "specification":
+        errors.append("archive.fact_kind must be specification when supplied")
     if archive.get("protocol_version") not in {"DEV-SUITE-8.0", "DEV-SUITE-8.1"}:
         errors.append("unsupported rule archive protocol_version")
     for field in ("change", "diff_summary", "updated_at"):

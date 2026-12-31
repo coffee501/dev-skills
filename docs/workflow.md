@@ -90,7 +90,11 @@ flowchart LR
 
 ## 每个 Skill 的流程
 
-### dev-spec 维护业务规则库
+### dev-spec 维护项目业务规格库
+
+从项目全景按业务目标进入跨能力流程，或按对象、场景定位约束。按[业务知识维护指南](../dev-spec/references/business-knowledge.md)全局初始化、深入指定流程或逐步补全。正式要求与特定版本的已核实现状可以共用正文，分别保留确认依据和实现证据，分歧就近说明。
+
+获准建档或刷新现状时，只维护观察范围和导航并回读，不产生正式增量。新增入口可能改变已知覆盖范围。现状获得业务确认后，按既有要求补录或产品变更分别处理。
 
 按能力和场景查阅指定版本的[业务约束](../dev-spec/references/rule-library.md)，核对开发时应保持的行为及变更影响。涉及[业务流程](../dev-spec/references/rule-library.md)时沿分支核对结果与交接。规则编号用于精确修改和验证，需求用于追溯变化依据。简单流程在同一个 `rules.md` 分节，复杂流程可拆分。没有先后关系的判断可用决策表。已有库按触及范围整理，不强制迁移历史。
 
@@ -114,7 +118,7 @@ flowchart LR
 
 ### dev-ctx 理解现有业务与实现
 
-先明确问题范围、用途、适用版本和可读取的资料。按目标选择说明方式，章节和图示按需使用。
+已有业务知识足以回答导览和规则问题时，由 dev-spec 直接回答。需要发现遗漏、了解当前实现或技术机制时再由 dev-ctx 核实。先明确问题范围、用途、适用版本和可读取的资料。按目标选择说明方式，章节和图示按需使用。
 
 | 想了解什么 | 如何回答 |
 | --- | --- |
@@ -123,22 +127,17 @@ flowchart LR
 | 技术路径 | 从指定入口追踪关键调用、状态与数据变化、副作用和失败处理，标出可核查的位置。 |
 | 局部问答 | 直接回答所问条件或分支，附相关依据、适用范围和仍无法判断的部分。 |
 
-独立了解现状时可在 `direct` 模式下完成。需要后续复用时，根据目标仓库和消费者需要选择定向理解、项目基线、增量刷新或上下文评审。
+独立了解现状用 `direct`。纯技术定位从目标实现切入。业务查询可直接读取 `.rules/README.md`。实现影响需要分析时，从真实入口和数据使用方反查遗漏，不将已有文档当成全部路径。没有知识库也可以继续调查。
 
-```mermaid
-flowchart LR
-    A["问题、版本与证据边界"] --> B["选择范围与模式"]
-    B --> C["按场景核对业务资料，按需追踪实现与运行证据"]
-    C --> D["区分实现事实、运行事实、业务声明与推断"]
-    D --> E{"当前消费者所需证据充分？"}
-    E -->|是| F["临时视图，或正式 CTX 资格判定"]
-    E -->|否| G["说明缺口、影响分支与所需证据，正式包记录 CTXG"]
-    G --> H["返回可确认的局部结果，正式交接时起草 Prepared HOF"]
-```
+| 信息 | 责任和交付 |
+|---|---|
+| 项目业务知识 | dev-spec 维护 `.rules/`。已有分析按适用范围直接采用，缺少哪段证据就补查哪段 |
+| 通用技术机制 | dev-ctx 经授权维护 [技术指南](../dev-ctx/references/technical-knowledge.md)，固定入口 `.context/README.md`。已有权威文档只链接 |
+| 当前任务的路径和影响 | 默认会话交付，确需跨会话复用时按授权随任务保存，已有设计充分时直接引用 |
 
-正式包由 `CTX` 与独立版本化 `CTXF/CTXP/CTXG` 组成。`Eligible CTX` 是消费者资格判定，不是新状态；须满足 Ready、范围匹配、所需子制品 Ready + Current，且没有命中当前分支的开放阻塞缺口。实现事实不自动成为需求。
+实施、修复、评审或验证发现知识受到影响时，沿用已有交付按[知识反馈](../dev-orch/references/rule-reconciliation.md)定向处理。
 
-权威来源：[dev-ctx](../dev-ctx/SKILL.md)、[上下文资格](../dev-ctx/references/context-package.md)、[子制品](../dev-ctx/references/context-artifacts.md)。
+例如调整查询范围时，业务可见性查规则库，过滤机制查技术指南，当前导出是否绕开过滤由 dev-ctx 定向调查。两处写入权限独立，证据与差异可直接复用。普通任务按[消费者需要](../dev-ctx/references/consumer-views.md)判断证据，不创建上下文专用制品。正式责任转移和失效通知沿用交接协议。历史记录与旧协议在途任务按[原契约](../dev-ctx/references/context-package.md)解释。
 
 ### dev-req：确认业务目标与验收
 
@@ -385,19 +384,19 @@ stateDiagram-v2
 
 权威来源：[状态模型](../dev-orch/references/lifecycle-state-model.md)、[交接协议](../dev-orch/references/handoff-contract.md)、[状态服务契约](../dev-orch/references/external-state-contract.md)。
 
-### CTX、需求设计、FIA 与测试规格：专业基线
+### 历史 CTX、需求设计、FIA 与测试规格：专业基线
 
 | 对象 | 语义流转 | 责任与转换条件 |
 | --- | --- | --- |
-| CTX / CTXF / CTXP | Draft → Ready → PotentiallyStale → Ready 或 Stale；任一现存状态可 Superseded | dev-ctx 核验证据和新鲜度；Ready 不表示全系统已理解 |
-| CTXG | Open → Resolved 或 Superseded | dev-ctx 保留解决结论和证据，按消费者/分支局部阻塞 |
+| 旧协议 CTX / CTXF / CTXP | Draft → Ready → PotentiallyStale → Ready 或 Stale；任一现存状态可 Superseded | dev-ctx 核验证据和新鲜度；Ready 不表示全系统已理解 |
+| 旧协议 CTXG | Open → Resolved 或 Superseded | dev-ctx 保留解决结论和证据，按消费者/分支局部阻塞 |
 | 需求和设计文档 | Draft → Reviewed → Baselined → Superseded 或 Deprecated | 专业责任方检查内容，基线须满足确认条件；不能以实现存在补业务确认 |
 | DEC / DDEC | Proposed → Accepted → Validated → Superseded 或 Deprecated | 接受需适用决策权，Validated 需对应有效验证证据 |
 | FIA | Draft → ReadyForReview → Baselined → NeedsReview → ReadyForReview 或 Baselined；任一现存状态可 Superseded/Deprecated | dev-fia 管理；Baselined 需责任方、时间、范围和依据 |
 | TC / AUT | Draft → Ready → NeedsReview → Ready 或 Superseded/Deprecated | dev-test 管规格；变化后复审，不能拿旧执行结果维持就绪 |
 | 自动化门禁启用 | NotEnabled → Enabled → Quarantined 或 Disabled；之后 Enabled 或 Deprecated | dev-val 或质量责任方确认，与 AUT 规格和代码实现状态分开 |
 
-`PotentiallyAffected` 是失效调查的影响标记，不应无条件当作所有专业类型的原生状态。CTXF/CTXP 的 status 与 freshness 需自洽；是否 Eligible 还要按当前消费者与开放 CTXG 聚合判断。
+`PotentiallyAffected` 是失效调查的影响标记，不应无条件当作所有专业类型的原生状态。旧协议中 CTXF/CTXP 的 status 与 freshness 需自洽；是否 Eligible 还要按当前消费者与开放 CTXG 聚合判断。
 
 权威来源：[统一状态模型](../dev-orch/references/lifecycle-state-model.md)、[CTX 子制品](../dev-ctx/references/context-artifacts.md)、[FIA 契约](../dev-fia/references/output-contract.md)、[测试规格模型](../dev-test/references/test-case-model.md)。
 

@@ -80,6 +80,8 @@ def _mapping_errors(document: Any) -> list[str]:
         errors.append("unsupported release mapping protocol_version")
     if document.get("type") != "release-rule-mapping":
         errors.append("release mapping type must be release-rule-mapping")
+    if document.get("fact_kind", "specification") != "specification":
+        errors.append("release mapping fact_kind must be specification when supplied")
     if not _text(document.get("id")) or not SAFE_ID.fullmatch(document.get("id", "")):
         errors.append("release mapping id must be path-safe and non-empty")
     version = document.get("version")

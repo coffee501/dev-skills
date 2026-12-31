@@ -29,7 +29,7 @@
 
 汇总完整开发交付且需求、实现和评审都适用时，可用 `python dev-orch/scripts/check_rule_coordination.py` 从标准输入核对已有证据摘要。按同一候选和范围回查各阶段依据后再传入，前期提案无需预知候选。顶层提供 `candidate`、`scope`、`reconciliation` 与 `assessments`。后者分别以 `dev-req`、`dev-impl` 和 `dev-cr` 为键，各自记录同一 `candidate`、`scope` 及独立的 `impact` 和 `basis`。
 
-完整开发交付摘要的 reconciliation 按当前候选和范围回查变更前基准，basis 定位核对依据。rules、behaviors 分别摘自独立清单，checks 须覆盖两侧所有项目。同一行为不能同时列为已匹配和缺失，例外分支须用独立路径标识。Aligned 和 Drifted 须同时指出规则和行为，Missing 只列行为，Obsolete 至少列规则，Unknown 至少列待查的一侧。未解决项只有具备不影响本次的证据、显式 affects_current=false、owner 和 follow_up 时才不阻塞。输出 follow_ups 仍列出这些问题。确无业务路径时三张列表均为空并给出 not_applicable 理由，不能用空清单表示尚未调查。此摘要供协调脚本使用，单阶段工作无需创建文件。
+完整开发交付摘要的 reconciliation 按当前候选和范围回查变更前基准，basis 定位核对依据。rules、behaviors 分别摘自独立清单，checks 须覆盖两侧所有项目。同一行为不能同时列为已匹配和缺失，例外分支须用独立路径标识。Aligned 和 Drifted 须同时指出规则和行为，Missing 只列行为，Obsolete 至少列规则，Unknown 至少列待查的一侧。未解决项只有具备不影响本次的证据、显式 affects_current=false、owner 和 follow_up 时才不阻塞。输出 follow_ups 仍列出这些问题。仅当 Missing 已有可回查的现状记录且无待办时，可沿用 resolution，填同一 candidate、scope、指向该记录的 basis 及 fact_kind=observation。行内 basis 须证明不影响本次，affects_current=false，不填 follow_up。此时仅结束建档，不证明合规。脚本不核验外部内容。此证据不能解除 Drifted，修复证据沿用原格式。确无业务路径时三张列表均为空并给出 not_applicable 理由，不能用空清单表示尚未调查。此摘要供协调脚本使用，单阶段工作无需创建文件。
 
 对本次已修复的 Drifted，保留 `affects_current=true`，在该检查项的 `resolution` 中用 `candidate`、`scope` 绑定本次候选和范围，用 `basis` 定位复核证据。匹配后无需再列为待跟进项。
 
